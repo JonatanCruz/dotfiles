@@ -45,6 +45,26 @@
 #
 # Lectura pura: sin estado, sin caché, sin archivos temporales. Dos hooks que la
 # lean en el mismo turno no comparten nada que se pueda corromper.
+#
+# ── CONFIGURACIÓN DEL DUEÑO: las únicas exenciones ─────────────────────────
+#
+# Una exención (leer los secretos de un proyecto concreto, una variable que se
+# puede anteponer) es del dueño, no de un repo. Vive fuera de cualquier repo y
+# sin versionar:
+#
+#   ~/.config/claude-hooks/dueno.json
+#
+#   {
+#     "secretos": {
+#       "gcloud_proyectos_legibles": ["mi-proyecto-staging"],
+#       "clientes_bd":               ["mysql", "psql"],
+#       "prefijos_entorno":          ["MI_DELEGADO"]
+#     }
+#   }
+#
+# Sólo se lee si es un archivo regular (no un enlace) del usuario, sin escritura
+# para grupo ni otros. Sin él no hay exenciones. No hay variable que lo
+# sustituya: un repo puede fijar variables de entorno para la sesión.
 
 _CFG_MAX_BYTES=65536
 _CFG_MAX_ITEMS=100
@@ -123,6 +143,38 @@ config_secretos_clis() {
     | if type == "array" then (map(strings) | join(" ")) elif type == "string" then . else empty end' "${1:-}" \
     | tr -s ' \t' '  ' | sed 's/^ //; s/ $//' \
     | grep -E '^[a-z0-9._-]{1,64}( [a-z0-9._-]{1,64}){1,7}$' || true
+}
+
+# config_dueno_archivo → ruta del archivo del dueño si es de confianza, o nada.
+config_dueno_archivo() {
+  local f="${HOME:-}/.config/claude-hooks/dueno.json"
+  [ -n "${HOME:-}" ] && [ -f "$f" ] && [ ! -L "$f" ] || return 0
+  [ -n "$(find "$f" -maxdepth 0 -type f -user "$(id -u)" ! -perm -g+w ! -perm -o+w 2>/dev/null)" ] || return 0
+  printf '%s' "$f"
+}
+
+# _config_dueno_strings <ruta jq> → strings de esa ruta del archivo del dueño.
+_config_dueno_strings() {
+  local f
+  f="$(config_dueno_archivo)"
+  [ -n "$f" ] || return 0
+  CLAUDE_HOOKS_CONFIG="$f" _config_strings "$1"
+}
+
+# config_dueno_gcloud_legibles → ids de proyecto de GCP cuyos secretos se leen.
+config_dueno_gcloud_legibles() {
+  _config_dueno_strings '.secretos.gcloud_proyectos_legibles' | grep -E '^[a-z][a-z0-9-]{4,28}[a-z0-9]$' || true
+}
+
+# config_dueno_clientes_bd → clientes de base de datos que pueden usar un .env
+# con bin/con-env. Sólo de los que con-env conoce; sin archivo, ninguno.
+config_dueno_clientes_bd() {
+  _config_dueno_strings '.secretos.clientes_bd' | grep -xE 'mysql|mariadb|psql' || true
+}
+
+# config_dueno_prefijos_entorno → variables que se pueden anteponer (`X=1 cmd`).
+config_dueno_prefijos_entorno() {
+  _config_dueno_strings '.secretos.prefijos_entorno' | grep -E '^[A-Z][A-Z0-9_]{0,63}$' || true
 }
 
 # config_regex_valida <regex> → 0 si se puede usar con `grep -E`.

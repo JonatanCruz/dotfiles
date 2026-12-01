@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# con-env <archivo .env> -- [VAR_DEL_CLIENTE={CLAVE}…] <cliente> <args…>
+#
+# Ejecuta un cliente de base de datos con las credenciales de un .env SIN
+# ejecutar el .env: `. ./.env` corre el archivo como shell, y cualquier comando
+# escrito ahí correría sin que ningún hook lo viera. Aquí el archivo se lee como
+# texto, línea a línea, sólo `CLAVE=valor` (con `export` y comillas opcionales).
+#
+#   · `{CLAVE}` en un argumento se sustituye por su valor, sin pasar por un shell;
+#   · `MYSQL_PWD={CLAVE}`/`PGPASSWORD={CLAVE}`… antes del cliente lo pasan por el
+#     entorno, así la contraseña no queda en la lista de procesos;
+#   · una `{CLAVE}` que el archivo no trae es un error que nombra la clave, nunca
+#     el valor.
+#
+# Sólo conoce mysql, mariadb y psql. Qué forma del comando se permite lo decide
+# no-filtrar-secretos.sh; esto sólo garantiza que el .env no se ejecute.
+
+set -euo pipefail
+
+uso() { echo "uso: con-env <archivo .env> -- [VAR={CLAVE}…] <mysql|mariadb|psql> <args…>" >&2; exit 64; }
+[ "$#" -ge 3 ] && [ "$2" = "--" ] || uso
+archivo="$1"; shift 2
+[ -f "$archivo" ] && [ -r "$archivo" ] || { echo "con-env: no se puede leer $archivo" >&2; exit 66; }
+
+claves=(); valores=()
+while IFS= read -r linea || [ -n "$linea" ]; do
+  linea="${linea%$'\r'}"
+  [[ "$linea" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
+  k="${BASH_REMATCH[2]}"; v="${BASH_REMATCH[3]}"
+  if [[ "$v" =~ ^\"(.*)\"[[:space:]]*$ ]] || [[ "$v" =~ ^\'(.*)\'[[:space:]]*$ ]]; then
+    v="${BASH_REMATCH[1]}"
+  else
+    v="${v%%[[:space:]]#*}"
+    v="${v%"${v##*[![:space:]]}"}"
+  fi
+  claves+=("$k"); valores+=("$v")
+done <"$archivo"
+
+valor_de() { # <clave> → su valor (la última definición gana, como en un shell)
+  local i encontrado=""
+  for ((i = ${#claves[@]} - 1; i >= 0; i--)); do
+    if [ "${claves[i]}" = "$1" ]; then printf '%s' "${valores[i]}"; encontrado=1; break; fi
+  done
+  [ -n "$encontrado" ] || { echo "con-env: $1 no está en $archivo" >&2; exit 65; }
+}
+
+sustituir() { # <texto> → con cada {CLAVE} reemplazada por su valor
+  local s="$1" out="" v
+  while [[ "$s" =~ ^([^{]*)\{([A-Za-z_][A-Za-z0-9_]*)\}(.*)$ ]]; do
+    local antes="${BASH_REMATCH[1]}" clave="${BASH_REMATCH[2]}" resto="${BASH_REMATCH[3]}"
+    v="$(valor_de "$clave")" || exit 65
+    out="$out$antes$v"; s="$resto"
+  done
+  printf '%s' "$out$s"
+}
+
+while [ "$#" -gt 0 ] && [[ "$1" =~ ^(MYSQL_PWD|MYSQL_HOST|MYSQL_TCP_PORT|PGPASSWORD|PGHOST|PGPORT|PGUSER|PGDATABASE)=(.*)$ ]]; do
+  nombre="${BASH_REMATCH[1]}"; plantilla="${BASH_REMATCH[2]}"
+  valor="$(sustituir "$plantilla")" || exit 65
+  export "$nombre=$valor"
+  shift
+done
+
+[ "$#" -ge 1 ] || uso
+case "$1" in mysql | mariadb | psql) ;; *) echo "con-env: cliente no admitido: $1" >&2; exit 64 ;; esac
+cliente="$1"; shift
+args=()
+for a in "$@"; do
+  r="$(sustituir "$a")" || exit 65
+  args+=("$r")
+done
+exec "$cliente" ${args[@]+"${args[@]}"}

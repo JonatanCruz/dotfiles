@@ -51,7 +51,9 @@
       "Read(~/.config/zsh/secrets.zsh)",
       "Edit(~/.config/zsh/secrets.zsh)",
       "Read(~/.claude/.credentials.json)",
-      "Edit(~/.claude/.credentials.json)"
+      "Edit(~/.claude/.credentials.json)",
+      "Edit(~/.config/claude-hooks/**)",
+      "Write(~/.config/claude-hooks/**)"
     ],
     "ask": [
       "Edit(//**/.env*)",
@@ -64,7 +66,7 @@
       "Bash(npm publish:*)",
       "Bash(brew uninstall:*)"
     ],
-    "defaultMode": "bypassPermissions"
+    "defaultMode": "auto"
   },
   "hooks": {
     "PreToolUse": [

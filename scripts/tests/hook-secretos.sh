@@ -12,6 +12,10 @@ RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 HOOK="$RAIZ/claude/.claude/hooks/no-filtrar-secretos.sh"
 # Hermética: el .claude/hooks.json del proyecto desde el que se corre no cuenta.
 export CLAUDE_HOOKS_CONFIG="$RAIZ/.no-existe-hooks.json"
+# Y sin ~/.config/claude-hooks/dueno.json: ninguna exención del dueño aplica.
+HOME_VACIO="$(mktemp -d)"
+trap 'rm -rf "$HOME_VACIO"' EXIT
+export HOME="$HOME_VACIO"
 ok=0
 mal=0
 
@@ -134,6 +138,25 @@ probar 0 'grep -n password logs/app.log'
 probar 0 'wc -l .env'
 probar 0 'ls *.sh'
 probar 0 'grep -n x claude/.claude/hooks/tests/casos-no-filtrar-secretos.txt'
+
+# ── Sin archivo del dueño no hay exenciones ─────────────────────────────────
+probar 2 'gcloud secrets versions access latest --secret=db --project=ejemplo-staging'
+# La tilde va literal a propósito: es el texto que el hook recibe.
+# shellcheck disable=SC2088
+probar 2 '~/.claude/hooks/bin/con-env ./.env.local -- MYSQL_PWD={P} mysql -e "select 1"'
+probar 2 'set -a; . ./.env.local; set +a; mysql -e "select 1"'
+# Un archivo del dueño que otros pueden escribir no cuenta.
+mkdir -p "$HOME_VACIO/.config/claude-hooks"
+cp "$RAIZ/claude/.claude/hooks/tests/fixtures/dueno.json" "$HOME_VACIO/.config/claude-hooks/dueno.json"
+chmod 666 "$HOME_VACIO/.config/claude-hooks/dueno.json"
+probar 2 'gcloud secrets versions access latest --secret=db --project=ejemplo-staging'
+chmod 600 "$HOME_VACIO/.config/claude-hooks/dueno.json"
+probar 0 'gcloud secrets versions access latest --secret=db --project=ejemplo-staging'
+# Ni un enlace: podría apuntar a un archivo de un repo.
+mv "$HOME_VACIO/.config/claude-hooks/dueno.json" "$HOME_VACIO/dueno-real.json"
+ln -s "$HOME_VACIO/dueno-real.json" "$HOME_VACIO/.config/claude-hooks/dueno.json"
+probar 2 'gcloud secrets versions access latest --secret=db --project=ejemplo-staging'
+rm -rf "$HOME_VACIO/.config" "$HOME_VACIO/dueno-real.json"
 
 # ── CLIs que devuelven el valor de un secreto, en un comando de varias líneas ─
 probar 2 $'ls\naws secretsmanager get-secret-value --secret-id x'

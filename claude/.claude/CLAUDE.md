@@ -7,12 +7,12 @@ proyecto, no aquí.
 
 ## 🔑 Credenciales: se usan, no se filtran
 
-> El dueño: _"solo valida que no se filtre la contraseña, pero que si puedas usarlas …
-> que el hook sirva para eso, no que bloquee el uso de ellas"_ · _"no es que salga a
-> pantalla, es que no salga a ningún log o registro, solo se use y ya"_.
-
-- Las credenciales de un `.env` (también las de prod) **se usan** cargándolas en el shell y
-  pasándolas como opción de conexión: `set -a; . ./.env.<x>; set +a; <comando>`.
+- Las credenciales de un `.env` **se usan** con `~/.claude/hooks/bin/con-env`, que lee el
+  archivo como texto (nunca lo ejecuta) y las pasa al cliente:
+  `~/.claude/hooks/bin/con-env ./.env.<x> -- MYSQL_PWD={CLAVE} mysql -h {HOST} -e "<consulta>"`.
+  La contraseña va por el entorno (`MYSQL_PWD`, `PGPASSWORD`), no como argumento.
+- Qué clientes y qué proyectos de GCP se permiten lo decide el dueño en
+  `~/.config/claude-hooks/dueno.json`, fuera de cualquier repo; sin él no hay exenciones.
 - Su **valor** no queda en **ningún log ni registro**: ni en la salida, ni en un archivo, ni
   en un commit, ni en un mensaje. Sólo se usa. Eso es lo que vigila `no-filtrar-secretos.sh`,
   no el uso.

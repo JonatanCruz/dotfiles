@@ -32,6 +32,16 @@ git -C "$REPO_CASOS" init -q && git -C "$REPO_CASOS" add -A \
   || { echo "❌ no se pudo armar el repo de casos"; exit 1; }
 export CLAUDE_HOOKS_CONFIG="$REPO_CASOS/.sin-config.json"
 
+# El hook de secretos lee las exenciones del dueño de $HOME/.config/claude-hooks/
+# dueno.json. Sus casos corren con un HOME propio que trae fixtures/dueno.json
+# (un proyecto inventado): ni el archivo real del dueño ni su ausencia cambian
+# el resultado.
+HOME_DUENO="$REPO_CASOS.home"
+trap 'rm -rf "$REPO_CASOS" "$HOME_DUENO"' EXIT
+mkdir -p "$HOME_DUENO/.config/claude-hooks"
+cp fixtures/dueno.json "$HOME_DUENO/.config/claude-hooks/dueno.json"
+chmod 600 "$HOME_DUENO/.config/claude-hooks/dueno.json"
+
 for casos in casos-*.txt; do
   [ -e "$casos" ] || continue
   hook_name="${casos#casos-}"; hook_name="${hook_name%.txt}"
@@ -60,6 +70,8 @@ for casos in casos-*.txt; do
 
   printf '\n══ %s ══\n' "$hook_name"
   p=0; f=0; saltadas=0
+  home_hook="$HOME"
+  [ "$hook_name" = no-filtrar-secretos ] && home_hook="$HOME_DUENO"
   while IFS=$'\t' read -r esperado desc cmd; do
     case "$esperado" in ''|'#'*) continue ;; esac
     # Una línea que NO parsea se CUENTA como falla, no se ignora: un archivo en
@@ -71,7 +83,7 @@ for casos in casos-*.txt; do
     [ -z "${cmd:-}" ] && { saltadas=$((saltadas+1)); continue; }
     cmd="${cmd//@MEM@/$MEM}"
     real=$(jq -nc --arg c "$cmd" --arg d "$REPO_CASOS" '{tool_input:{command:$c},cwd:$d}' \
-      | CLAUDE_PROJECT_DIR="$REPO_CASOS" bash "$hook" >/dev/null 2>&1; echo $?)
+      | HOME="$home_hook" CLAUDE_PROJECT_DIR="$REPO_CASOS" bash "$hook" >/dev/null 2>&1; echo $?)
     if [ "$real" = "$esperado" ]; then
       p=$((p+1))
     else
