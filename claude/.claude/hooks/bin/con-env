@@ -6,21 +6,30 @@
 # escrito ahí correría sin que ningún hook lo viera. Aquí el archivo se lee como
 # texto, línea a línea, sólo `CLAVE=valor` (con `export` y comillas opcionales).
 #
-#   · `{CLAVE}` en un argumento se sustituye por su valor, sin pasar por un shell;
 #   · `MYSQL_PWD={CLAVE}`/`PGPASSWORD={CLAVE}`… antes del cliente lo pasan por el
 #     entorno, así la contraseña no queda en la lista de procesos;
+#   · `{CLAVE}` se sustituye SÓLO en el valor de una opción de conexión (-h, -P,
+#     -u, -U, -D, -d y sus formas largas). La consulta y cualquier otro argumento
+#     van literales: `-e "select '{DB_PASSWORD}'"` imprimiría el valor;
+#   · el host y el puerto salen siempre del .env (`-h {DB_HOST}`): con uno literal
+#     la contraseña viajaría a donde diga el comando;
+#   · una clave con pinta de secreto (PASS, PWD, SECRET, TOKEN, KEY, CRED) sólo va
+#     a MYSQL_PWD o PGPASSWORD: en `-u` saldría en el mensaje de acceso denegado;
+#   · el cliente corre con un entorno LIMPIO: un repo puede fijar PGHOST,
+#     MYSQL_HOST o LD_PRELOAD para la sesión, y el cliente los heredaría;
 #   · una `{CLAVE}` que el archivo no trae es un error que nombra la clave, nunca
 #     el valor.
 #
 # Sólo conoce mysql, mariadb y psql. Qué forma del comando se permite lo decide
-# no-filtrar-secretos.sh; esto sólo garantiza que el .env no se ejecute.
+# no-filtrar-secretos.sh; esto garantiza lo anterior aunque el hook falle.
 
 set -euo pipefail
 
 uso() { echo "uso: con-env <archivo .env> -- [VAR={CLAVE}…] <mysql|mariadb|psql> <args…>" >&2; exit 64; }
+error() { echo "con-env: $1" >&2; exit "${2:-64}"; }
 [ "$#" -ge 3 ] && [ "$2" = "--" ] || uso
 archivo="$1"; shift 2
-[ -f "$archivo" ] && [ -r "$archivo" ] || { echo "con-env: no se puede leer $archivo" >&2; exit 66; }
+[ -f "$archivo" ] && [ -r "$archivo" ] || error "no se puede leer $archivo" 66
 
 claves=(); valores=()
 while IFS= read -r linea || [ -n "$linea" ]; do
@@ -37,32 +46,50 @@ while IFS= read -r linea || [ -n "$linea" ]; do
 done <"$archivo"
 
 valor_de() { # <clave> → su valor (la última definición gana, como en un shell)
-  local i encontrado=""
+  local i
   for ((i = ${#claves[@]} - 1; i >= 0; i--)); do
-    if [ "${claves[i]}" = "$1" ]; then printf '%s' "${valores[i]}"; encontrado=1; break; fi
+    if [ "${claves[i]}" = "$1" ]; then printf '%s' "${valores[i]}"; return 0; fi
   done
-  [ -n "$encontrado" ] || { echo "con-env: $1 no está en $archivo" >&2; exit 65; }
+  error "$1 no está en $archivo" 65
 }
 
-sustituir() { # <texto> → con cada {CLAVE} reemplazada por su valor
-  local s="$1" out="" v
-  while [[ "$s" =~ ^([^{]*)\{([A-Za-z_][A-Za-z0-9_]*)\}(.*)$ ]]; do
-    local antes="${BASH_REMATCH[1]}" clave="${BASH_REMATCH[2]}" resto="${BASH_REMATCH[3]}"
-    v="$(valor_de "$clave")" || exit 65
-    out="$out$antes$v"; s="$resto"
-  done
-  printf '%s' "$out$s"
+RE_CLAVE='^\{([A-Za-z_][A-Za-z0-9_]*)\}$'
+RE_SECRETA='(PASS|PWD|SECRET|TOKEN|KEY|CRED)'
+es_secreta() { [[ "$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')" =~ $RE_SECRETA ]]; }
+
+# valor_opcion <texto> <exigir_clave 0|1> → el valor de una opción de conexión:
+# `{CLAVE}` exacto se sustituye (salvo una clave secreta); un literal sólo si no se
+# exige clave, y sin llaves.
+valor_opcion() {
+  if [[ "$1" =~ $RE_CLAVE ]]; then
+    local clave="${BASH_REMATCH[1]}"
+    es_secreta "$clave" && error "$clave parece un secreto: sólo va a MYSQL_PWD o PGPASSWORD"
+    valor_de "$clave"
+  elif [ "$2" = 1 ]; then
+    error "el host y el puerto salen del .env: usa {CLAVE}, no un valor literal"
+  elif [[ "$1" == *[{}]* ]]; then
+    error "una opción lleva {CLAVE} entera o un literal sin llaves"
+  else
+    printf '%s' "$1"
+  fi
 }
 
+entorno=()
 while [ "$#" -gt 0 ] && [[ "$1" =~ ^(MYSQL_PWD|MYSQL_HOST|MYSQL_TCP_PORT|PGPASSWORD|PGHOST|PGPORT|PGUSER|PGDATABASE)=(.*)$ ]]; do
   nombre="${BASH_REMATCH[1]}"; plantilla="${BASH_REMATCH[2]}"
-  valor="$(sustituir "$plantilla")" || exit 65
-  export "$nombre=$valor"
+  [[ "$plantilla" =~ $RE_CLAVE ]] || error "$nombre lleva una {CLAVE} del .env, no un valor literal"
+  clave="${BASH_REMATCH[1]}"
+  case "$nombre" in
+    MYSQL_PWD | PGPASSWORD) ;;
+    *) es_secreta "$clave" && error "$clave parece un secreto: sólo va a MYSQL_PWD o PGPASSWORD" ;;
+  esac
+  valor="$(valor_de "$clave")" || exit 65
+  entorno+=("$nombre=$valor")
   shift
 done
 
 [ "$#" -ge 1 ] || uso
-case "$1" in mysql | mariadb | psql) ;; *) echo "con-env: cliente no admitido: $1" >&2; exit 64 ;; esac
+case "$1" in mysql | mariadb | psql) ;; *) error "cliente no admitido: $1" ;; esac
 cliente="$1"; shift
 # El cliente se busca sólo en directorios del sistema, nunca en el PATH: un repo
 # puede anteponer su bin/ al PATH (mise, direnv) y un `mysql` suyo recibiría las
@@ -91,10 +118,33 @@ for d in $DIRS_CLIENTE; do
     binario="$real"; break
   fi
 done
-[ -n "$binario" ] || { echo "con-env: no hay un $cliente de root en $DIRS_CLIENTE" >&2; exit 69; }
+[ -n "$binario" ] || error "no hay un $cliente de root en $DIRS_CLIENTE" 69
+
 args=()
-for a in "$@"; do
-  r="$(sustituir "$a")" || exit 65
-  args+=("$r")
+while [ "$#" -gt 0 ]; do
+  a="$1"; shift
+  case "$a" in
+    -h | -P)
+      [ "$#" -gt 0 ] || uso
+      v="$(valor_opcion "$1" 1)" || exit $?; args+=("$a" "$v"); shift ;;
+    -u | -U | -D | -d)
+      [ "$#" -gt 0 ] || uso
+      v="$(valor_opcion "$1" 0)" || exit $?; args+=("$a" "$v"); shift ;;
+    --host=* | --port=*)
+      v="$(valor_opcion "${a#*=}" 1)" || exit $?; args+=("${a%%=*}=$v") ;;
+    --user=* | --database=* | --dbname=*)
+      v="$(valor_opcion "${a#*=}" 0)" || exit $?; args+=("${a%%=*}=$v") ;;
+    -e | -c)
+      # La consulta va literal: nada del .env entra en ella.
+      [ "$#" -gt 0 ] || uso
+      args+=("$a" "$1"); shift ;;
+    *) args+=("$a") ;;
+  esac
 done
-exec "$binario" ${args[@]+"${args[@]}"}
+
+# Entorno limpio: sólo lo mínimo para el cliente y lo que puso con-env.
+base=("HOME=${HOME:-/}" "PATH=/usr/bin:/bin")
+[ -n "${LANG:-}" ] && base+=("LANG=$LANG")
+[ -n "${TERM:-}" ] && base+=("TERM=$TERM")
+[ -n "${USER:-}" ] && base+=("USER=$USER")
+exec /usr/bin/env -i "${base[@]}" ${entorno[@]+"${entorno[@]}"} "$binario" ${args[@]+"${args[@]}"}

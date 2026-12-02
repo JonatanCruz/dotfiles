@@ -323,19 +323,25 @@ fi
 #    cualquier comando escrito en él, invisible para este hook).
 #      [PREFIJO=v ]~/.claude/hooks/bin/con-env ./.env.<x> -- [MYSQL_PWD={CLAVE} …]<cliente> <opciones> -e "<consulta>"
 #    La contraseña sólo viaja por el entorno (MYSQL_PWD, PGPASSWORD), nunca como
-#    argumento. La consulta va entre comillas dobles sin `$`, backtick ni `\`, y
-#    sin las palabras con que el cliente ejecuta algo o lee archivos locales.
+#    argumento, y una clave con pinta de secreto no va a ningún otro sitio. El
+#    host y el puerto salen del .env ({CLAVE}): con uno literal la contraseña iría
+#    a donde diga el comando. La consulta va entre comillas dobles sin `$`,
+#    backtick, `\` ni llaves, y sin las palabras con que el cliente ejecuta algo o
+#    lee archivos locales. con-env impone lo mismo por su cuenta.
 if [ -n "$_clientes" ]; then
   CLAVE_RE='\{[A-Za-z_][A-Za-z0-9_]*\}'
   VAL_RE="(${CLAVE_RE}|[A-Za-z0-9._-]+)"
-  OPC_RE="(-h|-P|-u|-U|-D|-d) ${VAL_RE}|--(host|port|user|database|dbname)=${VAL_RE}|-N|-B|-t|-A|-X|--table|--batch|--skip-column-names|--no-psqlrc"
+  OPC_RE="(-h|-P) ${CLAVE_RE}|--(host|port)=${CLAVE_RE}|(-u|-U|-D|-d) ${VAL_RE}|--(user|database|dbname)=${VAL_RE}|-N|-B|-t|-A|-X|--table|--batch|--skip-column-names|--no-psqlrc"
   ENTORNO_RE="((MYSQL_PWD|MYSQL_HOST|MYSQL_TCP_PORT|PGPASSWORD|PGHOST|PGPORT|PGUSER|PGDATABASE)=${CLAVE_RE} )*"
-  CONSULTA_RE='-[ec] "[^"$`\\]*"'
+  CONSULTA_RE='-[ec] "[^"$`\\{}]*"'
+  CLAVE_SECRETA_RE='\{[A-Za-z0-9_]*([Pp][Aa][Ss][Ss]|[Pp][Ww][Dd]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Tt][Oo][Kk][Ee][Nn]|[Kk][Ee][Yy]|[Cc][Rr][Ee][Dd])[A-Za-z0-9_]*\}'
+  _sin_pwd="$(printf '%s' "$original" | sed -E 's/(MYSQL_PWD|PGPASSWORD)=\{[A-Za-z_][A-Za-z0-9_]*\}//g')"
   PREFIJO_RE=""
   [ -n "$_prefijos" ] && PREFIJO_RE="((${_prefijos})=[A-Za-z0-9_]{1,32} )?"
   ENV_USO_RE="^${PREFIJO_RE}~/\.claude/hooks/bin/con-env \./\.env(\.[A-Za-z0-9_-]+)? -- ${ENTORNO_RE}(${_clientes})(( (${OPC_RE}))*) (${CONSULTA_RE})(( (${OPC_RE}))*)$"
   CLIENTE_EJECUTA='(^|[^A-Za-z0-9_])(system|source|pager|nopager|tee|notee|edit|connect|delimiter|charset|program|infile|outfile|dumpfile|load_file|lo_import|lo_export|pg_read_file|pg_read_binary_file|pg_ls_dir)([^A-Za-z0-9_]|$)'
-  if [[ "$original" =~ $ENV_USO_RE ]] && [[ "$original" != *$'\n'* ]]; then
+  if [[ "$original" =~ $ENV_USO_RE ]] && [[ "$original" != *$'\n'* ]] \
+    && ! [[ "$_sin_pwd" =~ $CLAVE_SECRETA_RE ]]; then
     consulta="$(printf '%s' "$original" | grep -oE -- "$CONSULTA_RE" || true)"
     if ! printf '%s' "$consulta" | grep -qiE "$CLIENTE_EJECUTA"; then
       exit 0
