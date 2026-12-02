@@ -7,10 +7,16 @@
 # un `$(touch …)` que dejaría un archivo si alguien lo ejecutara.
 
 set -uo pipefail
-CON_ENV="$(cd "$(dirname "$0")/.." && pwd)/bin/con-env"
+ORIGINAL="$(cd "$(dirname "$0")/.." && pwd)/bin/con-env"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
-mkdir -p "$T/bin"
+mkdir -p "$T/bin" "$T/vacio"
+# con-env busca el cliente sólo en directorios fijos, nunca en el PATH. La copia
+# de prueba lo busca en $T/bin; otra, en un directorio vacío.
+CON_ENV="$T/con-env"
+sed "s#^DIRS_CLIENTE=.*#DIRS_CLIENTE=\"$T/bin\"#" "$ORIGINAL" >"$CON_ENV"
+SIN_CLIENTE="$T/con-env-sin-cliente"
+sed "s#^DIRS_CLIENTE=.*#DIRS_CLIENTE=\"$T/vacio\"#" "$ORIGINAL" >"$SIN_CLIENTE"
 cat >"$T/bin/mysql" <<'EOF'
 #!/usr/bin/env bash
 printf 'ARGS:%s\n' "$*"
@@ -59,6 +65,11 @@ correr ./.env mysql -e "select 1" >/dev/null; rc=$?
 ver "sin -- sale 64" [ "$rc" = 64 ]
 correr ./no-existe -- mysql -e "select 1" >/dev/null; rc=$?
 ver "un .env que no existe sale 66" [ "$rc" = 66 ]
+
+salida="$(cd "$T" && PATH="$T/bin:$PATH" bash "$SIN_CLIENTE" ./.env -- 'MYSQL_PWD={DB_PASSWORD}' mysql -e "select 1" 2>/dev/null)"; rc=$?
+ver "un mysql que sólo está en el PATH no se ejecuta (69)" [ "$rc" = 69 ]
+ver "y no recibe la contraseña" [ -z "$salida" ]
+ver "el original no tiene el directorio de prueba" bash -c '! grep -q "$1" "$2"' _ "$T" "$ORIGINAL"
 
 printf 'con-env: pasan: %s · fallan: %s\n' "$p" "$f"
 [ "$f" -eq 0 ]

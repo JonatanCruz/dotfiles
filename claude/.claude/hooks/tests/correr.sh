@@ -33,14 +33,19 @@ git -C "$REPO_CASOS" init -q && git -C "$REPO_CASOS" add -A \
 export CLAUDE_HOOKS_CONFIG="$REPO_CASOS/.sin-config.json"
 
 # El hook de secretos lee las exenciones del dueño de $HOME/.config/claude-hooks/
-# dueno.json. Sus casos corren con un HOME propio que trae fixtures/dueno.json
-# (un proyecto inventado): ni el archivo real del dueño ni su ausencia cambian
-# el resultado.
+# dueno.json, que tiene que ser de root. Sus casos corren con un HOME propio que
+# trae fixtures/dueno.json (un proyecto inventado) y con una copia del hook cuyo
+# lib/config.sh acepta al usuario: ni el archivo real del dueño ni su ausencia
+# cambian el resultado. scripts/tests/hook-secretos.sh prueba que el hook real
+# rechaza un archivo del usuario.
 HOME_DUENO="$REPO_CASOS.home"
-trap 'rm -rf "$REPO_CASOS" "$HOME_DUENO"' EXIT
-mkdir -p "$HOME_DUENO/.config/claude-hooks"
+HOOKS_PRUEBA="$REPO_CASOS.hooks"
+trap 'rm -rf "$REPO_CASOS" "$HOME_DUENO" "$HOOKS_PRUEBA"' EXIT
+mkdir -p "$HOME_DUENO/.config/claude-hooks" "$HOOKS_PRUEBA"
 cp fixtures/dueno.json "$HOME_DUENO/.config/claude-hooks/dueno.json"
 chmod 600 "$HOME_DUENO/.config/claude-hooks/dueno.json"
+cp -R ../no-filtrar-secretos.sh ../lib "$HOOKS_PRUEBA/"
+sed -i.bak "s/^_CFG_DUENO_UID=.*/_CFG_DUENO_UID=$(id -u)/" "$HOOKS_PRUEBA/lib/config.sh"
 
 for casos in casos-*.txt; do
   [ -e "$casos" ] || continue
@@ -71,7 +76,9 @@ for casos in casos-*.txt; do
   printf '\n══ %s ══\n' "$hook_name"
   p=0; f=0; saltadas=0
   home_hook="$HOME"
-  [ "$hook_name" = no-filtrar-secretos ] && home_hook="$HOME_DUENO"
+  if [ "$hook_name" = no-filtrar-secretos ]; then
+    home_hook="$HOME_DUENO"; hook="$HOOKS_PRUEBA/no-filtrar-secretos.sh"
+  fi
   while IFS=$'\t' read -r esperado desc cmd; do
     case "$esperado" in ''|'#'*) continue ;; esac
     # Una línea que NO parsea se CUENTA como falla, no se ignora: un archivo en

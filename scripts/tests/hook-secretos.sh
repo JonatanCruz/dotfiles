@@ -145,18 +145,28 @@ probar 2 'gcloud secrets versions access latest --secret=db --project=ejemplo-st
 # shellcheck disable=SC2088
 probar 2 '~/.claude/hooks/bin/con-env ./.env.local -- MYSQL_PWD={P} mysql -e "select 1"'
 probar 2 'set -a; . ./.env.local; set +a; mysql -e "select 1"'
-# Un archivo del dueño que otros pueden escribir no cuenta.
+# Un archivo del dueño que es del USUARIO no cuenta: el agente corre como el
+# usuario y podría haberlo escrito él. Tiene que ser de root.
 mkdir -p "$HOME_VACIO/.config/claude-hooks"
 cp "$RAIZ/claude/.claude/hooks/tests/fixtures/dueno.json" "$HOME_VACIO/.config/claude-hooks/dueno.json"
+chmod 600 "$HOME_VACIO/.config/claude-hooks/dueno.json"
+probar 2 'gcloud secrets versions access latest --secret=db --project=ejemplo-staging'
+# Con una copia de lib/ que acepta al usuario como dueño se prueban el resto de
+# condiciones: escritura para otros y enlaces no cuentan.
+HOOK_REAL="$HOOK"
+COPIA="$(mktemp -d)"
+cp -R "$RAIZ/claude/.claude/hooks/no-filtrar-secretos.sh" "$RAIZ/claude/.claude/hooks/lib" "$COPIA/"
+sed -i.bak "s/^_CFG_DUENO_UID=.*/_CFG_DUENO_UID=$(id -u)/" "$COPIA/lib/config.sh"
+HOOK="$COPIA/no-filtrar-secretos.sh"
+probar 0 'gcloud secrets versions access latest --secret=db --project=ejemplo-staging'
 chmod 666 "$HOME_VACIO/.config/claude-hooks/dueno.json"
 probar 2 'gcloud secrets versions access latest --secret=db --project=ejemplo-staging'
 chmod 600 "$HOME_VACIO/.config/claude-hooks/dueno.json"
-probar 0 'gcloud secrets versions access latest --secret=db --project=ejemplo-staging'
-# Ni un enlace: podría apuntar a un archivo de un repo.
 mv "$HOME_VACIO/.config/claude-hooks/dueno.json" "$HOME_VACIO/dueno-real.json"
 ln -s "$HOME_VACIO/dueno-real.json" "$HOME_VACIO/.config/claude-hooks/dueno.json"
 probar 2 'gcloud secrets versions access latest --secret=db --project=ejemplo-staging'
-rm -rf "$HOME_VACIO/.config" "$HOME_VACIO/dueno-real.json"
+HOOK="$HOOK_REAL"
+rm -rf "$HOME_VACIO/.config" "$HOME_VACIO/dueno-real.json" "$COPIA"
 
 # ── CLIs que devuelven el valor de un secreto, en un comando de varias líneas ─
 probar 2 $'ls\naws secretsmanager get-secret-value --secret-id x'

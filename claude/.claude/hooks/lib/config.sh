@@ -62,9 +62,15 @@
 #     }
 #   }
 #
-# Sólo se lee si es un archivo regular (no un enlace) del usuario, sin escritura
-# para grupo ni otros. Sin él no hay exenciones. No hay variable que lo
-# sustituya: un repo puede fijar variables de entorno para la sesión.
+# Sólo se lee si es un archivo regular (no un enlace) DE ROOT, sin escritura
+# para grupo ni otros. El agente corre como el usuario: un archivo del usuario
+# lo podría escribir él mismo (por más rutas que se protejan por texto), uno de
+# root no sin `sudo`. El dueño lo instala una vez:
+#
+#   sudo install -o root -m 644 dueno.json ~/.config/claude-hooks/dueno.json
+#
+# Sin él no hay exenciones. No hay variable que lo sustituya: un repo puede
+# fijar variables de entorno para la sesión.
 
 _CFG_MAX_BYTES=65536
 _CFG_MAX_ITEMS=100
@@ -145,11 +151,15 @@ config_secretos_clis() {
     | grep -E '^[a-z0-9._-]{1,64}( [a-z0-9._-]{1,64}){1,7}$' || true
 }
 
+# Dueño exigido del archivo de exenciones: root (ver arriba). Es un valor del
+# archivo, no del entorno; las pruebas usan una copia de lib/ con su uid.
+_CFG_DUENO_UID=0
+
 # config_dueno_archivo → ruta del archivo del dueño si es de confianza, o nada.
 config_dueno_archivo() {
   local f="${HOME:-}/.config/claude-hooks/dueno.json"
   [ -n "${HOME:-}" ] && [ -f "$f" ] && [ ! -L "$f" ] || return 0
-  [ -n "$(find "$f" -maxdepth 0 -type f -user "$(id -u)" ! -perm -g+w ! -perm -o+w 2>/dev/null)" ] || return 0
+  [ -n "$(find "$f" -maxdepth 0 -type f -user "$_CFG_DUENO_UID" ! -perm -g+w ! -perm -o+w 2>/dev/null)" ] || return 0
   printf '%s' "$f"
 }
 

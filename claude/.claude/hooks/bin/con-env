@@ -64,9 +64,18 @@ done
 [ "$#" -ge 1 ] || uso
 case "$1" in mysql | mariadb | psql) ;; *) echo "con-env: cliente no admitido: $1" >&2; exit 64 ;; esac
 cliente="$1"; shift
+# El cliente se busca sólo en directorios del sistema, nunca en el PATH: un repo
+# puede anteponer su bin/ al PATH (mise, direnv) y un `mysql` suyo recibiría las
+# credenciales.
+DIRS_CLIENTE="/usr/bin /usr/local/bin /opt/homebrew/bin /opt/homebrew/opt/mysql-client/bin /opt/homebrew/opt/libpq/bin /usr/local/opt/mysql-client/bin /usr/local/opt/libpq/bin /home/linuxbrew/.linuxbrew/bin"
+binario=""
+for d in $DIRS_CLIENTE; do
+  if [ -x "$d/$cliente" ] && [ ! -d "$d/$cliente" ]; then binario="$d/$cliente"; break; fi
+done
+[ -n "$binario" ] || { echo "con-env: $cliente no está en $DIRS_CLIENTE" >&2; exit 69; }
 args=()
 for a in "$@"; do
   r="$(sustituir "$a")" || exit 65
   args+=("$r")
 done
-exec "$cliente" ${args[@]+"${args[@]}"}
+exec "$binario" ${args[@]+"${args[@]}"}
