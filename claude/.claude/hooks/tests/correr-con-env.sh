@@ -9,17 +9,20 @@
 set -uo pipefail
 ORIGINAL="$(cd "$(dirname "$0")/.." && pwd)/bin/con-env"
 T="$(mktemp -d)"
-trap 'rm -rf "$T"' EXIT
-mkdir -p "$T/bin" "$T/vacio"
-# con-env busca el cliente sólo en directorios fijos que el usuario no puede
-# escribir, nunca en el PATH. La copia de prueba lo busca en $T/bin y no exige
-# lo segundo; otra lo busca en un directorio vacío; otra en $T/bin, exigiéndolo.
+trap 'chmod -R u+w "$T"; rm -rf "$T"' EXIT
+mkdir -p "$T/bin" "$T/vacio" "$T/ro"
+# con-env busca el cliente sólo en directorios fijos y de root, nunca en el
+# PATH. La copia de prueba lo busca en $T/bin sin exigir root; las demás, con la
+# exigencia del original: en un directorio vacío, en $T/bin y en $T/ro (del
+# usuario, aunque sin escritura: el usuario puede devolvérsela).
 CON_ENV="$T/con-env"
-sed -e "s#^DIRS_CLIENTE=.*#DIRS_CLIENTE=\"$T/bin\"#" -e 's/^EXIGIR_NO_ESCRIBIBLE=.*/EXIGIR_NO_ESCRIBIBLE=0/' "$ORIGINAL" >"$CON_ENV"
+sed -e "s#^DIRS_CLIENTE=.*#DIRS_CLIENTE=\"$T/bin\"#" -e 's/^EXIGIR_DE_SISTEMA=.*/EXIGIR_DE_SISTEMA=0/' "$ORIGINAL" >"$CON_ENV"
 SIN_CLIENTE="$T/con-env-sin-cliente"
 sed "s#^DIRS_CLIENTE=.*#DIRS_CLIENTE=\"$T/vacio\"#" "$ORIGINAL" >"$SIN_CLIENTE"
 ESCRIBIBLE="$T/con-env-escribible"
 sed "s#^DIRS_CLIENTE=.*#DIRS_CLIENTE=\"$T/bin\"#" "$ORIGINAL" >"$ESCRIBIBLE"
+SOLO_LECTURA="$T/con-env-solo-lectura"
+sed "s#^DIRS_CLIENTE=.*#DIRS_CLIENTE=\"$T/ro\"#" "$ORIGINAL" >"$SOLO_LECTURA"
 cat >"$T/bin/mysql" <<'EOF'
 #!/usr/bin/env bash
 printf 'ARGS:%s\n' "$*"
@@ -73,10 +76,16 @@ salida="$(cd "$T" && PATH="$T/bin:$PATH" bash "$SIN_CLIENTE" ./.env -- 'MYSQL_PW
 ver "un mysql que sólo está en el PATH no se ejecuta (69)" [ "$rc" = 69 ]
 ver "y no recibe la contraseña" [ -z "$salida" ]
 ver "el original no tiene el directorio de prueba" bash -c '! grep -q "$1" "$2"' _ "$T" "$ORIGINAL"
-ver "y exige que el cliente no sea escribible" grep -q '^EXIGIR_NO_ESCRIBIBLE=1$' "$ORIGINAL"
+ver "y exige que el cliente sea de root" grep -q '^EXIGIR_DE_SISTEMA=1$' "$ORIGINAL"
 
 salida="$(cd "$T" && bash "$ESCRIBIBLE" ./.env -- 'MYSQL_PWD={DB_PASSWORD}' mysql -e "select 1" 2>/dev/null)"; rc=$?
 ver "un mysql en un directorio del usuario no se ejecuta (69)" [ "$rc" = 69 ]
+ver "y no recibe la contraseña" [ -z "$salida" ]
+
+cp "$T/bin/mysql" "$T/ro/mysql"
+chmod 555 "$T/ro/mysql" "$T/ro"
+salida="$(cd "$T" && bash "$SOLO_LECTURA" ./.env -- 'MYSQL_PWD={DB_PASSWORD}' mysql -e "select 1" 2>/dev/null)"; rc=$?
+ver "un mysql del usuario sin escritura (555) tampoco se ejecuta (69)" [ "$rc" = 69 ]
 ver "y no recibe la contraseña" [ -z "$salida" ]
 
 printf 'con-env: pasan: %s · fallan: %s\n' "$p" "$f"

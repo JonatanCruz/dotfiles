@@ -66,22 +66,32 @@ case "$1" in mysql | mariadb | psql) ;; *) echo "con-env: cliente no admitido: $
 cliente="$1"; shift
 # El cliente se busca sólo en directorios del sistema, nunca en el PATH: un repo
 # puede anteponer su bin/ al PATH (mise, direnv) y un `mysql` suyo recibiría las
-# credenciales. Y sólo vale si, resuelto el enlace, ni él ni su directorio los
-# puede escribir el usuario: Homebrew instala en directorios del usuario, y ahí
-# el agente podría poner su propio `mysql`.
+# credenciales. Y sólo vale si, resueltos los enlaces, el binario y cada
+# directorio hasta / son DE ROOT y sin escritura para grupo ni otros: no basta
+# con que el usuario no pueda escribirlo (si es suyo, le devuelve el permiso con
+# chmod), y Homebrew instala en directorios del usuario.
 DIRS_CLIENTE="/usr/bin /usr/local/bin /opt/homebrew/bin /opt/homebrew/opt/mysql-client/bin /opt/homebrew/opt/libpq/bin /usr/local/opt/mysql-client/bin /usr/local/opt/libpq/bin /home/linuxbrew/.linuxbrew/bin"
-EXIGIR_NO_ESCRIBIBLE=1
-no_escribible() { [ "$EXIGIR_NO_ESCRIBIBLE" = 0 ] || [ ! -w "$1" ]; }
+EXIGIR_DE_SISTEMA=1
+resolver() { realpath -- "$1" 2>/dev/null || readlink -f -- "$1" 2>/dev/null || true; }
+de_sistema() { # <ruta resuelta> → 0 si ella y cada directorio hasta / son de root, sin escritura para grupo ni otros
+  local p="$1"
+  [ "$EXIGIR_DE_SISTEMA" = 0 ] && return 0
+  while :; do
+    [ -n "$(find "$p" -maxdepth 0 -user 0 ! -perm -g+w ! -perm -o+w 2>/dev/null)" ] || return 1
+    [ "$p" = / ] && return 0
+    p="$(dirname "$p")"
+  done
+}
 binario=""
 for d in $DIRS_CLIENTE; do
   [ -x "$d/$cliente" ] && [ ! -d "$d/$cliente" ] || continue
-  real="$(realpath -- "$d/$cliente" 2>/dev/null || readlink -f -- "$d/$cliente" 2>/dev/null || true)"
-  [ -n "$real" ] || continue
-  if no_escribible "$d" && no_escribible "$real" && no_escribible "$(dirname "$real")"; then
+  real="$(resolver "$d/$cliente")"; dir_real="$(resolver "$d")"
+  [ -n "$real" ] && [ -n "$dir_real" ] || continue
+  if de_sistema "$dir_real" && de_sistema "$real"; then
     binario="$real"; break
   fi
 done
-[ -n "$binario" ] || { echo "con-env: no hay un $cliente del sistema (no escribible por el usuario) en $DIRS_CLIENTE" >&2; exit 69; }
+[ -n "$binario" ] || { echo "con-env: no hay un $cliente de root en $DIRS_CLIENTE" >&2; exit 69; }
 args=()
 for a in "$@"; do
   r="$(sustituir "$a")" || exit 65
