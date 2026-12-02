@@ -13,10 +13,13 @@
 #     van literales: `-e "select '{DB_PASSWORD}'"` imprimiría el valor;
 #   · el host y el puerto salen siempre del .env (`-h {DB_HOST}`): con uno literal
 #     la contraseña viajaría a donde diga el comando;
-#   · una clave con pinta de secreto (PASS, PWD, SECRET, TOKEN, KEY, CRED) sólo va
-#     a MYSQL_PWD o PGPASSWORD: en `-u` saldría en el mensaje de acceso denegado;
-#   · el cliente corre con un entorno LIMPIO: un repo puede fijar PGHOST,
-#     MYSQL_HOST o LD_PRELOAD para la sesión, y el cliente los heredaría;
+#   · fuera de MYSQL_PWD/PGPASSWORD sólo entra una clave con NOMBRE de dato de
+#     conexión (…HOST, …PORT, …USER, …NAME, …DATABASE…) y sin pinta de secreto:
+#     en `-u` el valor saldría en el mensaje de acceso denegado, y una lista de lo
+#     prohibido nunca está completa (DATABASE_URL lleva la contraseña dentro);
+#   · el cliente corre con un entorno LIMPIO y sin archivos de configuración
+#     (`--no-defaults`, `-X`, HOME inexistente): un repo puede fijar PGHOST,
+#     MYSQL_HOST, LD_PRELOAD o HOME para la sesión, y el cliente los heredaría;
 #   · una `{CLAVE}` que el archivo no trae es un error que nombra la clave, nunca
 #     el valor.
 #
@@ -54,16 +57,22 @@ valor_de() { # <clave> → su valor (la última definición gana, como en un she
 }
 
 RE_CLAVE='^\{([A-Za-z_][A-Za-z0-9_]*)\}$'
-RE_SECRETA='(PASS|PWD|SECRET|TOKEN|KEY|CRED)'
-es_secreta() { [[ "$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')" =~ $RE_SECRETA ]]; }
+RE_SECRETA='(PASS|PWD|SECRET|TOKEN|KEY|CRED|AUTH|SALT|PRIVATE|URL|URI|DSN|CONN)'
+RE_DE_CONEXION='(^|_)(HOST|HOSTNAME|SERVER|PORT|USER|USERNAME|LOGIN|DB|DBNAME|NAME|DATABASE|SCHEMA)$'
+# es_de_conexion <clave> → 0 si su nombre es de un dato de conexión y no de un secreto.
+es_de_conexion() {
+  local c
+  c="$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')"
+  [[ "$c" =~ $RE_DE_CONEXION ]] && ! [[ "$c" =~ $RE_SECRETA ]]
+}
 
 # valor_opcion <texto> <exigir_clave 0|1> → el valor de una opción de conexión:
-# `{CLAVE}` exacto se sustituye (salvo una clave secreta); un literal sólo si no se
-# exige clave, y sin llaves.
+# `{CLAVE}` exacto se sustituye si es de conexión; un literal sólo si no se exige
+# clave, y sin llaves.
 valor_opcion() {
   if [[ "$1" =~ $RE_CLAVE ]]; then
     local clave="${BASH_REMATCH[1]}"
-    es_secreta "$clave" && error "$clave parece un secreto: sólo va a MYSQL_PWD o PGPASSWORD"
+    es_de_conexion "$clave" || error "$clave no tiene nombre de dato de conexión (…HOST, …PORT, …USER, …NAME): sólo los secretos van a MYSQL_PWD o PGPASSWORD"
     valor_de "$clave"
   elif [ "$2" = 1 ]; then
     error "el host y el puerto salen del .env: usa {CLAVE}, no un valor literal"
@@ -81,7 +90,7 @@ while [ "$#" -gt 0 ] && [[ "$1" =~ ^(MYSQL_PWD|MYSQL_HOST|MYSQL_TCP_PORT|PGPASSW
   clave="${BASH_REMATCH[1]}"
   case "$nombre" in
     MYSQL_PWD | PGPASSWORD) ;;
-    *) es_secreta "$clave" && error "$clave parece un secreto: sólo va a MYSQL_PWD o PGPASSWORD" ;;
+    *) es_de_conexion "$clave" || error "$clave no tiene nombre de dato de conexión (…HOST, …PORT, …USER, …NAME)" ;;
   esac
   valor="$(valor_de "$clave")" || exit 65
   entorno+=("$nombre=$valor")
@@ -120,7 +129,12 @@ for d in $DIRS_CLIENTE; do
 done
 [ -n "$binario" ] || error "no hay un $cliente de root en $DIRS_CLIENTE" 69
 
-args=()
+# Sin archivos de configuración del cliente: --no-defaults tiene que ser el
+# primer argumento de mysql/mariadb.
+case "$cliente" in
+  mysql | mariadb) args=(--no-defaults) ;;
+  psql) args=(-X) ;;
+esac
 while [ "$#" -gt 0 ]; do
   a="$1"; shift
   case "$a" in
@@ -142,8 +156,9 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-# Entorno limpio: sólo lo mínimo para el cliente y lo que puso con-env.
-base=("HOME=${HOME:-/}" "PATH=/usr/bin:/bin")
+# Entorno limpio: sólo lo mínimo para el cliente y lo que puso con-env. HOME no
+# existe, así que tampoco hay ~/.pgpass, ~/.pg_service.conf ni ~/.mylogin.cnf.
+base=("HOME=/nonexistent" "PATH=/usr/bin:/bin")
 [ -n "${LANG:-}" ] && base+=("LANG=$LANG")
 [ -n "${TERM:-}" ] && base+=("TERM=$TERM")
 [ -n "${USER:-}" ] && base+=("USER=$USER")

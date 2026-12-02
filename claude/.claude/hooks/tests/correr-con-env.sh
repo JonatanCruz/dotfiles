@@ -28,15 +28,16 @@ cat >"$T/bin/mysql" <<'EOF'
 printf 'ARGS:%s\n' "$*"
 printf 'PWD:%s\n' "${MYSQL_PWD:-}"
 printf 'HEREDADO:%s\n' "${PGHOST:-}${MYSQL_HOST:-}${VAR_DEL_REPO:-}"
+printf 'HOME:%s\n' "${HOME:-}"
 EOF
 chmod +x "$T/bin/mysql"
 cat >"$T/.env" <<EOF
 DB_USER=app
 DB_PASSWORD="p@ss word"
 export DB_HOST='db.ejemplo.test'
-TRAMPA=\$(touch $T/EJECUTADO)
+DB_NAME=\$(touch $T/EJECUTADO)
 # comentario
-PUERTO=3306 # nota
+DB_PORT=3306 # nota
 DB_USER=app2
 EOF
 
@@ -47,22 +48,23 @@ ver() { # <descripción> <condición…>
 }
 correr() { (cd "$T" && PATH="$T/bin:$PATH" bash "$CON_ENV" "$@" 2>"$T/err"); }
 
-salida="$(correr ./.env -- 'MYSQL_PWD={DB_PASSWORD}' mysql -h '{DB_HOST}' -u '{DB_USER}' -P '{PUERTO}' -e "select 1")"
+salida="$(correr ./.env -- 'MYSQL_PWD={DB_PASSWORD}' mysql -h '{DB_HOST}' -u '{DB_USER}' -P '{DB_PORT}' -e "select 1")"
 rc=$?
 ver "la forma normal sale 0" [ "$rc" = 0 ]
-ver "sustituye host, usuario (la última definición) y puerto" [ "$(printf '%s\n' "$salida" | sed -n 1p)" = "ARGS:-h db.ejemplo.test -u app2 -P 3306 -e select 1" ]
+ver "sustituye host, usuario (la última definición) y puerto" [ "$(printf '%s\n' "$salida" | sed -n 1p)" = "ARGS:--no-defaults -h db.ejemplo.test -u app2 -P 3306 -e select 1" ]
 ver "la contraseña llega por el entorno, con comillas quitadas" [ "$(printf '%s\n' "$salida" | sed -n 2p)" = "PWD:p@ss word" ]
 ver "la contraseña no está en los argumentos" bash -c '! printf "%s" "$1" | grep -q "ARGS:.*p@ss"' _ "$salida"
 
-salida="$(correr ./.env -- mysql -D '{TRAMPA}' -e "select 1")"
-ver "un \$(…) del .env llega literal" [ "$(printf '%s\n' "$salida" | sed -n 1p)" = "ARGS:-D \$(touch $T/EJECUTADO) -e select 1" ]
+salida="$(correr ./.env -- mysql -D '{DB_NAME}' -e "select 1")"
+ver "un \$(…) del .env llega literal" [ "$(printf '%s\n' "$salida" | sed -n 1p)" = "ARGS:--no-defaults -D \$(touch $T/EJECUTADO) -e select 1" ]
 ver "y nada del .env se ejecutó" [ ! -e "$T/EJECUTADO" ]
 
 salida="$(correr ./.env -- mysql -e "select '{DB_PASSWORD}'")"
-ver "la consulta no recibe nada del .env" [ "$(printf '%s\n' "$salida" | sed -n 1p)" = "ARGS:-e select '{DB_PASSWORD}'" ]
+ver "la consulta no recibe nada del .env" [ "$(printf '%s\n' "$salida" | sed -n 1p)" = "ARGS:--no-defaults -e select '{DB_PASSWORD}'" ]
 
 salida="$(cd "$T" && PGHOST=evil.example MYSQL_HOST=evil.example VAR_DEL_REPO=x PATH="$T/bin:$PATH" bash "$CON_ENV" ./.env -- 'MYSQL_PWD={DB_PASSWORD}' mysql -e "select 1" 2>/dev/null)"
 ver "el cliente no hereda el entorno de la sesión" [ "$(printf '%s\n' "$salida" | sed -n 3p)" = "HEREDADO:" ]
+ver "ni lee archivos de configuración de un HOME" [ "$(printf '%s\n' "$salida" | sed -n 4p)" = "HOME:/nonexistent" ]
 
 rechaza() { # <descripción> <args de con-env…>: sale 64 y no imprime ningún valor
   local d="$1" s rc; shift
@@ -78,6 +80,8 @@ rechaza "puerto literal" ./.env -- 'MYSQL_PWD={DB_PASSWORD}' mysql -h '{DB_HOST}
 rechaza "variable de entorno con literal" ./.env -- MYSQL_HOST=evil.example 'MYSQL_PWD={DB_PASSWORD}' mysql -e "select 1"
 rechaza "clave secreta en MYSQL_HOST" ./.env -- 'MYSQL_HOST={DB_PASSWORD}' mysql -e "select 1"
 rechaza "llaves a medias en una opción" ./.env -- mysql -u 'x{DB_USER}' -e "select 1"
+rechaza "una URL de conexión en -d" ./.env -- mysql -d '{DATABASE_URL}' -e "select 1"
+rechaza "clave sin nombre de conexión en -u" ./.env -- mysql -u '{DB_EXTRA}' -e "select 1"
 
 correr ./.env -- 'MYSQL_PWD={NO_EXISTE}' mysql -e "select 1" >/dev/null
 rc=$?
