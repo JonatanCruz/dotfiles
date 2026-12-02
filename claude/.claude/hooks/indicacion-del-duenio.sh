@@ -17,8 +17,7 @@
 # Por qué el destino es CLAUDE.md y no Engram: Engram sólo vuelve al
 # contexto si engram-autorecall.sh acierta por coincidencia de palabras, y una regla
 # tiene que estar presente cuando toca, no cuando el prompt la nombra. CLAUDE.md se
-# carga en cada sesión. El dueño: "engram no sirve para estas reglas, porque no lo
-# lees en cada prompt cuando toca". Engram queda para contexto y decisiones.
+# carga en cada sesión. Engram queda para contexto y decisiones.
 #
 # Uso: indicacion-del-duenio.sh prompt|guardado|stop   (stdin: JSON del evento)
 

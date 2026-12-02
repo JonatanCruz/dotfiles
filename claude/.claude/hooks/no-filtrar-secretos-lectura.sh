@@ -5,7 +5,7 @@
 #
 # Es la contraparte de no-filtrar-secretos.sh (Bash). Reemplaza a la regla
 # `deny: Read(//**/.env*)`, que también bloqueaba USAR la credencial desde Bash
-# (`set -a; . ./.env.x`) y hasta un `ls -l`. Aquí se vigila el valor, no el uso.
+# (bin/con-env) y hasta un `ls -l`. Aquí se vigila el valor, no el uso.
 # Las plantillas (.env.example/.sample/.template/.dist) y las llaves públicas no
 # son secretos.
 #
@@ -75,8 +75,8 @@ while IFS= read -r ruta; do
   if [[ "$ruta" =~ $SECRETO ]]; then
     cat >&2 <<EOF
 BLOQUEADO (no-filtrar-secretos-lectura): $ruta contiene secretos.
-Su valor no se vuelca al contexto. Para USAR una credencial de un .env, cárgalo en
-el shell y pásalo como opción de conexión (ver no-filtrar-secretos.sh).
+Su valor no se vuelca al contexto. Para USAR una credencial de un .env, pásala al
+cliente con ~/.claude/hooks/bin/con-env (ver no-filtrar-secretos.sh).
 EOF
     exit 2
   fi
