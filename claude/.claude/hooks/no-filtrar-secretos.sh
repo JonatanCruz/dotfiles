@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # PreToolUse (matcher: Bash). BLOQUEA (exit 2) los comandos que nombran un
 # secreto conocido de esta máquina: llaves privadas de ~/.ssh, ~/.aws/credentials,
-# ~/.gnupg, secrets.zsh, .credentials.json de Claude Code y archivos .env; y los
+# ~/.gnupg, secrets.zsh, .credentials.json de Claude Code y archivos .env (y el
+# archivo de exenciones del dueño, que el agente no reescribe); y los
 # CLIs que devuelven el VALOR de un secreto (tabla SECRETOS_CLIS, ampliable por
 # proyecto en .claude/hooks.json).
 #
@@ -63,7 +64,7 @@ NR="[^[:space:]=<>:(,'\"${M}]"
 #     certificados (.key .pem .p12 .pfx .jks), y los archivos cuyo NOMBRE dice
 #     credentials/password/passwd/secret y llevan extensión (un `grep password`
 #     busca la palabra; `db-password.txt` es el secreto).
-SECRETO="${INI}${NR}*(\.ssh/id_[A-Za-z0-9_.-]*|\.aws/credentials|\.gnupg/[^[:space:]${M}]*|secrets\.zsh|\.credentials\.json)|${INI}(${NR}*/)?\.env(\.[A-Za-z0-9_-]+)*(\$|[^A-Za-z0-9_.-])|${INI}${NR}*secrets/${NR}+|${INI}${NR}*\.(key|pem|p12|pfx|jks)(\$|[^A-Za-z0-9_.-])|${INI}${NR}*(credentials|password|passwd|secret)[^[:space:]/=<>:(,'\"${M}]*\.[A-Za-z0-9]+"
+SECRETO="${INI}${NR}*(\.ssh/id_[A-Za-z0-9_.-]*|\.aws/credentials|\.gnupg/[^[:space:]${M}]*|secrets\.zsh|\.credentials\.json|claude-hooks/dueno\.json)|${INI}(${NR}*/)?\.env(\.[A-Za-z0-9_-]+)*(\$|[^A-Za-z0-9_.-])|${INI}${NR}*secrets/${NR}+|${INI}${NR}*\.(key|pem|p12|pfx|jks)(\$|[^A-Za-z0-9_.-])|${INI}${NR}*(credentials|password|passwd|secret)[^[:space:]/=<>:(,'\"${M}]*\.[A-Za-z0-9]+"
 # No son secretos: llaves públicas, plantillas de .env, y los casos versionados
 # de los propios hooks (tests/*.txt|md nombran rutas para probarlas).
 NO_SECRETO='\.pub$|\.env\.(example|sample|template|dist)$|(^|/)(tests?|__tests__)/[^/]*\.(txt|md)$'
@@ -72,7 +73,7 @@ NO_SECRETO='\.pub$|\.env\.(example|sample|template|dist)$|(^|/)(tests?|__tests__
 # Sin `.txt` ni `.json`: `db-password.txt` y `credentials.json` SON el secreto.
 # Esta exención no alcanza a los secretos del home (secrets.zsh termina en .zsh).
 EXT_CODIGO='\.(ts|tsx|js|jsx|mjs|cjs|astro|vue|svelte|py|go|rs|java|kt|rb|php|swift|cs|scala|ex|exs|tf|tfvars|sql|prisma|md|ya?ml|toml|lock|snap|sh|bash|zsh|fish|gitignore)$'
-DEL_HOME='(\.ssh/id_|\.aws/credentials|\.gnupg/|secrets\.zsh$|\.credentials\.json$|(^|/)\.env)'
+DEL_HOME='(\.ssh/id_|\.aws/credentials|\.gnupg/|secrets\.zsh$|\.credentials\.json$|claude-hooks/dueno\.json$|(^|/)\.env)'
 SUELTO='ssh|aws|gnupg|env|credential|secret'
 
 # Imprime las rutas protegidas halladas que NO son públicas/plantilla/código.
@@ -287,53 +288,74 @@ fi
 # escapada y el salto es un separador real que la unión borraría.
 original="$cmd"
 
-# ── Exención: secretos de proyectos de GCP que el dueño declaró legibles ────
-# El dueño: "es en prod donde no debes, en staging sí debes". La lista es de
-# FORMAS PERMITIDAS, no de lo prohibido: el comando ENTERO tiene que ser
-# exactamente esta forma, con --project literal y el nombre corto del secreto.
-# Cualquier otra cosa (`#`, variables, comillas, CLOUDSDK_*, --flags-file,
-# `projects/<n>/…`, otro flag, un segundo comando) cae al veto de siempre: con
-# un `#` o una redirección suelta, gcloud usaría el proyecto por defecto.
-# La única salida extra es redirigir a un archivo, para que el valor no llegue
-# al transcript, y sólo al scratchpad del harness (/tmp/claude-<uid>/…): con
-# cualquier ruta, `> /dev/tcp/host/puerto` lo mandaría por la red. No vive en
-# .claude/hooks.json a propósito: un repo no añade exenciones (lib/config.sh,
-# modelo de confianza).
-GCLOUD_PROYECTOS_LEGIBLES='reyva-staging'
-for _p in $GCLOUD_PROYECTOS_LEGIBLES; do
+# ── Exenciones del dueño (lib/config.sh, /etc/claude-hooks/dueno.json) ───────
+# Un repo no añade exenciones; el dueño sí, en un archivo suyo fuera de cualquier
+# repo. Sin ese archivo no hay ninguna. Las tres son listas de FORMAS PERMITIDAS:
+# el comando ENTERO tiene que ser exactamente la forma, y cualquier otra cosa cae
+# a las comprobaciones de siempre.
+_legibles=""; _clientes=""; _prefijos=""
+if command -v config_dueno_archivo >/dev/null 2>&1; then
+  _legibles="$(config_dueno_gcloud_legibles | paste -sd' ' -)"
+  _clientes="$(config_dueno_clientes_bd | paste -sd'|' -)"
+  _prefijos="$(config_dueno_prefijos_entorno | paste -sd'|' -)"
+fi
+
+# 1. Secretos de GCP de los proyectos declarados legibles: --project literal y
+#    nombre corto del secreto. Con `#`, variables, CLOUDSDK_*, --flags-file o
+#    `projects/<n>/…`, gcloud podría usar otro proyecto. La única salida extra es
+#    redirigir al scratchpad del harness (/tmp/claude-<uid>/…), para que el valor
+#    no llegue al transcript; con cualquier ruta, `> /dev/tcp/…` lo mandaría por
+#    la red.
+for _p in $_legibles; do
   if [[ "$original" =~ ^gcloud\ secrets\ versions\ access\ (latest|[0-9]+)\ --secret=[a-z0-9_-]+\ --project=${_p}(\ \>\ /tmp/claude-[0-9]+/[A-Za-z0-9_./-]+)?$ ]] \
     && [[ "$original" != *..* ]]; then
     exit 0
   fi
 done
 
-# ── Exención: USAR las credenciales de un .env sin mostrar sus valores ──────
-# El dueño: "solo valida que no se filtre la contraseña, pero que si puedas
-# usarlas … que el hook sirva para eso, no que bloquee el uso de ellas".
-# Lo que se vigila es el VALOR, no el archivo. Dos formas permitidas:
-#   1. Ver qué variables trae, sin valores:
-#        grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' ./.env.<nombre>
-#   2. Cargarlo en el shell y pasarlo a un cliente de base de datos:
-#        [REYVA_DELEGATED=1 ]set -a; . ./.env.<nombre>; set +a; mysql <opciones> -e "<consulta>"
-#      Es una lista de lo PERMITIDO, no de lo prohibido: el comando tiene que ser
-#      exactamente `mysql`/`mariadb`, cada variable sólo como valor de una opción
-#      de conexión, y una sola consulta entre comillas dobles sin `$`, backtick
-#      ni `\` (así el valor no puede expandirse dentro de la consulta). Se vetan
-#      además los comandos del propio cliente que ejecutan algo fuera de la base
-#      (`system`, `\!`, `source`, `pager`, `tee`…). Cualquier otra forma cae a las
-#      comprobaciones de siempre, que bloquean el `.env`.
+# 2. Ver qué variables trae un .env, sin valores.
 if [[ "$original" =~ ^grep\ -oE\ \'\^\[A-Za-z_\]\[A-Za-z0-9_\]\*=\'\ \./\.env\.[A-Za-z0-9_-]+$ ]]; then
   exit 0
 fi
-VAR_RE='"\$[A-Za-z_][A-Za-z0-9_]*"'
-OPC_RE="(-h|-P|-u|-D) ${VAR_RE}|-p${VAR_RE}|--(host|port|user|password|database)=${VAR_RE}|-N|-B|-t|--table"
-CONSULTA_RE='-e "[^"$`\\]*"'
-ENV_USO_RE="^(REYVA_DELEGATED=1 )?set -a; \. \./\.env\.[A-Za-z0-9_-]+; set \+a; (mysql|mariadb)(( (${OPC_RE}))*) (${CONSULTA_RE})(( (${OPC_RE}))*)$"
-CLIENTE_EJECUTA='(^|[^A-Za-z0-9_])(system|source|pager|nopager|tee|notee|edit|connect|delimiter|charset)([^A-Za-z0-9_]|$)'
-if [[ "$original" =~ $ENV_USO_RE ]] && [[ "$original" != *$'\n'* ]]; then
-  consulta="$(printf '%s' "$original" | grep -oE -- "$CONSULTA_RE" || true)"
-  if ! printf '%s' "$consulta" | grep -qiE "$CLIENTE_EJECUTA"; then
-    exit 0
+
+# 3. USAR las credenciales de un .env con un cliente de base de datos, vía
+#    bin/con-env: lee el .env como texto y nunca lo ejecuta (`. ./.env` correría
+#    cualquier comando escrito en él, invisible para este hook).
+#      [PREFIJO=v ]~/.claude/hooks/bin/con-env ./.env.<x> -- [MYSQL_PWD={CLAVE} …]<cliente> <opciones> -e "<consulta>"
+#    La contraseña sólo viaja por el entorno (MYSQL_PWD, PGPASSWORD), nunca como
+#    argumento, y una clave con pinta de secreto no va a ningún otro sitio. El
+#    host y el puerto salen del .env ({CLAVE}): con uno literal la contraseña iría
+#    a donde diga el comando. La consulta va entre comillas dobles sin `$`,
+#    backtick, `\` ni llaves, y sin las palabras con que el cliente ejecuta algo o
+#    lee archivos locales. con-env impone lo mismo por su cuenta.
+if [ -n "$_clientes" ]; then
+  CLAVE_RE='\{[A-Za-z_][A-Za-z0-9_]*\}'
+  VAL_RE="(${CLAVE_RE}|[A-Za-z0-9._-]+)"
+  OPC_RE="(-h|-P) ${CLAVE_RE}|--(host|port)=${CLAVE_RE}|(-u|-U|-D|-d) ${VAL_RE}|--(user|database|dbname)=${VAL_RE}|-N|-B|-t|-A|-X|--table|--batch|--skip-column-names|--no-psqlrc"
+  ENTORNO_RE="((MYSQL_PWD|MYSQL_HOST|MYSQL_TCP_PORT|PGPASSWORD|PGHOST|PGPORT|PGUSER|PGDATABASE)=${CLAVE_RE} )*"
+  CONSULTA_RE='-[ec] "[^"$`\\{}]*"'
+  # Fuera de MYSQL_PWD/PGPASSWORD sólo claves con nombre de dato de conexión y sin
+  # pinta de secreto (lista de lo permitido, la misma que aplica con-env).
+  _claves_ok=1
+  while IFS= read -r _c; do
+    [ -n "$_c" ] || continue
+    _c="$(printf '%s' "$_c" | tr '[:lower:]' '[:upper:]')"
+    if ! [[ "$_c" =~ (^|_)(HOST|HOSTNAME|SERVER|PORT|USER|USERNAME|LOGIN|DB|DBNAME|NAME|DATABASE|SCHEMA)$ ]] \
+      || [[ "$_c" =~ (PASS|PWD|SECRET|TOKEN|KEY|CRED|AUTH|SALT|PRIVATE|URL|URI|DSN|CONN) ]]; then
+      _claves_ok=0
+    fi
+  done < <(printf '%s' "$original" | sed -E 's/(MYSQL_PWD|PGPASSWORD)=\{[A-Za-z_][A-Za-z0-9_]*\}//g' \
+    | grep -oE '\{[A-Za-z_][A-Za-z0-9_]*\}' | tr -d '{}')
+  PREFIJO_RE=""
+  [ -n "$_prefijos" ] && PREFIJO_RE="((${_prefijos})=[A-Za-z0-9_]{1,32} )?"
+  ENV_USO_RE="^${PREFIJO_RE}~/\.claude/hooks/bin/con-env \./\.env(\.[A-Za-z0-9_-]+)? -- ${ENTORNO_RE}(${_clientes})(( (${OPC_RE}))*) (${CONSULTA_RE})(( (${OPC_RE}))*)$"
+  CLIENTE_EJECUTA='(^|[^A-Za-z0-9_])(system|source|pager|nopager|tee|notee|edit|connect|delimiter|charset|program|infile|outfile|dumpfile|load_file|lo_import|lo_export|pg_read_file|pg_read_binary_file|pg_ls_dir)([^A-Za-z0-9_]|$)'
+  if [[ "$original" =~ $ENV_USO_RE ]] && [[ "$original" != *$'\n'* ]] \
+    && [ "$_claves_ok" = 1 ]; then
+    consulta="$(printf '%s' "$original" | grep -oE -- "$CONSULTA_RE" || true)"
+    if ! printf '%s' "$consulta" | grep -qiE "$CLIENTE_EJECUTA"; then
+      exit 0
+    fi
   fi
 fi
 

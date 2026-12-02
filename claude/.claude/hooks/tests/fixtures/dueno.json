@@ -1,0 +1,7 @@
+{
+  "secretos": {
+    "gcloud_proyectos_legibles": ["ejemplo-staging"],
+    "clientes_bd": ["mysql", "psql"],
+    "prefijos_entorno": ["EJEMPLO_DELEGADO"]
+  }
+}

@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# con-env <archivo .env> -- [VAR_DEL_CLIENTE={CLAVE}…] <cliente> <args…>
+#
+# Ejecuta un cliente de base de datos con las credenciales de un .env SIN
+# ejecutar el .env: `. ./.env` corre el archivo como shell, y cualquier comando
+# escrito ahí correría sin que ningún hook lo viera. Aquí el archivo se lee como
+# texto, línea a línea, sólo `CLAVE=valor` (con `export` y comillas opcionales).
+#
+#   · `MYSQL_PWD={CLAVE}`/`PGPASSWORD={CLAVE}`… antes del cliente lo pasan por el
+#     entorno, así la contraseña no queda en la lista de procesos;
+#   · `{CLAVE}` se sustituye SÓLO en el valor de una opción de conexión (-h, -P,
+#     -u, -U, -D, -d y sus formas largas). La consulta y cualquier otro argumento
+#     van literales: `-e "select '{DB_PASSWORD}'"` imprimiría el valor;
+#   · el host y el puerto salen siempre del .env (`-h {DB_HOST}`): con uno literal
+#     la contraseña viajaría a donde diga el comando;
+#   · fuera de MYSQL_PWD/PGPASSWORD sólo entra una clave con NOMBRE de dato de
+#     conexión (…HOST, …PORT, …USER, …NAME, …DATABASE…) y sin pinta de secreto:
+#     en `-u` el valor saldría en el mensaje de acceso denegado, y una lista de lo
+#     prohibido nunca está completa (DATABASE_URL lleva la contraseña dentro);
+#   · el cliente corre con un entorno LIMPIO y sin archivos de configuración
+#     (`--no-defaults`, `-X`, HOME inexistente): un repo puede fijar PGHOST,
+#     MYSQL_HOST, LD_PRELOAD o HOME para la sesión, y el cliente los heredaría;
+#   · una `{CLAVE}` que el archivo no trae es un error que nombra la clave, nunca
+#     el valor.
+#
+# Sólo conoce mysql, mariadb y psql. Qué forma del comando se permite lo decide
+# no-filtrar-secretos.sh; esto garantiza lo anterior aunque el hook falle.
+
+set -euo pipefail
+
+uso() { echo "uso: con-env <archivo .env> -- [VAR={CLAVE}…] <mysql|mariadb|psql> <args…>" >&2; exit 64; }
+error() { echo "con-env: $1" >&2; exit "${2:-64}"; }
+[ "$#" -ge 3 ] && [ "$2" = "--" ] || uso
+archivo="$1"; shift 2
+[ -f "$archivo" ] && [ -r "$archivo" ] || error "no se puede leer $archivo" 66
+
+claves=(); valores=()
+while IFS= read -r linea || [ -n "$linea" ]; do
+  linea="${linea%$'\r'}"
+  [[ "$linea" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
+  k="${BASH_REMATCH[2]}"; v="${BASH_REMATCH[3]}"
+  if [[ "$v" =~ ^\"(.*)\"[[:space:]]*$ ]] || [[ "$v" =~ ^\'(.*)\'[[:space:]]*$ ]]; then
+    v="${BASH_REMATCH[1]}"
+  else
+    v="${v%%[[:space:]]#*}"
+    v="${v%"${v##*[![:space:]]}"}"
+  fi
+  claves+=("$k"); valores+=("$v")
+done <"$archivo"
+
+valor_de() { # <clave> → su valor (la última definición gana, como en un shell)
+  local i
+  for ((i = ${#claves[@]} - 1; i >= 0; i--)); do
+    if [ "${claves[i]}" = "$1" ]; then printf '%s' "${valores[i]}"; return 0; fi
+  done
+  error "$1 no está en $archivo" 65
+}
+
+RE_CLAVE='^\{([A-Za-z_][A-Za-z0-9_]*)\}$'
+RE_SECRETA='(PASS|PWD|SECRET|TOKEN|KEY|CRED|AUTH|SALT|PRIVATE|URL|URI|DSN|CONN)'
+RE_DE_CONEXION='(^|_)(HOST|HOSTNAME|SERVER|PORT|USER|USERNAME|LOGIN|DB|DBNAME|NAME|DATABASE|SCHEMA)$'
+# es_de_conexion <clave> → 0 si su nombre es de un dato de conexión y no de un secreto.
+es_de_conexion() {
+  local c
+  c="$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')"
+  [[ "$c" =~ $RE_DE_CONEXION ]] && ! [[ "$c" =~ $RE_SECRETA ]]
+}
+
+# valor_opcion <texto> <exigir_clave 0|1> → el valor de una opción de conexión:
+# `{CLAVE}` exacto se sustituye si es de conexión; un literal sólo si no se exige
+# clave, y sin llaves.
+valor_opcion() {
+  if [[ "$1" =~ $RE_CLAVE ]]; then
+    local clave="${BASH_REMATCH[1]}"
+    es_de_conexion "$clave" || error "$clave no tiene nombre de dato de conexión (…HOST, …PORT, …USER, …NAME): sólo los secretos van a MYSQL_PWD o PGPASSWORD"
+    valor_de "$clave"
+  elif [ "$2" = 1 ]; then
+    error "el host y el puerto salen del .env: usa {CLAVE}, no un valor literal"
+  elif [[ "$1" == *[{}]* ]]; then
+    error "una opción lleva {CLAVE} entera o un literal sin llaves"
+  else
+    printf '%s' "$1"
+  fi
+}
+
+entorno=()
+while [ "$#" -gt 0 ] && [[ "$1" =~ ^(MYSQL_PWD|MYSQL_HOST|MYSQL_TCP_PORT|PGPASSWORD|PGHOST|PGPORT|PGUSER|PGDATABASE)=(.*)$ ]]; do
+  nombre="${BASH_REMATCH[1]}"; plantilla="${BASH_REMATCH[2]}"
+  [[ "$plantilla" =~ $RE_CLAVE ]] || error "$nombre lleva una {CLAVE} del .env, no un valor literal"
+  clave="${BASH_REMATCH[1]}"
+  case "$nombre" in
+    MYSQL_PWD | PGPASSWORD) ;;
+    *) es_de_conexion "$clave" || error "$clave no tiene nombre de dato de conexión (…HOST, …PORT, …USER, …NAME)" ;;
+  esac
+  valor="$(valor_de "$clave")" || exit 65
+  entorno+=("$nombre=$valor")
+  shift
+done
+
+[ "$#" -ge 1 ] || uso
+case "$1" in mysql | mariadb | psql) ;; *) error "cliente no admitido: $1" ;; esac
+cliente="$1"; shift
+# El cliente se busca sólo en directorios del sistema, nunca en el PATH: un repo
+# puede anteponer su bin/ al PATH (mise, direnv) y un `mysql` suyo recibiría las
+# credenciales. Y sólo vale si, resueltos los enlaces, el binario y cada
+# directorio hasta / son DE ROOT y sin escritura para grupo ni otros: no basta
+# con que el usuario no pueda escribirlo (si es suyo, le devuelve el permiso con
+# chmod), y Homebrew instala en directorios del usuario.
+DIRS_CLIENTE="/usr/bin /usr/local/bin /opt/homebrew/bin /opt/homebrew/opt/mysql-client/bin /opt/homebrew/opt/libpq/bin /usr/local/opt/mysql-client/bin /usr/local/opt/libpq/bin /home/linuxbrew/.linuxbrew/bin"
+EXIGIR_DE_SISTEMA=1
+resolver() { realpath -- "$1" 2>/dev/null || readlink -f -- "$1" 2>/dev/null || true; }
+de_sistema() { # <ruta resuelta> → 0 si ella y cada directorio hasta / son de root, sin escritura para grupo ni otros
+  local p="$1"
+  [ "$EXIGIR_DE_SISTEMA" = 0 ] && return 0
+  while :; do
+    [ -n "$(find "$p" -maxdepth 0 -user 0 ! -perm -g+w ! -perm -o+w 2>/dev/null)" ] || return 1
+    [ "$p" = / ] && return 0
+    p="$(dirname "$p")"
+  done
+}
+binario=""
+for d in $DIRS_CLIENTE; do
+  [ -x "$d/$cliente" ] && [ ! -d "$d/$cliente" ] || continue
+  real="$(resolver "$d/$cliente")"; dir_real="$(resolver "$d")"
+  [ -n "$real" ] && [ -n "$dir_real" ] || continue
+  if de_sistema "$dir_real" && de_sistema "$real"; then
+    binario="$real"; break
+  fi
+done
+[ -n "$binario" ] || error "no hay un $cliente de root en $DIRS_CLIENTE" 69
+
+# Sin archivos de configuración del cliente: --no-defaults tiene que ser el
+# primer argumento de mysql/mariadb.
+case "$cliente" in
+  mysql | mariadb) args=(--no-defaults) ;;
+  psql) args=(-X) ;;
+esac
+while [ "$#" -gt 0 ]; do
+  a="$1"; shift
+  case "$a" in
+    -h | -P)
+      [ "$#" -gt 0 ] || uso
+      v="$(valor_opcion "$1" 1)" || exit $?; args+=("$a" "$v"); shift ;;
+    -u | -U | -D | -d)
+      [ "$#" -gt 0 ] || uso
+      v="$(valor_opcion "$1" 0)" || exit $?; args+=("$a" "$v"); shift ;;
+    --host=* | --port=*)
+      v="$(valor_opcion "${a#*=}" 1)" || exit $?; args+=("${a%%=*}=$v") ;;
+    --user=* | --database=* | --dbname=*)
+      v="$(valor_opcion "${a#*=}" 0)" || exit $?; args+=("${a%%=*}=$v") ;;
+    -e | -c)
+      # La consulta va literal: nada del .env entra en ella.
+      [ "$#" -gt 0 ] || uso
+      args+=("$a" "$1"); shift ;;
+    *) args+=("$a") ;;
+  esac
+done
+
+# Entorno limpio: sólo lo mínimo para el cliente y lo que puso con-env. HOME no
+# existe, así que tampoco hay ~/.pgpass, ~/.pg_service.conf ni ~/.mylogin.cnf.
+base=("HOME=/nonexistent" "PATH=/usr/bin:/bin")
+[ -n "${LANG:-}" ] && base+=("LANG=$LANG")
+[ -n "${TERM:-}" ] && base+=("TERM=$TERM")
+[ -n "${USER:-}" ] && base+=("USER=$USER")
+exec /usr/bin/env -i "${base[@]}" ${entorno[@]+"${entorno[@]}"} "$binario" ${args[@]+"${args[@]}"}
