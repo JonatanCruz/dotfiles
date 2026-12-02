@@ -12,7 +12,7 @@ proyecto, no aquí.
   `~/.claude/hooks/bin/con-env ./.env.<x> -- MYSQL_PWD={CLAVE} mysql -h {HOST} -e "<consulta>"`.
   La contraseña va por el entorno (`MYSQL_PWD`, `PGPASSWORD`), no como argumento.
 - Qué clientes y qué proyectos de GCP se permiten lo decide el dueño en
-  `~/.config/claude-hooks/dueno.json`, fuera de cualquier repo; sin él no hay exenciones.
+  `/etc/claude-hooks/dueno.json` (de root), fuera de cualquier repo; sin él no hay exenciones.
 - Su **valor** no queda en **ningún log ni registro**: ni en la salida, ni en un archivo, ni
   en un commit, ni en un mensaje. Sólo se usa. Eso es lo que vigila `no-filtrar-secretos.sh`,
   no el uso.

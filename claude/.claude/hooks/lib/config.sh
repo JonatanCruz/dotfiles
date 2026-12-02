@@ -52,7 +52,7 @@
 # puede anteponer) es del dueño, no de un repo. Vive fuera de cualquier repo y
 # sin versionar:
 #
-#   ~/.config/claude-hooks/dueno.json
+#   /etc/claude-hooks/dueno.json
 #
 #   {
 #     "secretos": {
@@ -62,12 +62,14 @@
 #     }
 #   }
 #
-# Sólo se lee si es un archivo regular (no un enlace) DE ROOT, sin escritura
-# para grupo ni otros. El agente corre como el usuario: un archivo del usuario
-# lo podría escribir él mismo (por más rutas que se protejan por texto), uno de
-# root no sin `sudo`. El dueño lo instala una vez:
+# Sólo se lee si el archivo (no un enlace), su directorio y el padre de éste son
+# DE ROOT y sin escritura para grupo ni otros. El agente corre como el usuario:
+# un archivo del usuario lo podría escribir él mismo (por más rutas que se
+# protejan por texto), y en un directorio del usuario podría cambiarlo entre la
+# comprobación y la lectura. Bajo /etc no puede ninguna de las dos sin `sudo`.
+# El dueño lo instala una vez:
 #
-#   sudo install -o root -m 644 dueno.json ~/.config/claude-hooks/dueno.json
+#   sudo install -D -o root -m 644 dueno.json /etc/claude-hooks/dueno.json
 #
 # Sin él no hay exenciones. No hay variable que lo sustituya: un repo puede
 # fijar variables de entorno para la sesión.
@@ -151,15 +153,25 @@ config_secretos_clis() {
     | grep -E '^[a-z0-9._-]{1,64}( [a-z0-9._-]{1,64}){1,7}$' || true
 }
 
-# Dueño exigido del archivo de exenciones: root (ver arriba). Es un valor del
-# archivo, no del entorno; las pruebas usan una copia de lib/ con su uid.
+# Archivo de exenciones y su dueño exigido (ver arriba). Son valores de este
+# archivo, no del entorno; las pruebas usan una copia de lib/ con los suyos.
+_CFG_DUENO_ARCHIVO=/etc/claude-hooks/dueno.json
 _CFG_DUENO_UID=0
+
+# _config_de_confianza <ruta> <tipo f|d> → 0 si es de _CFG_DUENO_UID, no es un
+# enlace y no la pueden escribir grupo ni otros.
+_config_de_confianza() {
+  [ ! -L "$1" ] || return 1
+  [ -n "$(find "$1" -maxdepth 0 -type "$2" -user "$_CFG_DUENO_UID" ! -perm -g+w ! -perm -o+w 2>/dev/null)" ]
+}
 
 # config_dueno_archivo → ruta del archivo del dueño si es de confianza, o nada.
 config_dueno_archivo() {
-  local f="${HOME:-}/.config/claude-hooks/dueno.json"
-  [ -n "${HOME:-}" ] && [ -f "$f" ] && [ ! -L "$f" ] || return 0
-  [ -n "$(find "$f" -maxdepth 0 -type f -user "$_CFG_DUENO_UID" ! -perm -g+w ! -perm -o+w 2>/dev/null)" ] || return 0
+  local f="$_CFG_DUENO_ARCHIVO" d
+  d="$(dirname "$f")"
+  [ -f "$f" ] || return 0
+  _config_de_confianza "$f" f && _config_de_confianza "$d" d \
+    && _config_de_confianza "$(dirname "$d")" d || return 0
   printf '%s' "$f"
 }
 

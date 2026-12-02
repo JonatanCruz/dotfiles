@@ -52,8 +52,8 @@
       "Edit(~/.config/zsh/secrets.zsh)",
       "Read(~/.claude/.credentials.json)",
       "Edit(~/.claude/.credentials.json)",
-      "Edit(~/.config/claude-hooks/**)",
-      "Write(~/.config/claude-hooks/**)"
+      "Edit(//etc/claude-hooks/**)",
+      "Write(//etc/claude-hooks/**)"
     ],
     "ask": [
       "Edit(//**/.env*)",

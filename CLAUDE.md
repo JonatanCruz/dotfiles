@@ -47,7 +47,7 @@ ilegible deja sólo los valores por defecto. Precedencia: `$CLAUDE_HOOKS_CONFIG`
 > el archivo del repo > los valores por defecto. Detalle y validaciones en el encabezado
 de `lib/config.sh`; pruebas en `hooks/tests/correr-config.sh`.
 
-**Exenciones**: sólo las da el dueño, en `~/.config/claude-hooks/dueno.json` (fuera de
+**Exenciones**: sólo las da el dueño, en `/etc/claude-hooks/dueno.json` (fuera de
 cualquier repo, sin versionar, **de root** y sin escritura para otros, no un enlace; así el
 agente, que corre como el usuario, no puede escribirlo): proyectos de GCP cuyos secretos se leen,
 clientes de base de datos que usan un `.env` vía `hooks/bin/con-env` y variables que se

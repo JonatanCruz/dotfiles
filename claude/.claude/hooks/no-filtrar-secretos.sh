@@ -288,7 +288,7 @@ fi
 # escapada y el salto es un separador real que la unión borraría.
 original="$cmd"
 
-# ── Exenciones del dueño (lib/config.sh, ~/.config/claude-hooks/dueno.json) ──
+# ── Exenciones del dueño (lib/config.sh, /etc/claude-hooks/dueno.json) ───────
 # Un repo no añade exenciones; el dueño sí, en un archivo suyo fuera de cualquier
 # repo. Sin ese archivo no hay ninguna. Las tres son listas de FORMAS PERMITIDAS:
 # el comando ENTERO tiene que ser exactamente la forma, y cualquier otra cosa cae

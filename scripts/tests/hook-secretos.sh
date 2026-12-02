@@ -12,10 +12,6 @@ RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 HOOK="$RAIZ/claude/.claude/hooks/no-filtrar-secretos.sh"
 # Hermética: el .claude/hooks.json del proyecto desde el que se corre no cuenta.
 export CLAUDE_HOOKS_CONFIG="$RAIZ/.no-existe-hooks.json"
-# Y sin ~/.config/claude-hooks/dueno.json: ninguna exención del dueño aplica.
-HOME_VACIO="$(mktemp -d)"
-trap 'rm -rf "$HOME_VACIO"' EXIT
-export HOME="$HOME_VACIO"
 ok=0
 mal=0
 
@@ -139,34 +135,61 @@ probar 0 'wc -l .env'
 probar 0 'ls *.sh'
 probar 0 'grep -n x claude/.claude/hooks/tests/casos-no-filtrar-secretos.txt'
 
-# ── Sin archivo del dueño no hay exenciones ─────────────────────────────────
-probar 2 'gcloud secrets versions access latest --secret=db --project=ejemplo-staging'
+# ── El archivo de exenciones del dueño ──────────────────────────────────────
+# El real es /etc/claude-hooks/dueno.json y tiene que ser de root.
+LIB_REAL="$RAIZ/claude/.claude/hooks/lib/config.sh"
+grep -qx '_CFG_DUENO_ARCHIVO=/etc/claude-hooks/dueno.json' "$LIB_REAL" && ok=$((ok + 1)) \
+  || { mal=$((mal + 1)); echo '✗ lib/config.sh no lee /etc/claude-hooks/dueno.json'; }
+grep -qx '_CFG_DUENO_UID=0' "$LIB_REAL" && ok=$((ok + 1)) \
+  || { mal=$((mal + 1)); echo '✗ lib/config.sh no exige que el archivo sea de root'; }
+# Las pruebas usan copias de lib/ que leen un archivo temporal: si el dueño
+# instala el suyo, el resultado no cambia.
+D="$(mktemp -d)"
+trap 'rm -rf "$D"' EXIT
+chmod 755 "$D"
+copia() { # <nombre> <uid exigido> → copia del hook que lee $D/etc/claude-hooks/dueno.json
+  mkdir -p "$D/$1"
+  cp -R "$RAIZ/claude/.claude/hooks/no-filtrar-secretos.sh" "$RAIZ/claude/.claude/hooks/lib" "$D/$1/"
+  sed -i.bak -e "s/^_CFG_DUENO_UID=.*/_CFG_DUENO_UID=$2/" \
+    -e "s#^_CFG_DUENO_ARCHIVO=.*#_CFG_DUENO_ARCHIVO=$D/etc/claude-hooks/dueno.json#" "$D/$1/lib/config.sh"
+}
+copia raiz 0
+copia usuario "$(id -u)"
+HOOK_REAL="$HOOK"
+GCP='gcloud secrets versions access latest --secret=db --project=ejemplo-staging'
+
+# Sin archivo no hay ninguna exención.
+HOOK="$D/usuario/no-filtrar-secretos.sh"
+probar 2 "$GCP"
 # La tilde va literal a propósito: es el texto que el hook recibe.
 # shellcheck disable=SC2088
 probar 2 '~/.claude/hooks/bin/con-env ./.env.local -- MYSQL_PWD={P} mysql -e "select 1"'
 probar 2 'set -a; . ./.env.local; set +a; mysql -e "select 1"'
-# Un archivo del dueño que es del USUARIO no cuenta: el agente corre como el
-# usuario y podría haberlo escrito él. Tiene que ser de root.
-mkdir -p "$HOME_VACIO/.config/claude-hooks"
-cp "$RAIZ/claude/.claude/hooks/tests/fixtures/dueno.json" "$HOME_VACIO/.config/claude-hooks/dueno.json"
-chmod 600 "$HOME_VACIO/.config/claude-hooks/dueno.json"
-probar 2 'gcloud secrets versions access latest --secret=db --project=ejemplo-staging'
-# Con una copia de lib/ que acepta al usuario como dueño se prueban el resto de
-# condiciones: escritura para otros y enlaces no cuentan.
-HOOK_REAL="$HOOK"
-COPIA="$(mktemp -d)"
-cp -R "$RAIZ/claude/.claude/hooks/no-filtrar-secretos.sh" "$RAIZ/claude/.claude/hooks/lib" "$COPIA/"
-sed -i.bak "s/^_CFG_DUENO_UID=.*/_CFG_DUENO_UID=$(id -u)/" "$COPIA/lib/config.sh"
-HOOK="$COPIA/no-filtrar-secretos.sh"
-probar 0 'gcloud secrets versions access latest --secret=db --project=ejemplo-staging'
-chmod 666 "$HOME_VACIO/.config/claude-hooks/dueno.json"
-probar 2 'gcloud secrets versions access latest --secret=db --project=ejemplo-staging'
-chmod 600 "$HOME_VACIO/.config/claude-hooks/dueno.json"
-mv "$HOME_VACIO/.config/claude-hooks/dueno.json" "$HOME_VACIO/dueno-real.json"
-ln -s "$HOME_VACIO/dueno-real.json" "$HOME_VACIO/.config/claude-hooks/dueno.json"
-probar 2 'gcloud secrets versions access latest --secret=db --project=ejemplo-staging'
+
+mkdir -p "$D/etc/claude-hooks"
+chmod 755 "$D/etc" "$D/etc/claude-hooks"
+cp "$RAIZ/claude/.claude/hooks/tests/fixtures/dueno.json" "$D/etc/claude-hooks/dueno.json"
+chmod 644 "$D/etc/claude-hooks/dueno.json"
+# Un archivo del USUARIO no cuenta si se exige root: el agente corre como el
+# usuario y podría haberlo escrito él.
+HOOK="$D/raiz/no-filtrar-secretos.sh"
+probar 2 "$GCP"
+# Con el usuario como dueño exigido se prueban las demás condiciones.
+HOOK="$D/usuario/no-filtrar-secretos.sh"
+probar 0 "$GCP"
+chmod 666 "$D/etc/claude-hooks/dueno.json"
+probar 2 "$GCP"
+chmod 644 "$D/etc/claude-hooks/dueno.json"
+chmod 777 "$D/etc/claude-hooks"
+probar 2 "$GCP"
+chmod 755 "$D/etc/claude-hooks"
+chmod 777 "$D/etc"
+probar 2 "$GCP"
+chmod 755 "$D/etc"
+mv "$D/etc/claude-hooks/dueno.json" "$D/dueno-real.json"
+ln -s "$D/dueno-real.json" "$D/etc/claude-hooks/dueno.json"
+probar 2 "$GCP"
 HOOK="$HOOK_REAL"
-rm -rf "$HOME_VACIO/.config" "$HOME_VACIO/dueno-real.json" "$COPIA"
 
 # ── CLIs que devuelven el valor de un secreto, en un comando de varias líneas ─
 probar 2 $'ls\naws secretsmanager get-secret-value --secret-id x'

@@ -66,13 +66,22 @@ case "$1" in mysql | mariadb | psql) ;; *) echo "con-env: cliente no admitido: $
 cliente="$1"; shift
 # El cliente se busca sólo en directorios del sistema, nunca en el PATH: un repo
 # puede anteponer su bin/ al PATH (mise, direnv) y un `mysql` suyo recibiría las
-# credenciales.
+# credenciales. Y sólo vale si, resuelto el enlace, ni él ni su directorio los
+# puede escribir el usuario: Homebrew instala en directorios del usuario, y ahí
+# el agente podría poner su propio `mysql`.
 DIRS_CLIENTE="/usr/bin /usr/local/bin /opt/homebrew/bin /opt/homebrew/opt/mysql-client/bin /opt/homebrew/opt/libpq/bin /usr/local/opt/mysql-client/bin /usr/local/opt/libpq/bin /home/linuxbrew/.linuxbrew/bin"
+EXIGIR_NO_ESCRIBIBLE=1
+no_escribible() { [ "$EXIGIR_NO_ESCRIBIBLE" = 0 ] || [ ! -w "$1" ]; }
 binario=""
 for d in $DIRS_CLIENTE; do
-  if [ -x "$d/$cliente" ] && [ ! -d "$d/$cliente" ]; then binario="$d/$cliente"; break; fi
+  [ -x "$d/$cliente" ] && [ ! -d "$d/$cliente" ] || continue
+  real="$(realpath -- "$d/$cliente" 2>/dev/null || readlink -f -- "$d/$cliente" 2>/dev/null || true)"
+  [ -n "$real" ] || continue
+  if no_escribible "$d" && no_escribible "$real" && no_escribible "$(dirname "$real")"; then
+    binario="$real"; break
+  fi
 done
-[ -n "$binario" ] || { echo "con-env: $cliente no está en $DIRS_CLIENTE" >&2; exit 69; }
+[ -n "$binario" ] || { echo "con-env: no hay un $cliente del sistema (no escribible por el usuario) en $DIRS_CLIENTE" >&2; exit 69; }
 args=()
 for a in "$@"; do
   r="$(sustituir "$a")" || exit 65
