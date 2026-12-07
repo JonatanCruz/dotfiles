@@ -211,9 +211,9 @@
 0	commit -uno	git commit -uno -m x
 0	commit -s -m (signoff)	git commit -s -m x
 0	merge -s ours (estrategia)	git merge -s ours feat/x
-0	alias -c inofensivo	git -c alias.x=log x
-0	alias -c con push --force-with-lease	git -c alias.x='push --force-with-lease' x
-0	alias -c que no se usa y es inofensivo	git -c alias.st=status st
+2	alias -c inofensivo	git -c alias.x=log x
+2	alias -c con push --force-with-lease	git -c alias.x='push --force-with-lease' x
+2	alias -c que no se usa y es inofensivo	git -c alias.st=status st
 0	orden desconocida sin escribir configuración	git zz
 0	builtin con guion	git merge-base main HEAD
 0	credential-store es builtin	git credential-store --help
@@ -233,4 +233,12 @@
 2	alias -c con dos órdenes	git -c alias.x='log;ls' x
 2	alias -c con comillas dentro	git -c alias.x='log "a b"' x
 2	alias -c con sustitución	git -c alias.x='log $(id)' x
-0	alias -c con banderas literales	git -c alias.x='log --oneline -3' x
+2	alias -c con banderas literales	git -c alias.x='log --oneline -3' x
+2	alias -c con submodule foreach	git -c alias.x='submodule foreach rm -rf .' x
+2	alias -c con rebase -x	git -c alias.x='rebase -x rm HEAD~1' x
+2	alias -c con difftool -x	git -c alias.x='difftool -x rm' x
+2	alias -c con bisect run	git -c alias.x='bisect run rm' x
+2	alias -c con filter-branch	git -c alias.x=filter-branch x
+2	alias -c con config	git -c alias.x='config core.hooksPath /tmp' x
+2	alias -c con -c anidado	git -c alias.x='-c core.hooksPath=/tmp commit' x
+2	--config-env=alias de un subcomando literal	git --config-env=alias.x=VAR x

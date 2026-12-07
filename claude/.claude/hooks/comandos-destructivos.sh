@@ -605,14 +605,10 @@ toma_valor() {
   return 1
 }
 
-# Un alias ejecuta una orden sin nombrarla: `git -c alias.x='reset --hard' x`.
-# Sin depender del orden de las banderas: `reset -q --hard` también es --hard.
-ALIAS_PELIGRO='reset.*--h|push.*([[:space:]]-[a-zA-Z]*f|--force([[:space:]=]|$)|--mir|[[:space:]]\+)|--no-v|commit.*[[:space:]]-[a-zA-Z]*n|clean.*[[:space:]]-[a-zA-Z]*[xX]'
 # La misma línea escribe configuración: un alias inexistente al revisar puede
 # existir cuando git llegue a esa palabra.
 ESCRIBE_CONFIG='config[^;&|]*[[:space:]](alias|include)|\.git/config|gitconfig|GIT_CONFIG'
 ALIAS_MSG="Un alias ejecuta la orden sin nombrarla. Escribe el comando git completo."
-ALIAS_LITERAL='^[A-Za-z0-9][A-Za-z0-9._-]*([[:space:]]+[-A-Za-z0-9._=:/@^~+]+)*[[:space:]]*$'
 clave_c() { printf '%s' "${1%%=*}" | tr '[:upper:]' '[:lower:]'; }
 # Claves de -c / --config-env cuyo efecto no se ve en la línea: un alias o un
 # archivo de configuración incluido (que puede traer alias o core.hooksPath).
@@ -623,17 +619,12 @@ vetar_c() { # <clave=valor> de -c
     include.path | includeif.*)
       bloquear "git -c $1: incluye otro archivo de configuración, que puede definir alias o core.hooksPath sin verse." "$ALIAS_MSG" ;;
     alias.*)
-      # Sólo pasa un alias en línea que es un subcomando literal de git con
-      # argumentos literales y sin orden peligrosa. `!` ejecuta shell.
-      [[ "$1" == *=* ]] || bloquear "git -c $1: define un alias sin valor." "$ALIAS_MSG"
-      [[ "${1#*=}" =~ ^[[:space:]]*! ]] && bloquear "git -c $1: el alias empieza con \`!\` y ejecuta shell." "$ALIAS_MSG"
-      [[ "${1#*=}" =~ $ALIAS_LITERAL ]] || bloquear "git -c $1: el alias no es un único subcomando literal de git." "$ALIAS_MSG"
-      coincide "$ALIAS_PELIGRO" "${1#*=}" && bloquear "git -c $1: define un alias con una orden destructiva o que se salta los hooks." "$ALIAS_MSG"
-      ALIAS_C["$b"]="${1#*=}" ;;
+      # Ningún alias en línea: un subcomando literal también ejecuta cosas
+      # (submodule foreach, rebase -x, bisect run, config, -c anidado).
+      bloquear "git -c $1: define un alias en línea." "$ALIAS_MSG" ;;
   esac
   return 0
 }
-declare -A ALIAS_C=()
 # Órdenes internas: git las resuelve primero y nunca como alias. Se piden a git
 # una vez por comando; si no responde, no se sabe qué es cada orden y se bloquea.
 BUILTINS=""
@@ -654,28 +645,23 @@ es_externo() {
 # expandir_alias <sub> <dir> <desconocido> <args…>: analiza la expansión con el
 # mismo analizador. No resolverlo (git colgado, falla o repo desconocido) bloquea.
 expandir_alias() {
-  local sub="$1" adir="$2" adesc="$3" exp rc resto="" guardado b
+  local sub="$1" adir="$2" adesc="$3" exp rc resto="" guardado
   shift 3
   case "$sub" in '' | -*) return 0 ;; esac
   # Las que este hook evalúa son internas: no hace falta preguntarle a git.
   case "$sub" in commit | push | merge | rebase | am | cherry-pick | revert | pull | config | clean | reset | stash) return 0 ;; esac
   [[ "$sub" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || bloquear "git $sub: la orden no es un nombre simple; no se sabe qué ejecuta." "$ALIAS_MSG"
   es_builtin "$sub" && return 0
-  b="alias.$(printf '%s' "$sub" | tr '[:upper:]' '[:lower:]')"
-  if [ -n "${ALIAS_C[$b]+x}" ]; then
-    exp="${ALIAS_C[$b]}"
-  else
-    es_externo "$sub" && return 0
-    [ "$adesc" = 1 ] && bloquear "git $sub en un repo que no se pudo resolver: no se sabe si es un alias ni qué ejecuta." "$ALIAS_MSG"
-    exp="$(con_plazo git -C "$adir" config --get "alias.$sub" 2>/dev/null)"; rc=$?
-    case "$rc" in
-      0) ;;
-      1)
-        coincide "$ESCRIBE_CONFIG" "$RAW" && bloquear "git $sub: no es un alias al revisarlo, pero la misma línea escribe configuración de git." "$ALIAS_MSG"
-        return 0 ;;
-      *) bloquear "git $sub: no se pudo resolver si es un alias (git salió con $rc)." "$ALIAS_MSG" ;;
-    esac
-  fi
+  es_externo "$sub" && return 0
+  [ "$adesc" = 1 ] && bloquear "git $sub en un repo que no se pudo resolver: no se sabe si es un alias ni qué ejecuta." "$ALIAS_MSG"
+  exp="$(con_plazo git -C "$adir" config --get "alias.$sub" 2>/dev/null)"; rc=$?
+  case "$rc" in
+    0) ;;
+    1)
+      coincide "$ESCRIBE_CONFIG" "$RAW" && bloquear "git $sub: no es un alias al revisarlo, pero la misma línea escribe configuración de git." "$ALIAS_MSG"
+      return 0 ;;
+    *) bloquear "git $sub: no se pudo resolver si es un alias (git salió con $rc)." "$ALIAS_MSG" ;;
+  esac
   [ "$#" -gt 0 ] && resto="$(printf ' %q' "$@")"
   guardado="$CWD"; CWD="$adir"
   if [[ "$exp" == '!'* ]]; then analizar "${exp#!}$resto" $((PROF + 1))
@@ -685,7 +671,6 @@ expandir_alias() {
 
 evaluar_git() {
   local j k w dir="$CWD" desconocido=0 sub guardado c x=0 seco=0 duro=0 rc simple=1 previo=0 clave=0 valor
-  ALIAS_C=()
   [ -n "$dir" ] || desconocido=1
   j=$(($1 + 1))
   while [ "$j" -lt "${#A[@]}" ]; do
