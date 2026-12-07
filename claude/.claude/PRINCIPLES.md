@@ -59,6 +59,20 @@ eficiencia antes que verbosidad. Que algo funcione no prueba que esté bien hech
 - Dependency Injection, Defensive Programming en las fronteras, Single Point of
   Enforcement.
 
+### Comentarios y documentación
+
+- El código dice qué hace por sus nombres y su estructura. Un comentario dice sólo lo que
+  el código no puede decir: el contrato de una interfaz (qué garantiza, qué exige, qué
+  falla) y el porqué de una decisión no obvia (una restricción, una invariante, un rodeo
+  con su enlace).
+- Nada de historia, de repetir el código, de código comentado ni de TODO sin issue. El
+  comentario cambia en el mismo commit que su código.
+- Documentación como código: versionada, revisada y con chequeos en CI (formato,
+  enlaces).
+- Cada documento es de un solo tipo (Diátaxis): tutorial, guía de tarea, referencia o
+  explicación. La referencia se genera del código cuando se puede.
+- Una decisión va en un ADR; un dato medido, en pasado y con su fecha.
+
 ## 6. Antipatrones
 
 Big Ball of Mud · Distributed Monolith · Anemic Model · The Blob · Spaghetti Code ·
