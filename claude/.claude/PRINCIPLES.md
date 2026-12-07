@@ -157,7 +157,8 @@ Las referencias se consultan; un desvío se registra en el ADR.
 ### Observabilidad
 - Convenciones semánticas de OpenTelemetry para nombres de logs, métricas y trazas.
 - Logs sin datos personales ni secretos, con el id de traza.
-- Alertas por síntoma sobre el SLO (consumo del presupuesto de error), no por causa.
+- Alertas por síntoma sobre el SLO (consumo del presupuesto de error), no por causa,
+  salvo una causa cierta e inminente (capacidad agotándose, sin redundancia).
 
 ### Arquitectura en CI
 - Fitness functions sobre el grafo de dependencias: capas, fronteras entre contextos y
