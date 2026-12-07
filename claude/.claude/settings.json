@@ -35,10 +35,6 @@
     ],
     "deny": [
       "Read(./secrets/**)",
-      "Read(./**/*.key)",
-      "Read(./**/*.pem)",
-      "Read(./**/*credentials*)",
-      "Read(./**/*password*)",
       "Read(./.aws/**)",
       "Read(./.ssh/**)",
       "Edit(./secrets/**)",
@@ -66,7 +62,12 @@
       "Bash(yarn npm publish *)",
       "Bash(brew uninstall *)",
       "Bash(brew remove *)",
-      "Bash(brew rm *)"
+      "Bash(brew rm *)",
+      "Read(~/.config/gcloud/**)",
+      "Edit(~/.config/gcloud/**)",
+      "Read(~/.config/gh/**)",
+      "Edit(~/.config/gh/**)",
+      "Read(//etc/claude-hooks/**)"
     ],
     "ask": [],
     "defaultMode": "auto"
@@ -303,5 +304,35 @@
   "tui": "fullscreen",
   "theme": "custom:catppuccin-mocha",
   "teammateMode": "auto",
-  "agentPushNotifEnabled": true
+  "agentPushNotifEnabled": true,
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "excludedCommands": [
+      "docker *",
+      "docker compose *",
+      "gcloud *",
+      "gh *",
+      "git push *",
+      "git fetch *",
+      "git pull *",
+      "git ls-remote *",
+      "~/.claude/hooks/bin/con-env *",
+      "/home/jonatan/.claude/hooks/bin/con-env *"
+    ],
+    "filesystem": {
+      "denyRead": [
+        "~/.ssh",
+        "~/.aws",
+        "~/.gnupg",
+        "~/.config/gcloud",
+        "~/.config/gh",
+        "~/.docker/config.json",
+        "~/.config/zsh/secrets.zsh",
+        "~/.claude/.credentials.json",
+        "/etc/claude-hooks"
+      ]
+    }
+  }
 }

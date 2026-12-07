@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse (matcher: Read|Grep|NotebookRead). BLOQUEA (exit 2) que una herramienta
 # de lectura vuelque el CONTENIDO de un secreto: archivos .env, llaves de ~/.ssh,
-# ~/.aws/credentials, ~/.gnupg, secrets.zsh y .credentials.json.
+# ~/.aws/credentials, ~/.gnupg, secrets.zsh, .credentials.json y llaves .pem/.key.
 # Registrado también en Write|Edit|MultiEdit|NotebookEdit: con las MISMAS
 # expresiones bloquea que se ESCRIBA en esos archivos (reemplaza a la regla
 # `ask: Edit(//**/.env*)`, que en bypassPermissions era un prompt). La ruta viene
@@ -20,7 +20,7 @@ set -uo pipefail
 payload="$(cat 2>/dev/null || true)"
 [ -n "${payload//[[:space:]]/}" ] || exit 0
 
-SECRETO='(^|/)\.env[^/]*$|(^|/)\.ssh(/|$)|\.aws/credentials$|(^|/)\.gnupg(/|$)|secrets\.zsh$|\.credentials\.json$'
+SECRETO='(^|/)\.env[^/]*$|(^|/)\.ssh(/|$)|\.aws/credentials$|(^|/)\.gnupg(/|$)|secrets\.zsh$|\.credentials\.json$|\.(pem|key)$'
 NO_SECRETO='\.pub$|\.env\.(example|sample|template|dist)$'
 
 if ! command -v jq >/dev/null 2>&1; then

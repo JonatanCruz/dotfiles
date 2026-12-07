@@ -37,3 +37,12 @@ Temporary Items
 
 # Configuración local de Claude Code (no versionar, es por máquina)
 **/.claude/settings.local.json
+
+# Puntos de montaje del sandbox de Claude Code en la raíz del repo
+/.bashrc
+/.bash_profile
+/.gitconfig
+/.profile
+/.zshrc
+/.zprofile
+/.ripgreprc
