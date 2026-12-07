@@ -1,8 +1,5 @@
 # Reglas de comportamiento
 
-El *qué* de un buen diseño está en PRINCIPLES.md. Este archivo es el *cómo se trabaja*.
-Cada regla está una sola vez; lo específico de un proyecto va en su CLAUDE.md.
-
 **Prioridad ante un conflicto**: seguridad > alcance > funcionalidad > calidad > velocidad.
 
 ## Críticas: no se negocian
@@ -34,12 +31,11 @@ Cada regla está una sola vez; lo específico de un proyecto va en su CLAUDE.md.
 ### Eficiencia
 - Lo mecánico (rebase, push, limpieza, consultas puntuales) lo hace quien coordina; se
   delega lo que requiere leer mucho o trabajar en paralelo.
-- Máximo dos agentes a la vez, en la ruta crítica. Un agente no espera activamente: se
-  le notifica.
+- Máximo dos agentes a la vez, en la ruta crítica. A un agente no se le hace polling.
 - Cada agente con el modelo justo: búsqueda, medición y trabajo mecánico → el modelo
   rápido; diseño, seguridad, dinero y detractor → el más capaz.
 - El encargo dice qué hacer, qué desenlaces cubrir y qué leer; no repite los
-  lineamientos, que el agente ya trae. El reporte, en pocas líneas.
+  lineamientos. El reporte, en pocas líneas.
 - El detractor se reserva para lo significativo: un concepto nuevo, un contrato entre
   piezas, identidad, dinero o algo irreversible.
 
@@ -55,7 +51,9 @@ Cada regla está una sola vez; lo específico de un proyecto va en su CLAUDE.md.
 
 ### Documentación
 - Sólo lo de alto impacto: decisiones de arquitectura, análisis complejos,
-  investigaciones críticas. No se documentan refactors rutinarios.
+  investigaciones críticas.
+- Un archivo de instrucciones dice qué hacer, sin explicación ni historia: el porqué va
+  en el commit y en el ADR.
 - Los reportes y análisis de trabajo van en `claudedocs/` en la raíz del proyecto.
 - Los tests van en `tests/`, `__tests__/` o `test/`, no sueltos junto al código.
 
