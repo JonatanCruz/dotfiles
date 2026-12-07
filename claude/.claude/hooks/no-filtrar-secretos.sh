@@ -453,7 +453,54 @@ else
   vetar_clis "$(printf '%s' "$normal_citado" | tr '\037\036\035\034\033' '     ')"
 fi
 
-hallados="$(secretos_en "$normal"; globs_sospechosos "$cmd")"
+# Una DIRECCIÓN de Terraform (`module.x["k"].google_secret_manager_secret.this`)
+# no es un archivo: tofu no la abre. La regla de "nombre con secret y extensión"
+# la tomaba por uno (`.this` como extensión). Se exime sólo si tofu/terraform es
+# el COMANDO del tramo, como valor de -target/-exclude o tras su subcomando
+# `state`; nunca en un tramo con $(…), backticks, <(…) o >(…), ni si la palabra
+# existe como archivo (relativa al cwd que dejan cd/pushd literales y -chdir).
+TF_DIR='^(module\.[A-Za-z0-9_-]+(\[[^]]*\])?\.)*((data\.)?[a-z][a-z0-9]*_[a-z0-9_]+\.[A-Za-z0-9_-]+(\[[^]]*\])?|module\.[A-Za-z0-9_-]+(\[[^]]*\])?)$'
+_cwd_tf="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null || true)"
+sin_direcciones_tf() {
+  printf '%s\n' "$1" | TF_DIR="$TF_DIR" TF_CWD="${_cwd_tf:-$PWD}" TF_HOME="$HOME" awk '
+    function abs(d, base) { if (d ~ /^~(\/|$)/) d = home substr(d, 2); if (d ~ /^\//) return d; return (base == "") ? "" : base "/" d }
+    function direccion(v,   ruta, x) {
+      if (v !~ re || dir == "") return 0
+      ruta = (v ~ /^\//) ? v : dir "/" v
+      if ((getline x < ruta) >= 0) { close(ruta); return 0 }
+      return 1
+    }
+    BEGIN { re = ENVIRON["TF_DIR"]; cwd = ENVIRON["TF_CWD"]; home = ENVIRON["TF_HOME"] }
+    {
+      n = split($0, t, /[[:space:]]+/); seg = 0
+      for (i = 1; i <= n; i++) {
+        if (t[i] ~ /^[;&|]+$/) seg++
+        sg[i] = seg
+        if (t[i] ~ /\$\(|`|[<>]\(/) sucio[seg] = 1
+      }
+      out = ""; prev = ""; pos = 0; tf = 0; st = 0; subc = ""; cd = 0; dir = cwd
+      for (i = 1; i <= n; i++) {
+        w = t[i]; r = w
+        if (w == "") { continue }
+        gsub(/^\(+|\)+$/, "", w)
+        if (w ~ /^[;&|]+$/) { pos = 0; tf = 0; st = 0; subc = ""; cd = 0; dir = cwd }
+        else if (pos == 0 && w ~ /^[A-Za-z_][A-Za-z0-9_]*=/) { }
+        else {
+          pos++
+          if (pos == 1) { tf = (w ~ /(^|\/)(tofu|terraform)$/) && !sucio[sg[i]]; cd = (w == "cd" || w == "pushd") }
+          else if (cd) { if (pos == 2 && w !~ /[$*?`]/ && w !~ /^-/) cwd = abs(w, cwd); else cwd = ""; dir = cwd }
+          else if (tf && subc == "" && w ~ /^-chdir=/) { v = w; sub(/^[^=]*=/, "", v); dir = abs(v, cwd) }
+          else if (tf && subc == "" && w !~ /^-/) { subc = w; st = (w == "state") }
+          else if (tf && w ~ /^--?(target|exclude)=/) { v = w; sub(/^[^=]*=/, "", v); if (direccion(v)) r = "XTFX" }
+          else if (tf && prev ~ /^--?(target|exclude)$/ && direccion(w)) r = "XTFX"
+          else if (st && direccion(w)) r = "XTFX"
+        }
+        out = out " " r; prev = w
+      }
+      print out
+    }'
+}
+hallados="$(secretos_en "$(sin_direcciones_tf "$(printf '%s' "$normal" | sed -E 's/([;&|]+)/ \1 /g')")"; globs_sospechosos "$cmd")"
 [ -n "${hallados//[[:space:]]/}" ] || exit 0
 
 # ── Única exención: un comando simple de la lista corta ────────────────────

@@ -33,12 +33,19 @@ marcador="$dir/indicacion-pendiente-$sesion"
 
 case "$modo" in
   prompt)
-    texto="$(printf '%s' "$payload" | jq -r '.prompt // ""')"
-    # Los avisos del sistema (resultados de agentes en segundo plano) llegan por el
-    # mismo evento que un mensaje del dueño, pero no son indicaciones suyas.
-    case "$texto" in
-      *"<task-notification>"*|*"SYSTEM NOTIFICATION"*) exit 0 ;;
-    esac
+    # Sólo cuenta lo que escribió el dueño. Los mensajes de otros agentes, las
+    # notificaciones de tareas y los avisos del sistema llegan por el mismo evento:
+    # se quitan, y lo que queda del dueño se evalúa. Un bloque cuenta sólo si su
+    # etiqueta abre una línea; el de agente cierra con </agent-message> en su propia
+    # línea y, sin cerrar, se quita hasta el final. El aviso [SYSTEM NOTIFICATION
+    # se quita hasta la primera línea vacía o la primera que abre una etiqueta.
+    texto="$(printf '%s' "$payload" | jq -r '
+      (.prompt // "")
+      | gsub("(?<a>^|\\n)<agent-message[^\\n]*[\\s\\S]*?(\\n</agent-message>[ \\t]*(?=\\n|\\z)|\\z)"; "\(.a)")
+      | gsub("(?<a>^|\\n)\\[SYSTEM NOTIFICATION[^\\n]*(\\n(?!<)[^\\n]+)*"; "\(.a)")
+      | gsub("(?<a>^|\\n)<task-notification>[\\s\\S]*?(</task-notification>|\\z)"; "\(.a)")
+      | gsub("<system-reminder>[\\s\\S]*?(</system-reminder>|\\z)"; "")
+      | gsub("Another Claude session sent a message\\.?"; "")')"
     patron='(\bya no\b|\bnunca\b|\bsiempre\b|de ahora en adelante|a partir de ahora|\bno vuelvas\b|\bdeja de\b|\bte dije\b|te di la indicaci|\bla regla es\b|\bque no se\b|\bno quiero que\b|\bprohibido\b|\bno se debe\b|\bno debes\b|lo m[aá]s importante|\bprioridad\b)'
     if printf '%s' "$texto" | grep -Eiq "$patron"; then
       mkdir -p "$dir"

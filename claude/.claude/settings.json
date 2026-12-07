@@ -53,19 +53,23 @@
       "Read(~/.claude/.credentials.json)",
       "Edit(~/.claude/.credentials.json)",
       "Edit(//etc/claude-hooks/**)",
-      "Write(//etc/claude-hooks/**)"
+      "Write(//etc/claude-hooks/**)",
+      "Bash(git push --force *)",
+      "Bash(git push * --force)",
+      "Bash(git push * --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push * -f)",
+      "Bash(git push * -f *)",
+      "Bash(git push * +*)",
+      "Bash(npm publish *)",
+      "Bash(pnpm publish *)",
+      "Bash(yarn publish *)",
+      "Bash(yarn npm publish *)",
+      "Bash(brew uninstall *)",
+      "Bash(brew remove *)",
+      "Bash(brew rm *)"
     ],
-    "ask": [
-      "Edit(//**/.env*)",
-      "Bash(rm *)",
-      "Bash(git push --force*)",
-      "Bash(git push -f*)",
-      "Bash(git push * --force*)",
-      "Bash(git push * -f*)",
-      "Bash(git reset --hard:*)",
-      "Bash(npm publish:*)",
-      "Bash(brew uninstall:*)"
-    ],
+    "ask": [],
     "defaultMode": "auto"
   },
   "hooks": {
@@ -99,11 +103,25 @@
         ]
       },
       {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/no-filtrar-secretos-lectura.sh"
+          }
+        ]
+      },
+      {
         "matcher": "Bash",
         "hooks": [
           {
             "type": "command",
             "command": "~/.claude/hooks/no-filtrar-secretos.sh",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/comandos-destructivos.sh",
             "timeout": 5
           },
           {
@@ -326,7 +344,7 @@
   "outputStyle": "catppuccin-dev",
   "alwaysThinkingEnabled": false,
   "tui": "fullscreen",
+  "theme": "custom:catppuccin-mocha",
   "teammateMode": "auto",
-  "agentPushNotifEnabled": true,
-  "theme": "custom:catppuccin-mocha"
+  "agentPushNotifEnabled": true
 }

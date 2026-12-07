@@ -5,7 +5,8 @@
 #
 # Cada `casos-<hook>.txt` se aparea con `../<hook>.sh`.
 # Formato de línea:  <exit esperado> <TAB> <descripción> <TAB> <comando>
-# `@MEM@` se sustituye por el directorio de memoria del proyecto actual.
+# `@MEM@` se sustituye por el directorio de memoria del proyecto actual, y
+# `@REPO@` por el repo de casos (el cwd de cada caso, un checkout principal).
 #
 # Los casos se versionan porque una batería reescrita de memoria detecta lo que
 # el autor recordó, no regresiones.
@@ -59,7 +60,9 @@ for casos in casos-*.txt; do
   # ...pero tampoco se SALTA en silencio: se delega y su resultado cuenta en el
   # total. Saltarlo sería la otra cara del mismo defecto — un archivo de casos
   # que nadie ejecuta mientras el total dice "0 fallan".
-  if [ -f "correr-${hook_name}.sh" ]; then
+  # El runner propio puede pedir que éste corra su archivo de casos
+  # (CORRER_SOLO_CASOS=1) para no copiar este bucle.
+  if [ -f "correr-${hook_name}.sh" ] && [ -z "${CORRER_SOLO_CASOS:-}" ]; then
     if bash "correr-${hook_name}.sh"; then
       total_p=$((total_p+1))
     else
@@ -87,8 +90,13 @@ for casos in casos-*.txt; do
     esac
     [ -z "${cmd:-}" ] && { saltadas=$((saltadas+1)); continue; }
     cmd="${cmd//@MEM@/$MEM}"
-    real=$(jq -nc --arg c "$cmd" --arg d "$REPO_CASOS" '{tool_input:{command:$c},cwd:$d}' \
+    cmd="${cmd//@REPO@/$REPO_CASOS}"
+    payload_caso=$(jq -nc --arg c "$cmd" --arg d "$REPO_CASOS" '{tool_input:{command:$c},cwd:$d}')
+    t0=$(date +%s%N)
+    real=$(printf '%s' "$payload_caso" \
       | CLAUDE_PROJECT_DIR="$REPO_CASOS" bash "$hook" >/dev/null 2>&1; echo $?)
+    # CORRER_TIEMPOS=<archivo>: anota los ms que tardó el hook en cada caso.
+    [ -n "${CORRER_TIEMPOS:-}" ] && echo $((($(date +%s%N) - t0) / 1000000)) >>"$CORRER_TIEMPOS"
     if [ "$real" = "$esperado" ]; then
       p=$((p+1))
     else
