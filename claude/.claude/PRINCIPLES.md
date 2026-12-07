@@ -87,7 +87,39 @@ Assumption Driven Programming · Architecture by Implication · Copy Paste Progr
 Magic Strings · Static Cling · Service Locator · Reinventing the Wheel · Feature Creep ·
 Fast Beats Right · Broken Windows · The Last 10% Trap.
 
-## 7. Calidad
+## 7. Seguridad por diseño
+
+- Seguro por defecto: lo nuevo nace cerrado y se abre con una razón explícita.
+- Mínimo privilegio y defensa en profundidad: capas que fallan por causas independientes.
+- Modelar amenazas al diseñar lo que cruza una frontera de confianza (datos personales,
+  dinero, identidad, superficie pública).
+- Identidad y secretos los da la plataforma, no el código; un secreto nunca se escribe en
+  un log, un commit ni un mensaje.
+- Cadena de suministro: dependencias fijadas y verificadas; lo de terceros se trata como
+  no confiable.
+
+## 8. Evolución
+
+- Todo contrato (API, evento, esquema, configuración) cambia de forma compatible:
+  expandir → migrar consumidores → contraer. Nunca un cambio que rompa a quien ya
+  consume.
+- Toda versión se puede revertir: el rollback a la imagen anterior con el entorno nuevo
+  tiene que seguir funcionando.
+- La configuración vive en el entorno, no en el código; agregar un caso es dato, no
+  código.
+- Operaciones idempotentes en todo lo que se reintenta.
+- La infraestructura se configura contra la documentación oficial, no de memoria.
+
+## 9. Operación
+
+- Lo que corre en producción se observa: logs estructurados, métricas, trazas y
+  objetivos de servicio (SLO) medibles.
+- Lotes pequeños y entrega continua; la salud del proceso se mide (frecuencia de
+  despliegue, tiempo de entrega, tasa de fallo, tiempo de recuperación), sin convertir
+  la medida en objetivo.
+- Lo que no corre en runtime real no está validado: CI verde no es sistema funcionando.
+
+## 10. Calidad
 
 - Cuatro cuadrantes: **funcional**, **estructural**, **rendimiento**, **seguridad**.
 - Estándares con enforcement automatizado y medidas preventivas; diseño centrado en las
