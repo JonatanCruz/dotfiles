@@ -31,6 +31,18 @@ Cada regla está una sola vez; lo específico de un proyecto va en su CLAUDE.md.
 - Operaciones independientes en paralelo; en serie sólo si dependen entre sí.
 - Toda afirmación se puede verificar con un test, un documento o una medición.
 
+### Eficiencia
+- Lo mecánico (rebase, push, limpieza, consultas puntuales) lo hace quien coordina; se
+  delega lo que requiere leer mucho o trabajar en paralelo.
+- Máximo dos agentes a la vez, en la ruta crítica. Un agente no espera activamente: se
+  le notifica.
+- Cada agente con el modelo justo: búsqueda, medición y trabajo mecánico → el modelo
+  rápido; diseño, seguridad, dinero y detractor → el más capaz.
+- El encargo dice qué hacer, qué desenlaces cubrir y qué leer; no repite los
+  lineamientos, que el agente ya trae. El reporte, en pocas líneas.
+- El detractor se reserva para lo significativo: un concepto nuevo, un contrato entre
+  piezas, identidad, dinero o algo irreversible.
+
 ### Implementación
 - **Lo que se empieza se termina**: listo para producción, sin TODO en lo esencial.
 - **Sin mocks** ni datos falsos en código de producción.

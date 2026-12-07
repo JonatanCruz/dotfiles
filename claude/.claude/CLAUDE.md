@@ -58,6 +58,7 @@ de forma proactiva al empezar trabajo que pueda solaparse con sesiones previas:
 - **Inicio**: `mem_session_start(project="<repo>", directory="<cwd>")`, donde `<repo>` es la
   carpeta del repo PRINCIPAL, nunca la del worktree:
   `basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"`.
+- Justo después: `mem_context` del proyecto, antes de la primera acción.
 - **Fin, o antes de decir "listo"**: `mem_session_summary` con Goal / Discoveries /
   Accomplished / Next Steps / Relevant Files.
 - **Tras una compactación**: `mem_session_summary` con lo compactado, luego `mem_context`,
@@ -65,15 +66,17 @@ de forma proactiva al empezar trabajo que pueda solaparse con sesiones previas:
 
 ---
 
-## 🤖 Código: grafo para leer, Serena para escribir
+## 🤖 Herramientas: lo global es genérico, lo específico vive en el proyecto
 
-- **codebase-memory** (solo lectura): preguntas estructurales — `search_graph`,
-  `search_code`, `query_graph`, `trace_path`, `get_architecture`. Indexa una vez con
-  `index_repository(repo_path=...)`. Para texto plano, grep es la herramienta correcta.
-- **Serena**: editar por símbolo — `rename_symbol`, `replace_symbol_body`,
-  `insert_after_symbol` / `insert_before_symbol`.
-- Serena se configura una sola vez: plugin **o** servidor MCP, nunca ambos (deja
-  procesos `uvx` huérfanos).
+- **Aquí** (usuario) sólo va lo que sirve en cualquier proyecto: Engram, el grafo de
+  código, WebSearch/WebFetch, Playwright y los hooks.
+- **En el proyecto** (`.claude/settings.json` → `enabledPlugins`, `.mcp.json`) va lo que
+  depende de su tecnología: el LSP de su lenguaje, sus MCP, sus hooks.
+- **codebase-memory**, para preguntas estructurales: `trace_path` (quién llama a qué),
+  `search_graph`, `get_architecture`, `query_graph`. `search_code` es un grep enriquecido.
+  Para texto que no es código (logs, configs, docs), grep es la herramienta correcta.
+- **Edición**: Edit y Write. Una herramienta nueva se agrega cuando una medición
+  muestra que falta, y se quita cuando la medición muestra que no se usa.
 
 ---
 
@@ -89,6 +92,5 @@ Bajo demanda (sin `@`: ninguno trae una regla que aplique a todas las sesiones):
 - MODE_Token_Efficiency.md — salida comprimida con símbolos (`--uc` o contexto alto)
 - MODE_Brainstorming.md · MODE_Business_Panel.md · MODE_DeepResearch.md
 - RESEARCH_CONFIG.md · BUSINESS_PANEL_REFERENCE.md
-- Guías por servidor MCP: MCP_Context7.md · MCP_Magic.md · MCP_Morphllm.md ·
-  MCP_Playwright.md · MCP_Sequential.md · MCP_Tavily.md
+- Guías por servidor MCP: MCP_Context7.md · MCP_Playwright.md
 - Sólo para el harness OpenCode: OPENCODE_QUALITY_PROTOCOL.md · OPENCODE_SLASH_COMMANDS.md
