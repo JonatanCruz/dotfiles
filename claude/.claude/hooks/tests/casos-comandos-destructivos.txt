@@ -43,8 +43,8 @@
 2	cd al home y glob	cd ~ && rm -rf *
 2	glob parcial que alcanza el home	rm -rf ~/DESARROLL*
 2	variable vacía haría /*	rm -rf "$DIR"/*
-2	sesión de Claude entera	rm -rf /tmp/claude-@UID@/-home-jonatan-DESARROLLO-PLATAFORMA/d4b58270-b333-4795-abd6-3b3e4e7f3c1e
-2	proyecto de Claude con glob	rm -rf /tmp/claude-@UID@/-home-jonatan-DESARROLLO-PLATAFORMA/*
+2	sesión de Claude entera	rm -rf /tmp/claude-@UID@/-home-usuario-proyecto/d4b58270-b333-4795-abd6-3b3e4e7f3c1e
+2	proyecto de Claude con glob	rm -rf /tmp/claude-@UID@/-home-usuario-proyecto/*
 2	rmdir del home	rmdir ~/DESARROLLO
 2	subshell con rm	(cd / && rm -rf usr)
 2	sustitución de comando	echo $(rm -rf ~)
@@ -126,8 +126,8 @@
 #
 # ── PASAN ───────────────────────────────────────────────────────────────────
 0	node_modules	rm -rf node_modules
-0	archivo del scratchpad	rm -f /tmp/claude-@UID@/-home-jonatan-DESARROLLO-PLATAFORMA/d4b58270-b333-4795-abd6-3b3e4e7f3c1e/scratchpad/x.sh
-0	glob en el scratchpad	rm -rf /tmp/claude-@UID@/-home-jonatan-DESARROLLO-PLATAFORMA/d4b58270-b333-4795-abd6-3b3e4e7f3c1e/scratchpad/*
+0	archivo del scratchpad	rm -f /tmp/claude-@UID@/-home-usuario-proyecto/d4b58270-b333-4795-abd6-3b3e4e7f3c1e/scratchpad/x.sh
+0	glob en el scratchpad	rm -rf /tmp/claude-@UID@/-home-usuario-proyecto/d4b58270-b333-4795-abd6-3b3e4e7f3c1e/scratchpad/*
 0	un worktree	rm -rf .claude/worktrees/feat-x
 0	git worktree remove	git worktree remove --force .claude/worktrees/feat-x
 0	varios builds	rm -rf dist build coverage .turbo
