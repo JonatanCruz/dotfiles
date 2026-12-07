@@ -110,54 +110,58 @@ Fast Beats Right · Broken Windows · The Last 10% Trap.
 - Cuadrantes: funcional, estructural, rendimiento, seguridad.
 - Estándares con enforcement automatizado.
 - Goodhart's Law: un check verde no es la calidad.
-- Un check automatizado se conserva si menos del 10% de sus avisos son inútiles; si no,
-  se corrige o se borra.
+- Un check que bloquea no tiene falsos positivos conocidos; si aparece uno, se corrige.
+  Uno que sólo avisa se conserva si menos del 10% de sus avisos son inútiles; si no, se
+  corrige o se quita.
 
 ## 11. Estándares por área
 
-Cada proyecto los concreta en un ADR por área y los hace cumplir con un check.
+Donde el área aplica, el proyecto la concreta en un ADR y la hace cumplir con un check.
+Las referencias se consultan; un desvío se registra en el ADR.
 
 ### APIs
-- Contrato escrito antes que el código (OpenAPI para HTTP, AsyncAPI para mensajes) y
-  verificado en CI contra la versión anterior: un cambio que rompe a un consumidor falla.
-- Errores en un solo formato: RFC 9457 (problem details), con un `type` estable por causa.
-- Versionado, paginación por cursor, filtros y ordenamiento con una sola convención para
-  todo el sistema (Google AIP o Zalando RESTful API Guidelines como referencia).
-- Toda operación que se reintenta acepta una llave de idempotencia.
-- Timeouts y plazos explícitos en cada llamada saliente.
+- Contrato versionado (OpenAPI para HTTP, AsyncAPI para mensajes) y comparado en CI contra
+  la versión anterior: un cambio que rompe a un consumidor falla, salvo con versión mayor
+  o tras su deprecación.
+- Errores en un solo formato (RFC 9457), con un `type` estable por causa.
+- Una sola convención de versionado, paginación, filtros y ordenamiento, elegida en el ADR
+  (referencias: Google AIP, Zalando RESTful API Guidelines).
+- Las operaciones no idempotentes que se reintentan aceptan una llave de idempotencia.
+- Autenticación y autorización verificables en cada operación (OWASP ASVS, OWASP API
+  Security Top 10).
 
 ### Eventos
-- Un evento es un contrato: nombre, versión y esquema propios (CloudEvents como sobre).
+- Un evento es un contrato con nombre, versión y esquema propios (referencia de sobre:
+  CloudEvents).
 - Consumidores idempotentes; publicación atómica con el cambio de estado (outbox).
 
 ### Datos
-- Una base por servicio; ningún servicio lee tablas de otro.
-- Migraciones versionadas, sólo hacia adelante, compatibles con la versión anterior del
-  código (expandir → migrar → contraer) y revisadas por un linter de migraciones en CI.
+- Cada contexto es dueño de sus datos; nadie lee ni escribe las tablas de otro.
+- Migraciones versionadas, compatibles con la versión anterior del código y revisadas en
+  CI por un linter de migraciones.
 - Restricciones en la base (llaves, únicos, checks) además de la validación en código.
-- Un usuario de base por servicio, con mínimo privilegio.
+- Credenciales de base por dueño de datos, con mínimo privilegio.
 - Respaldos con restauración probada; retención y borrado de datos personales según la
   ley aplicable.
 
 ### Infraestructura
 - Todo como código, revisado en PR; nada se cambia a mano.
-- Análisis estático de la configuración en CI (tflint, Checkov o Trivy) y detección de
-  drift contra lo desplegado.
+- Análisis estático de la configuración en CI y detección de drift contra lo desplegado.
 - Un ambiente por etapa con la misma definición; producción sólo desde el pipeline.
 - Identidad por carga de trabajo, sin llaves de larga vida.
 
 ### Seguridad en CI
-- Secretos (gitleaks), dependencias vulnerables (osv-scanner), análisis estático del
-  código (CodeQL o Semgrep), SBOM y firma de artefactos (SLSA).
+- Detección de secretos, dependencias vulnerables, análisis estático del código, SBOM y
+  procedencia firmada de los artefactos (SLSA).
 
 ### Observabilidad
-- OpenTelemetry con sus convenciones semánticas para nombres de logs, métricas y trazas.
-- Logs estructurados, sin datos personales ni secretos, con el id de traza.
-- SLO por servicio con alertas por presupuesto de error, no por síntoma suelto.
+- Convenciones semánticas de OpenTelemetry para nombres de logs, métricas y trazas.
+- Logs sin datos personales ni secretos, con el id de traza.
+- Alertas por síntoma sobre el SLO (consumo del presupuesto de error), no por causa.
 
 ### Arquitectura en CI
-- Fitness functions sobre el grafo de dependencias (dependency-cruiser o equivalente):
-  capas, fronteras entre contextos y prohibición de ciclos.
+- Fitness functions sobre el grafo de dependencias: capas, fronteras entre contextos y
+  ciclos.
 
 ## Uso
 
