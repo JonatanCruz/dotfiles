@@ -168,7 +168,7 @@ SINJQ_H="$T/sinjq-hook"; mkdir -p "$SINJQ_H"
 for b in bash git grep sed tr head cat dirname timeout cut paste sort awk find mkdir date env; do
   ln -sf "$(command -v "$b")" "$SINJQ_H/$b" 2>/dev/null || true
 done
-busca 2 "sin jq: sigue bloqueando con los valores por defecto" "$HOS" 'grep -rn handler src/' PATH="$SINJQ_H"
+busca 0 "sin jq: no bloquea (no es un control de seguridad)" "$HOS" 'grep -rn handler src/' PATH="$SINJQ_H"
 
 echo "── búsqueda de código: medir o no abrir ──"
 # git ls-files que tarda: el timeout corta y el gate bloquea (no deja pasar).

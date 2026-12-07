@@ -24,7 +24,8 @@
 # Los porqués de este archivo, con sus mediciones: ver `git log` de este hook.
 #
 #   stdin: JSON { tool_input: { file_path, content|new_string } }
-#   stdout: JSON { systemMessage }   ·   exit 0 SIEMPRE
+#   stdout: JSON { hookSpecificOutput.additionalContext } (va al modelo, que es
+#   quien tiene que atacar el hook nuevo)  ·  exit 2 bloquea
 
 set -uo pipefail
 
@@ -53,6 +54,8 @@ texto="$(printf '%s' "$payload" | jq -r '
 #   3. TESTS: un caso de prueba nombra el defecto que cubre ("el que devolvía
 #      NULL"), y un archivo de casos cita literalmente el texto prohibido. Sin la
 #      exención no se puede escribir el test que prueba el gate.
+#   4. ARCHIVOS DE TRABAJO fuera de un repo (/tmp, /var/tmp: scratchpads,
+#      scripts de una medición): no tienen `git log` al que mandar la historia.
 #
 # La lista es CERRADA: lo que no esté acá queda vigilado. Es deliberado que no
 # haya un patrón amplio tipo `*/docs/*` — la exención se gana por ser un lugar
@@ -67,6 +70,8 @@ case "$ruta" in
   *.test.*|*.spec.*|*_test.*|*-test.*|*/test_*|*.bats) exit 0 ;;
   # Los archivos de casos de los gates de este sistema citan texto prohibido.
   */casos-*.txt) exit 0 ;;
+  # Archivos de trabajo, fuera de cualquier repo.
+  /tmp/* | /var/tmp/*) exit 0 ;;
 esac
 
 comentarios="$(printf '%s' "$texto" | grep -E '^[[:space:]]*(#|//|\*|<!--)' || true)"
@@ -154,7 +159,7 @@ Antes de registrarlo:
   5. Y recién entonces: casos versionados + auditor independiente.
 
 Los 1-4 los podés hacer vos en dos minutos. El paso 5 encuentra lo que quede." \
-    '{systemMessage: $m}'
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $m}}'
   exit 0
 fi
 

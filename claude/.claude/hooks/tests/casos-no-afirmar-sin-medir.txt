@@ -108,3 +108,8 @@ AVISA	/r/scripts/deploy.sh	# Antes esto se hacía a mano. Se corrigió el 2026-0
 # cabeceras largas de prosa, y varias citan fechas. Ver el reporte de la sesión.
 calla	/r/mig/0011_drop.sql	-- Antes esto se hacía a mano. Se corrigió el 2026-08-13 tras 3 rondas.
 AVISA	/r/mig/0011_drop.sql	# Antes esto se hacía a mano. Se corrigió el 2026-08-13 tras 3 rondas.
+
+# Archivos de trabajo fuera de un repo: no hay git log al que mandar la historia.
+calla	/tmp/claude-1000/x/scratchpad/medir.py	# antes que los demás se corre el conteo
+calla	/var/tmp/notas.sh	# Antes se hacía con un for; ahora con xargs
+AVISA	/home/u/repo/src/medir.py	# Antes se hacía con un for; ahora con xargs

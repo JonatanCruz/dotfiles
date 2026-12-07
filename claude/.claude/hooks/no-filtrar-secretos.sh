@@ -25,21 +25,24 @@
 # Las llaves públicas (.pub) y las plantillas (.env.example) no son secretos.
 #
 # Ofuscación, sin intentar decodificar nada:
-#   - `$'…'` o `$"…"` en cualquier parte → bloquea siempre. `$'\x2e\x73\x73\x68'`
-#     es `.ssh` sin ninguna letra en claro. Cuesta usos legítimos raros
-#     (`IFS=$'\n'`, `printf $'\t'`): se reescriben con printf '%b' o comillas.
-#   - `\` o comillas vacías en la MISMA palabra que un fragmento sensible (ssh,
-#     aws, gnupg, env, credential, secret) → bloquea: ahí vive la ofuscación
-#     (`.s\sh`, `.ss''h`). Mirar el comando entero bloqueaba `grep 'a\|b'
-#     hook-de-secretos.sh`. Sigue el falso positivo `grep "process\.env"`.
-#   - Expansión de llaves sin comillas (`{a,b}`, `{a..b}`) junto a una ruta
-#     (`/`, `~`, `$HOME`) o un fragmento parcial (ss, sh, aws, gnupg, env, cred,
-#     secret) → bloquea: `~/.s{s,}h/id_rsa` arma `.ssh` sin escribirlo. Cuesta
+#   - `$'…'` o `$"…"` FUERA de comillas, que es donde bash los interpreta → bloquea.
+#     `$'\x2e\x73\x73\x68'` es `.ssh` sin ninguna letra en claro, y a media
+#     palabra también vale: `.s$'\x73'h` es `.ssh`. Dentro de comillas el `$` es
+#     texto: `grep -E 'x$'` y `sed 's/a$//'` pasan.
+#   - `\` o comillas vacías dentro de una palabra → bloquea sólo si, sin ellos,
+#     la palabra nombra un secreto (`.s\sh/id_rsa`, `.ss''h/id_rsa`). Un escape
+#     junto a "env" o "ssh" que no arma ninguna ruta protegida (`grep 'a\|env'`,
+#     `process\.env`) pasa.
+#   - Expansión de llaves (`{a,b}`, `{a..b}`: sin comillas y sin espacios
+#     adentro, que es cuando bash la hace) en una palabra que es una ruta (`/`,
+#     `~`, `$`, empieza con `.`) o tiene un fragmento parcial (ss, sh, aws,
+#     gnupg, env, cred, secret) → bloquea: `~/.s{s,}h/id_rsa` arma `.ssh` sin
+#     escribirlo. El cuerpo de un heredoc no se expande: no cuenta. Cuesta
 #     `mkdir -p src/{a,b}`, que se escribe como dos rutas.
 # Son falsos positivos asumidos: el precio de no reimplementar bash.
 #
-# Sin jq o con JSON ilegible se evalúa el payload crudo con las mismas rutas
-# (bloquea si nombra un secreto) en vez de bloquear todo Bash.
+# Es un control de seguridad: stdin vacío, JSON ilegible o sin jq → bloquea
+# (exit 2). Un JSON válido sin comando no es un Bash que vigilar y pasa.
 #
 #   stdin: JSON { tool_input: { command } }  ·  exit 0 = permitir · 2 = bloquear
 
@@ -48,7 +51,11 @@ set -uo pipefail
 set -f
 
 payload="$(cat 2>/dev/null || true)"
-[ -n "${payload//[[:space:]]/}" ] || exit 0
+fallo_cerrado() {
+  printf 'BLOQUEADO (no-filtrar-secretos): %s. Un control de seguridad que no puede leer el comando falla cerrado.\n' "$1" >&2
+  exit 2
+}
+[ -n "${payload//[[:space:]]/}" ] || fallo_cerrado "llegó stdin vacío"
 
 M=$'\037'
 # Bordes de una ruta: espacio, `=<>:(`, y también comillas y coma, porque dentro
@@ -74,7 +81,6 @@ NO_SECRETO='\.pub$|\.env\.(example|sample|template|dist)$|(^|/)(tests?|__tests__
 # Esta exención no alcanza a los secretos del home (secrets.zsh termina en .zsh).
 EXT_CODIGO='\.(ts|tsx|js|jsx|mjs|cjs|astro|vue|svelte|py|go|rs|java|kt|rb|php|swift|cs|scala|ex|exs|tf|tfvars|sql|prisma|md|ya?ml|toml|lock|snap|sh|bash|zsh|fish|gitignore)$'
 DEL_HOME='(\.ssh/id_|\.aws/credentials|\.gnupg/|secrets\.zsh$|\.credentials\.json$|claude-hooks/dueno\.json$|(^|/)\.env)'
-SUELTO='ssh|aws|gnupg|env|credential|secret'
 
 # Imprime las rutas protegidas halladas que NO son públicas/plantilla/código.
 # Sin `grep -q` en tuberías: con pipefail, su salida temprana puede matar por
@@ -94,6 +100,15 @@ secretos_en() {
 
 # Texto FUERA de comillas (lo entrecomillado se descarta): ahí es donde bash
 # expande llaves y comodines.
+# sin_heredocs <texto> → sin los cuerpos de heredoc (las líneas entre `<<FIN` y FIN).
+sin_heredocs() {
+  printf '%s\n' "$1" | awk '
+    dentro { l = $0; sub(/^\t+/, "", l); if (l == fin) dentro = 0; next }
+    { print }
+    match($0, /<<-?[[:space:]]*[\047"\\]?[A-Za-z_][A-Za-z0-9_]*[\047"]?/) {
+      fin = substr($0, RSTART, RLENGTH); gsub(/^<<-?[[:space:]]*|[\047"\\]/, "", fin); dentro = 1 }'
+}
+
 sin_comillas() {
   printf '%s' "$1" | awk 'BEGIN { RS = "\001" } {
     s = $0; out = ""; q = ""; n = length(s)
@@ -140,35 +155,104 @@ EOF
 }
 
 PARCIAL='ss|sh|aws|gnupg|env|cred|secret'
-LLAVES='\{[^{}]*(,|\.\.)[^{}]*\}'
+LLAVES='\{[^{}[:space:]]*(,|\.\.)[^{}[:space:]]*\}'
 
 # Devuelve 0 (y el motivo por stdout) si el comando está ofuscado.
+# ansi_fuera_de_comillas <texto> → 0 si hay `$'` o `$"` donde bash los interpreta:
+# fuera de comillas, también dentro de un `$(…)` o un `…` aunque éstos estén entre
+# comillas dobles (ahí el contexto de comillas vuelve a empezar). El cuerpo de un
+# heredoc no los interpreta: se salta, salvo un `$(…)`/`…` en uno sin comillas.
+ansi_fuera_de_comillas() {
+  case "$1" in *"\$'"* | *"\$\""*) ;; *) return 1 ;; esac
+  printf '%s' "$1" | awk 'BEGIN { RS = "\001"; r = 1 }
+  function sig(k) { return substr(s, k, 1) }
+  {
+    s = $0; n = length(s); q = ""; sp = 0; nh = 0
+    for (i = 1; i <= n; i++) {
+      c = sig(i)
+      if (q == "\047") { if (c == "\047") q = ""; continue }
+      if (q == "\"") {
+        if (c == "\\") { i++; continue }
+        if (c == "\"") { q = ""; continue }
+        if (c == "$" && sig(i + 1) == "(") { pila[++sp] = q; tipo[sp] = "("; q = ""; i++; continue }
+        if (c == "`") { pila[++sp] = q; tipo[sp] = "`"; q = ""; continue }
+        continue
+      }
+      if (c == "\\") { i++; continue }
+      if (c == "$" && (sig(i + 1) == "\047" || sig(i + 1) == "\"")) { r = 0; exit }
+      if (c == "$" && sig(i + 1) == "(") { pila[++sp] = ""; tipo[sp] = "("; i++; continue }
+      if (c == "(") { pila[++sp] = ""; tipo[sp] = "("; continue }
+      if (c == ")") { if (sp > 0) q = pila[sp--]; continue }
+      if (c == "`") {
+        if (sp > 0 && tipo[sp] == "`") q = pila[sp--]
+        else { pila[++sp] = ""; tipo[sp] = "`" }
+        continue
+      }
+      if (c == "\047" || c == "\"") { q = c; continue }
+      if (c == "<" && sig(i + 1) == "<" && sig(i + 2) != "<") {
+        k = i + 2; if (sig(k) == "-") k++
+        while (sig(k) == " " || sig(k) == "\t") k++
+        cit = 0; d = ""
+        while (k <= n && sig(k) !~ /[[:space:];&|<>()]/) {
+          if (sig(k) == "\047" || sig(k) == "\"" || sig(k) == "\\") cit = 1
+          else d = d sig(k)
+          k++
+        }
+        if (d != "") { nh++; fin[nh] = d; citado[nh] = cit }
+        i = k - 1; continue
+      }
+      if (c == "\n" && nh > 0) {
+        for (h = 1; h <= nh; h++) {
+          cuerpo = ""
+          while (i < n) {
+            e = index(substr(s, i + 1), "\n"); linea = (e ? substr(s, i + 1, e - 1) : substr(s, i + 1))
+            i += (e ? e : length(linea) + 1)
+            l2 = linea; sub(/^\t+/, "", l2)
+            if (l2 == fin[h]) break
+            cuerpo = cuerpo linea "\n"
+          }
+          if (!citado[h] && (index(cuerpo, "$(") || index(cuerpo, "`")) && (index(cuerpo, "$\047") || index(cuerpo, "$\""))) { r = 0; exit }
+        }
+        nh = 0; i--
+        continue
+      }
+    }
+  } END { exit r }'
+}
+
 ofuscado() {
   local texto="$1" bajo fuera
-  case "$texto" in
-    *"\$'"* | *"\$\""*)
-      echo "el comando usa \$'…' o \$\"…\", que pueden codificar cualquier ruta."
-      return 0 ;;
-  esac
+  if ansi_fuera_de_comillas "$texto"; then
+    echo "el comando usa \$'…' o \$\"…\" fuera de comillas, que pueden codificar cualquier ruta."
+    return 0
+  fi
   bajo="$(printf '%s' "$texto" | tr '[:upper:]' '[:lower:]')"
-  local palabra
+  local palabra limpia sin_esc
   for palabra in $bajo; do
     case "$palabra" in
       *\\* | *"''"* | *'""'*)
-        if [[ "$palabra" =~ $SUELTO ]]; then
-          echo "el comando combina escapes o comillas vacías con un nombre sensible."
+        limpia="${palabra//\\/}"; limpia="${limpia//\'\'/}"; limpia="${limpia//\"\"/}"
+        sin_esc="$(secretos_en "$limpia")"
+        if [ -n "$sin_esc" ] && [ "$sin_esc" != "$(secretos_en "$palabra")" ]; then
+          echo "el comando arma el nombre de un secreto con escapes o comillas vacías."
           return 0
         fi ;;
     esac
   done
-  # Llaves FUERA de comillas: lo entrecomillado se descarta antes de mirar.
-  fuera="$(sin_comillas "$texto")"
+  # Llaves FUERA de comillas y fuera de los cuerpos de heredoc: lo entrecomillado
+  # y el texto de un heredoc no se expanden.
+  fuera="$(sin_comillas "$(sin_heredocs "$texto")")"
+  [[ "$fuera" =~ $LLAVES ]] || return 1
   # Un fragmento parcial no basta: `.s{s,}h` parte `ss` y `sh`. Por eso cuenta
-  # también cualquier ruta (`/`, `~`, `$HOME`) en el comando.
-  if [[ "$fuera" =~ $LLAVES ]] && { [[ "$bajo" =~ $PARCIAL ]] || [[ "$texto" == *[/~]* ]] || [[ "$texto" == *'$HOME'* ]]; }; then
-    echo "expansión de llaves junto a una ruta o un fragmento de ruta sensible."
-    return 0
-  fi
+  # también la palabra que es una ruta (`/`, `~`, `$`, o empieza con `.`).
+  local w
+  for w in $fuera; do
+    [[ "$w" =~ $LLAVES ]] || continue
+    if [[ "$w" == *[/~\$]* ]] || [[ "$w" == .* ]] || [[ "$(printf '%s' "$w" | tr '[:upper:]' '[:lower:]')" =~ $PARCIAL ]]; then
+      echo "expansión de llaves junto a una ruta o un fragmento de ruta sensible."
+      return 0
+    fi
+  done
   return 1
 }
 
@@ -268,16 +352,9 @@ vetar_clis() {
 RE_KUBE_SECRET='^(([a-z0-9.-]+,)*secrets?(,[a-z0-9.-]+)*)(/.*)?$'
 RE_KUBE_SALIDA='^(-o.*|--output(=.*)?|--template(=.*)?|--go-template.*)$'
 
-if ! command -v jq >/dev/null 2>&1; then
-  [ -n "$(secretos_en "$payload")" ] && bloquear "nombra un secreto (jq no está instalado: se evaluó el payload crudo)."
-  vetar_clis "$(printf '%s' "$payload" | tr '"' ';')"
-  exit 0
-fi
-if ! cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null)"; then
-  [ -n "$(secretos_en "$payload")" ] && bloquear "nombra un secreto (JSON ilegible: se evaluó el payload crudo)."
-  vetar_clis "$(printf '%s' "$payload" | tr '"' ';')"
-  exit 0
-fi
+command -v jq >/dev/null 2>&1 || fallo_cerrado "jq no está instalado"
+cmd="$(printf '%s' "$payload" | jq -er 'if type == "object" then (.tool_input.command // "" | tostring) else error("no es objeto") end' 2>/dev/null)" \
+  || [ "$?" = 1 ] || fallo_cerrado "el JSON de entrada no se pudo leer"
 [ -n "$cmd" ] || exit 0
 
 # `\` + salto de línea es una continuación: bash borra ambos y une las líneas,
@@ -500,7 +577,42 @@ sin_direcciones_tf() {
       print out
     }'
 }
-hallados="$(secretos_en "$(sin_direcciones_tf "$(printf '%s' "$normal" | sed -E 's/([;&|]+)/ \1 /g')")"; globs_sospechosos "$cmd")"
+# sin_filtro_jq: en un tramo de jq/yq/gojq/jaq, el primer posicional es el
+# programa (`.key`, `.data.secret`), no un archivo: se reemplaza. Con -f/--from-file
+# el programa viene de un archivo y no hay posicional que quitar. Los archivos que
+# lee (`jq . ~/.aws/credentials`) siguen contando.
+sin_filtro_jq() {
+  printf '%s\n' "$1" | awk '
+    {
+      n = split($0, t, /[[:space:]]+/); out = ""; pos = 0; jq = 0; hecho = 0; saltar = 0
+      for (i = 1; i <= n; i++) {
+        w = t[i]; r = w
+        if (w == "") continue
+        if (w ~ /^[;&|]+$/) { pos = 0; jq = 0; hecho = 0; saltar = 0 }
+        else if (pos == 0 && w ~ /^[A-Za-z_][A-Za-z0-9_]*=/) { }
+        else {
+          pos++
+          if (pos == 1) { jq = (w ~ /(^|\/)(jq|yq|gojq|jaq)$/) }
+          else if (jq && !hecho) {
+            if (saltar > 0) { saltar-- }
+            else if (w ~ /^--(arg|argjson|slurpfile|rawfile)$/) { saltar = 2 }
+            else if (w ~ /^(--indent|-L|--library-path)$/) { saltar = 1 }
+            else if (w ~ /^(-f|--from-file)$/ || w ~ /^-[a-zA-Z]*f$/) { hecho = 1 }
+            else if (w ~ /^-/) { }
+            else { r = "XJQX"; hecho = 1 }
+          }
+        }
+        out = out " " r
+      }
+      print out
+    }'
+}
+if [ "$commit_simple" = 1 ]; then
+  base_rutas="$normal"
+else
+  base_rutas="$(sin_filtro_jq "$(printf '%s' "$normal_citado" | tr '\035\034\033' '()`' | sed -E 's/([;&|]+)/ \1 /g')" | tr '\037\036' ' ;')"
+fi
+hallados="$(secretos_en "$(sin_direcciones_tf "$(printf '%s' "$base_rutas" | sed -E 's/([;&|]+)/ \1 /g')")"; globs_sospechosos "$cmd")"
 [ -n "${hallados//[[:space:]]/}" ] || exit 0
 
 # ── Única exención: un comando simple de la lista corta ────────────────────

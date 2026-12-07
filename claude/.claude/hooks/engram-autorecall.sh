@@ -80,14 +80,14 @@ command -v jq >/dev/null 2>&1 || exit 0
 # sobre un pipe lee byte a byte y con prompts largos tardaba más que dos jq). Los saltos
 # finales se quitan en jq, igual que hacía la sustitución $(...) anterior (en bash,
 # ${x%"${x##*[!$'\n']}"} es cuadrático y costaba ~50 ms con prompts largos).
-PROMPT="" CWD=""
-eval "$(jq -r '@sh "PROMPT=\(.prompt // "" | tostring | sub("\n+\\z"; "")) CWD=\(.cwd // "" | tostring)"' 2>/dev/null)" 2>/dev/null || exit 0
-[ -n "$PROMPT" ] || exit 0
-
-# Avisos del sistema (resultados de agentes/shells en segundo plano): no son del dueño.
-case "$PROMPT" in
-  *"<task-notification>"*|*"SYSTEM NOTIFICATION"*) exit 0 ;;
-esac
+PAYLOAD="$(cat 2>/dev/null || true)"
+[ -n "${PAYLOAD//[[:space:]]/}" ] || exit 0
+CWD="$(printf '%s' "$PAYLOAD" | jq -r '.cwd // "" | tostring' 2>/dev/null)" || exit 0
+# Sólo lo que escribió el dueño: sin notificaciones de tareas, mensajes de otros
+# agentes, avisos del sistema ni resúmenes de otra conversación (la misma lib que
+# usa indicacion-del-duenio). Si no queda nada, no hay recall.
+PROMPT="$(printf '%s' "$PAYLOAD" | jq -r -f "$(dirname "${BASH_SOURCE[0]}")/lib/texto-del-duenio.jq" 2>/dev/null)" || exit 0
+[ -n "${PROMPT//[[:space:]]/}" ] || exit 0
 
 # SOLO memorias de ESTE proyecto: las de otro repo son contaminación aunque
 # matcheen las palabras. El proyecto se deduce (repo principal, sus worktrees y
@@ -129,6 +129,20 @@ FTS_QUERY="$(printf '%s' "$KEYWORDS" | awk '{for(i=1;i<=NF;i++){printf "%s\"%s\"
 # fallar al instante o colgar el prompt. sqlite3 corta en el primer error, así que un
 # fallo en los candidatos o en el total deja la salida vacía (fail-open, como antes).
 sqlq() { printf '%s' "$1" | sed "s/'/''/g"; }
+# Antigüedad: lo de más de ENGRAM_RECALL_MAX_DIAS (30) días no vuelve, salvo los
+# tipos que siguen vigentes hasta que alguien los cambie (decisiones y
+# preferencias del dueño). Un dato viejo de otro tipo compite por las mismas
+# palabras que uno de esta semana.
+MAX_DIAS="${ENGRAM_RECALL_MAX_DIAS:-30}"
+[[ "$MAX_DIAS" =~ ^[0-9]+$ ]] || MAX_DIAS=30
+PERMANENTES="$(_engram_exclude_sql "${ENGRAM_RECALL_PERMANENTES-decision,preference}")"
+if [ -n "$PERMANENTES" ]; then
+  EDAD_FILTER="AND (o.created_at >= datetime('now', '-$MAX_DIAS days') OR o.type IN ($PERMANENTES))"
+else
+  EDAD_FILTER="AND o.created_at >= datetime('now', '-$MAX_DIAS days')"
+fi
+# La rareza de cada palabra (IDF) se mide sobre todas las memorias del proyecto;
+# la antigüedad sólo saca candidatos.
 SQL_TIPOS="$TYPE_FILTER AND $PROYECTO_WHERE"
 SQL="SELECT 'C', replace(replace(replace(o.type, char(10), ' '), char(13), ' '), '|', '/'),
          replace(replace(replace(o.title, char(10), ' '), char(13), ' '), '|', '/'),
@@ -138,7 +152,7 @@ SQL="SELECT 'C', replace(replace(replace(o.type, char(10), ' '), char(13), ' '),
   JOIN observations o ON o.id = f.rowid
   WHERE observations_fts MATCH '$(sqlq "$FTS_QUERY")'
     AND o.deleted_at IS NULL
-    $SQL_TIPOS
+    $SQL_TIPOS $EDAD_FILTER
   ORDER BY rank
   LIMIT 25;
 SELECT 'T', count(*) FROM observations o WHERE o.deleted_at IS NULL $SQL_TIPOS;"

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# guardia <cerrado|abierto> <hook> [args…]: corre un hook con un tope de tiempo y
+# garantiza que su salida sea 0 o 2, las dos que Claude Code entiende.
+#
+#   - Termina en 0 o 2: se respeta, con su stdout y su stderr.
+#   - Cualquier otro exit (un `set -e` que aborta, un comando que no está, una
+#     señal) o pasa el tope: un hook `cerrado` (de seguridad) bloquea con exit 2;
+#     uno `abierto` sale 0 y no bloquea.
+#
+# El tope (GUARDIA_TOPE, 4.5 s) queda por debajo del `timeout: 5` de settings.json:
+# si venciera el de Claude Code, la herramienta correría aunque el hook fuera
+# de seguridad.
+
+set -u
+modo="${1:-}"; shift || true
+tope="${GUARDIA_TOPE:-4.5}"
+nombre="${1##*/}"
+
+fallo() { # <motivo>
+  if [ "$modo" = cerrado ]; then
+    printf 'BLOQUEADO (%s): %s. Un control de seguridad que no responde falla cerrado.\n' "${nombre:-guardia}" "$1" >&2
+    exit 2
+  fi
+  exit 0
+}
+
+case "$modo" in cerrado | abierto) ;; *) modo=cerrado; fallo "guardia sin modo válido" ;; esac
+[ "$#" -gt 0 ] && [ -r "$1" ] || fallo "no se encontró el hook ${1:-}"
+
+if command -v timeout >/dev/null 2>&1; then t=timeout
+elif command -v gtimeout >/dev/null 2>&1; then t=gtimeout
+else t=""; fi
+
+if [ -n "$t" ]; then "$t" -k 0.5 "$tope" bash "$@"; rc=$?
+else bash "$@"; rc=$?; fi
+
+case "$rc" in
+  0 | 2) exit "$rc" ;;
+  124 | 137) fallo "tardó más de ${tope} s" ;;
+  *) fallo "terminó con un error interno (exit $rc)" ;;
+esac
