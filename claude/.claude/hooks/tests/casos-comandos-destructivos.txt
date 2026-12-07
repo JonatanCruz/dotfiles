@@ -111,6 +111,18 @@
 2	alias en mayúsculas	git -c ALIAS.X='reset --hard' x
 2	--config-env=alias: el valor no se ve	git --config-env=alias.x=VAR x
 2	--config-env alias separado	git --config-env alias.x=VAR x
+2	alias -c con reset -q --hard (orden de banderas)	git -c alias.x='reset -q --hard' x
+2	alias -c con commit -n	git -c alias.x='commit -n' x -m y
+2	-c include.path	git -c include.path=/tmp/x.cfg status
+2	-c includeIf	git -c includeIf.gitdir:/.path=/tmp/x.cfg status
+2	--config-env include.path	git --config-env=include.path=VAR status
+2	tree no es builtin: la lista no se parte en los guiones	git -c alias.tree='reset --hard' tree
+2	store no es builtin	git -c alias.store='reset --hard' store
+2	alias que se define en la misma línea	git config alias.zz '!rm -rf ~' && git zz
+2	alias inexistente con GIT_CONFIG_PARAMETERS	GIT_CONFIG_PARAMETERS="'alias.zz=reset --hard'" git zz
+2	alias inexistente con GIT_CONFIG_GLOBAL	GIT_CONFIG_GLOBAL=/tmp/g git zz
+2	alias inexistente tras escribir .git/config	printf '[alias] zz = reset --hard' >> .git/config; git zz
+2	orden con barra no es nombre simple	git ./x
 #
 # ── PASAN ───────────────────────────────────────────────────────────────────
 0	node_modules	rm -rf node_modules
@@ -202,6 +214,9 @@
 0	alias -c inofensivo	git -c alias.x=log x
 0	alias -c con push --force-with-lease	git -c alias.x='push --force-with-lease' x
 0	alias -c que no se usa y es inofensivo	git -c alias.st=status st
+0	orden desconocida sin escribir configuración	git zz
+0	builtin con guion	git merge-base main HEAD
+0	credential-store es builtin	git credential-store --help
 0	borrar .husky/_	rm -rf .husky/_
 0	glob intermedio dist	rm -rf */dist
 0	glob intermedio en /tmp	rm -rf /tmp/vitest-*/cache

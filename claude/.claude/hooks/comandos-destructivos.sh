@@ -606,55 +606,67 @@ toma_valor() {
 }
 
 # Un alias ejecuta una orden sin nombrarla: `git -c alias.x='reset --hard' x`.
-ALIAS_PELIGRO='reset[[:space:]]+--h|push.*([[:space:]]-[a-zA-Z]*f|--force([[:space:]=]|$)|--mir|[[:space:]]\+)|--no-v|clean.*[[:space:]]-[a-zA-Z]*[xX]'
+# Sin depender del orden de las banderas: `reset -q --hard` también es --hard.
+ALIAS_PELIGRO='reset.*--h|push.*([[:space:]]-[a-zA-Z]*f|--force([[:space:]=]|$)|--mir|[[:space:]]\+)|--no-v|commit.*[[:space:]]-[a-zA-Z]*n|clean.*[[:space:]]-[a-zA-Z]*[xX]'
+# La misma línea escribe configuración: un alias inexistente al revisar puede
+# existir cuando git llegue a esa palabra.
+ESCRIBE_CONFIG='config[^;&|]*[[:space:]](alias|include)|\.git/config|gitconfig|GIT_CONFIG'
 ALIAS_MSG="Un alias ejecuta la orden sin nombrarla. Escribe el comando git completo."
-es_alias() { local b; b="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"; [[ "$b" == alias.* ]]; }
-vetar_alias_c() { # <clave=valor>
-  es_alias "$1" || return 0
-  coincide "$ALIAS_PELIGRO" "${1#*=}" && bloquear "git -c $1: define un alias con una orden destructiva o que se salta los hooks." "$ALIAS_MSG"
-  ALIAS_C["$(printf '%s' "${1%%=*}" | tr '[:upper:]' '[:lower:]')"]="${1#*=}"
+clave_c() { printf '%s' "${1%%=*}" | tr '[:upper:]' '[:lower:]'; }
+# Claves de -c / --config-env cuyo efecto no se ve en la línea: un alias o un
+# archivo de configuración incluido (que puede traer alias o core.hooksPath).
+oculta() { case "$(clave_c "$1")" in alias.* | include.path | includeif.*) return 0 ;; esac; return 1; }
+vetar_c() { # <clave=valor> de -c
+  local b; b="$(clave_c "$1")"
+  case "$b" in
+    include.path | includeif.*)
+      bloquear "git -c $1: incluye otro archivo de configuración, que puede definir alias o core.hooksPath sin verse." "$ALIAS_MSG" ;;
+    alias.*)
+      coincide "$ALIAS_PELIGRO" "${1#*=}" && bloquear "git -c $1: define un alias con una orden destructiva o que se salta los hooks." "$ALIAS_MSG"
+      ALIAS_C["$b"]="${1#*=}" ;;
+  esac
+  return 0
 }
 declare -A ALIAS_C=()
-# Órdenes internas de git (git --list-cmds=builtins, 2.56): git las busca antes que
-# los alias, así que no se resuelven. Estática para no esperar a un git colgado.
-BUILTINS=" $(printf '%s ' \
-  add am annotate apply archive backfill bisect blame branch bugreport bundle \
-  cat-file check-attr check-ignore check-mailmap check-ref-format checkout \
-  checkout-index cherry cherry-pick clean clone column commit commit-graph \
-  commit-tree config count-objects credential credential-cache credential- \
-  store describe diagnose diff diff-files diff-index diff-pairs diff-tree \
-  difftool fast-export fast-import fetch fetch-pack fmt-merge-msg for-each-ref \
-  for-each-repo format-patch format-rev fsck fsck-objects gc get-tar-commit-id \
-  grep hash-object help history hook index-pack init init-db interpret- \
-  trailers last-modified log ls-files ls-remote ls-tree mailinfo mailsplit \
-  maintenance merge merge-base merge-file merge-index merge-ours merge- \
-  recursive merge-recursive-ours merge-recursive-theirs merge-subtree merge- \
-  tree mktag mktree multi-pack-index mv name-rev notes pack-objects pack- \
-  redundant pack-refs patch-id pickaxe prune prune-packed pull push range-diff \
-  read-tree rebase receive-pack reflog refs remote remote-ext remote-fd repack \
-  replace replay repo rerere reset restore rev-list rev-parse revert rm send- \
-  pack shortlog show show-branch show-index show-ref sparse-checkout stage \
-  stash status stripspace switch symbolic-ref tag unpack-file unpack-objects \
-  update-index update-ref update-server-info upload-archive upload-pack url- \
-  parse var verify-commit verify-pack verify-tag version whatchanged worktree \
-  write-tree \
-  )"
-es_builtin() { [[ "$BUILTINS" == *" $1 "* ]]; }
+# Órdenes internas: git las resuelve primero y nunca como alias. Se piden a git
+# una vez por comando; si no responde, no se sabe qué es cada orden y se bloquea.
+BUILTINS=""
+es_builtin() {
+  if [ -z "$BUILTINS" ]; then
+    BUILTINS="$(con_plazo git --list-cmds=builtins 2>/dev/null)"
+    [ -n "$BUILTINS" ] || bloquear "git $1: git no listó sus órdenes internas; no se sabe si \`$1\` es un alias." "$ALIAS_MSG"
+    BUILTINS=" $(printf '%s' "$BUILTINS" | tr '\n' ' ') "
+  fi
+  [[ "$BUILTINS" == *" $1 "* ]]
+}
+# Un externo (git-lfs) también tiene prioridad sobre el alias.
+es_externo() {
+  local ep
+  command -v "git-$1" >/dev/null 2>&1 && return 0
+  ep="$(con_plazo git --exec-path 2>/dev/null)" && [ -n "$ep" ] && [ -x "$ep/git-$1" ]
+}
 # expandir_alias <sub> <dir> <desconocido> <args…>: analiza la expansión con el
 # mismo analizador. No resolverlo (git colgado, falla o repo desconocido) bloquea.
 expandir_alias() {
-  local sub="$1" adir="$2" adesc="$3" exp rc resto="" guardado
+  local sub="$1" adir="$2" adesc="$3" exp rc resto="" guardado b
   shift 3
   case "$sub" in '' | -*) return 0 ;; esac
+  # Las que este hook evalúa son internas: no hace falta preguntarle a git.
+  case "$sub" in commit | push | merge | rebase | am | cherry-pick | revert | pull | config | clean | reset | stash) return 0 ;; esac
+  [[ "$sub" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || bloquear "git $sub: la orden no es un nombre simple; no se sabe qué ejecuta." "$ALIAS_MSG"
   es_builtin "$sub" && return 0
-  if [ -n "${ALIAS_C["alias.$(printf '%s' "$sub" | tr '[:upper:]' '[:lower:]')"]+x}" ]; then
-    exp="${ALIAS_C["alias.$(printf '%s' "$sub" | tr '[:upper:]' '[:lower:]')"]}"
+  b="alias.$(printf '%s' "$sub" | tr '[:upper:]' '[:lower:]')"
+  if [ -n "${ALIAS_C[$b]+x}" ]; then
+    exp="${ALIAS_C[$b]}"
   else
+    es_externo "$sub" && return 0
     [ "$adesc" = 1 ] && bloquear "git $sub en un repo que no se pudo resolver: no se sabe si es un alias ni qué ejecuta." "$ALIAS_MSG"
     exp="$(con_plazo git -C "$adir" config --get "alias.$sub" 2>/dev/null)"; rc=$?
     case "$rc" in
       0) ;;
-      1) return 0 ;;
+      1)
+        coincide "$ESCRIBE_CONFIG" "$RAW" && bloquear "git $sub: no es un alias al revisarlo, pero la misma línea escribe configuración de git." "$ALIAS_MSG"
+        return 0 ;;
       *) bloquear "git $sub: no se pudo resolver si es un alias (git salió con $rc)." "$ALIAS_MSG" ;;
     esac
   fi
@@ -683,14 +695,14 @@ evaluar_git() {
         fi
         j=$((j + 2)) ;;
       --config-env)
-        es_alias "${A[j + 1]:-}" && bloquear "git --config-env ${A[j + 1]}: un alias cuyo valor viene de una variable no se puede revisar." "$ALIAS_MSG"
+        oculta "${A[j + 1]:-}" && bloquear "git --config-env ${A[j + 1]}: un alias o un include cuyo valor viene de una variable no se puede revisar." "$ALIAS_MSG"
         if es_hookspath "${A[j + 1]:-}"; then
           resolver "${A[j + 1]#*=}"
           hookspath_del_repo "$R" || bloquear "git $w ${A[j + 1]}: cambia core.hooksPath y se salta los hooks." "$HOOKS_GIT"
         fi
         j=$((j + 2)) ;;
       -c)
-        vetar_alias_c "${A[j + 1]:-}"
+        vetar_c "${A[j + 1]:-}"
         if es_hookspath "${A[j + 1]:-}"; then
           resolver "${A[j + 1]#*=}"
           hookspath_del_repo "$R" || bloquear "git $w ${A[j + 1]}: cambia core.hooksPath y se salta los hooks." "$HOOKS_GIT"
@@ -699,8 +711,8 @@ evaluar_git() {
       -c* | --config-env=*)
         valor="${w#-c}"; valor="${valor#--config-env=}"
         if [[ "$w" == --config-env=* ]]; then
-          es_alias "$valor" && bloquear "git $w: un alias cuyo valor viene de una variable no se puede revisar." "$ALIAS_MSG"
-        else vetar_alias_c "$valor"; fi
+          oculta "$valor" && bloquear "git $w: un alias o un include cuyo valor viene de una variable no se puede revisar." "$ALIAS_MSG"
+        else vetar_c "$valor"; fi
         if es_hookspath "$valor"; then
           resolver "${valor#*=}"
           hookspath_del_repo "$R" || bloquear "git $w: cambia core.hooksPath y se salta los hooks." "$HOOKS_GIT"

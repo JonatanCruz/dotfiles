@@ -101,6 +101,8 @@ git -C "$ALIAS" config alias.empuja '!git push --force origin main'
 git -C "$ALIAS" config alias.salta 'commit --no-verify'
 git -C "$ALIAS" config alias.borra '!rm -rf ~'
 git -C "$ALIAS" config alias.ll 'log --oneline'
+git -C "$ALIAS" config alias.tree 'reset --hard'
+git -C "$ALIAS" config alias.store '!git push --force origin main'
 caso 2 "alias definido: reset --hard en repo sucio" "$ALIAS" "git deshacer"
 caso 2 "alias definido por -C desde otro cwd" "$T" "git -C $ALIAS deshacer"
 caso 2 "alias de shell con push --force" "$ALIAS" "git empuja"
@@ -114,7 +116,12 @@ t0=$(date +%s%N)
 caso 2 "git colgado al resolver un alias: falla cerrado" "$ALIAS" "git deshacer" "$HOOK" "$T/git-lento:$PATH"
 ms=$((($(date +%s%N) - t0) / 1000000))
 if [ "$ms" -lt 4500 ]; then p=$((p + 1)); else f=$((f + 1)); printf '  ❌ alias con git colgado tardó %s ms (>= 4500)\n' "$ms"; fi
-caso 0 "git colgado con un builtin no consulta alias" "$LIMPIO" "git status" "$HOOK" "$T/git-lento:$PATH"
+caso 2 "git colgado: no lista sus builtins, falla cerrado" "$LIMPIO" "git status" "$HOOK" "$T/git-lento:$PATH"
+caso 0 "git colgado: una orden que el hook evalúa no consulta la lista" "$LIMPIO" "git commit -m x" "$HOOK" "$T/git-lento:$PATH"
+GIT_FALLA="$T/git-falla"; mkdir -p "$GIT_FALLA"; printf '#!/usr/bin/env bash\nexit 129\n' >"$GIT_FALLA/git"; chmod +x "$GIT_FALLA/git"
+caso 2 "git falla al listar builtins: falla cerrado" "$LIMPIO" "git status" "$HOOK" "$GIT_FALLA:$PATH"
+caso 2 "tree con alias definido en el repo" "$ALIAS" "git tree"
+caso 2 "store con alias definido en el repo" "$ALIAS" "git store"
 
 # ── sin jq: un PATH con enlaces a todo /usr/bin y /bin menos jq ──
 SIN_JQ="$T/sin-jq"; mkdir -p "$SIN_JQ"
