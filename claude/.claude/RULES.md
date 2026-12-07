@@ -28,6 +28,8 @@
 - Entender → planear → lista de tareas (3 pasos o más) → ejecutar → validar.
 - Operaciones independientes en paralelo; en serie sólo si dependen entre sí.
 - Toda afirmación se puede verificar con un test, un documento o una medición.
+- El tiempo se estima en PRs, en el orden obligado entre ellos y en sus dependencias
+  externas; nunca en tiempo de trabajo humano.
 
 ### Eficiencia
 - Lo mecánico (rebase, push, limpieza, consultas puntuales) lo hace quien coordina; se
