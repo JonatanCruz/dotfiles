@@ -96,6 +96,21 @@
 2	SKIP= delante	SKIP=lint git commit -m x
 2	env HUSKY=0	env HUSKY=0 git push origin x
 2	export HUSKY=0	export HUSKY=0; git commit -m x
+2	commit -s (signoff, sin valor) y --no-verify	git commit -s --no-verify -m x
+2	commit -o (only, sin valor) y --no-verify	git commit -o --no-verify -m x
+2	commit -X no es de commit: no se come --no-verify	git commit -X --no-verify -m x
+2	alias -c con reset --hard	git -c alias.x='reset --hard' x
+2	alias -c pegado con reset --hard	git -calias.x='reset --hard' x
+2	alias -c con push --force	git -c alias.x='push --force' x
+2	alias -c con push -f	git -c alias.x='push -f origin main' x
+2	alias -c con push --mirror	git -c alias.x='push --mirror' x
+2	alias -c con refspec +	git -c alias.x='push origin +main' x
+2	alias -c con commit --no-verify	git -c alias.x='commit --no-verify' x -m y
+2	alias -c con clean -x	git -c alias.x='clean -fdx' x
+2	alias -c de shell con reset --hard	git -c alias.x='!git reset --hard' x
+2	alias en mayúsculas	git -c ALIAS.X='reset --hard' x
+2	--config-env=alias: el valor no se ve	git --config-env=alias.x=VAR x
+2	--config-env alias separado	git --config-env alias.x=VAR x
 #
 # ── PASAN ───────────────────────────────────────────────────────────────────
 0	node_modules	rm -rf node_modules
@@ -182,6 +197,11 @@
 0	HUSKY=0 delante de install y luego commit	HUSKY=0 pnpm install && git commit -m x
 0	merge con -m --no-verify	git merge -m "--no-verify" feat/x
 0	commit -uno	git commit -uno -m x
+0	commit -s -m (signoff)	git commit -s -m x
+0	merge -s ours (estrategia)	git merge -s ours feat/x
+0	alias -c inofensivo	git -c alias.x=log x
+0	alias -c con push --force-with-lease	git -c alias.x='push --force-with-lease' x
+0	alias -c que no se usa y es inofensivo	git -c alias.st=status st
 0	borrar .husky/_	rm -rf .husky/_
 0	glob intermedio dist	rm -rf */dist
 0	glob intermedio en /tmp	rm -rf /tmp/vitest-*/cache

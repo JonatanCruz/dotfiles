@@ -582,8 +582,92 @@ es_prefijo() { [ "${#1}" -ge "$3" ] && [ "${2#"$1"}" != "$2" ]; }
 es_hookspath() { local b; b="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"; [[ "$b" == core.hookspath* ]]; }
 
 FORZADO="Usa --force-with-lease, que no pisa trabajo ajeno."
+
+# toma_valor <sub> <opción>: la opción se come la palabra siguiente en ESE
+# subcomando. -s es --signoff en commit y cherry-pick (sin valor) y --strategy en
+# merge/rebase/pull; tratarlo igual en todos dejaba pasar `git commit -s --no-verify`.
+toma_valor() {
+  case "$1:$2" in
+    commit:-m | commit:-F | commit:-C | commit:-c | commit:-t) return 0 ;;
+    commit:--message | commit:--file | commit:--template | commit:--author | commit:--date) return 0 ;;
+    commit:--reuse-message | commit:--reedit-message | commit:--fixup | commit:--squash) return 0 ;;
+    commit:--cleanup | commit:--trailer | commit:--pathspec-from-file) return 0 ;;
+    push:-o | push:--push-option | push:--repo | push:--receive-pack | push:--exec) return 0 ;;
+    merge:-m | merge:-F | merge:-s | merge:-X | merge:--message | merge:--file) return 0 ;;
+    merge:--strategy | merge:--strategy-option | merge:--into-name) return 0 ;;
+    rebase:-s | rebase:-X | rebase:-x | rebase:--onto | rebase:--exec) return 0 ;;
+    rebase:--strategy | rebase:--strategy-option) return 0 ;;
+    pull:-s | pull:-X | pull:--strategy | pull:--strategy-option) return 0 ;;
+    cherry-pick:-m | cherry-pick:-X | cherry-pick:--mainline | cherry-pick:--strategy | cherry-pick:--strategy-option) return 0 ;;
+    revert:-m | revert:-X | revert:--mainline | revert:--strategy | revert:--strategy-option) return 0 ;;
+    am:--patch-format | am:--directory | am:--exclude | am:--include) return 0 ;;
+  esac
+  return 1
+}
+
+# Un alias ejecuta una orden sin nombrarla: `git -c alias.x='reset --hard' x`.
+ALIAS_PELIGRO='reset[[:space:]]+--h|push.*([[:space:]]-[a-zA-Z]*f|--force([[:space:]=]|$)|--mir|[[:space:]]\+)|--no-v|clean.*[[:space:]]-[a-zA-Z]*[xX]'
+ALIAS_MSG="Un alias ejecuta la orden sin nombrarla. Escribe el comando git completo."
+es_alias() { local b; b="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"; [[ "$b" == alias.* ]]; }
+vetar_alias_c() { # <clave=valor>
+  es_alias "$1" || return 0
+  coincide "$ALIAS_PELIGRO" "${1#*=}" && bloquear "git -c $1: define un alias con una orden destructiva o que se salta los hooks." "$ALIAS_MSG"
+  ALIAS_C["$(printf '%s' "${1%%=*}" | tr '[:upper:]' '[:lower:]')"]="${1#*=}"
+}
+declare -A ALIAS_C=()
+# Órdenes internas de git (git --list-cmds=builtins, 2.56): git las busca antes que
+# los alias, así que no se resuelven. Estática para no esperar a un git colgado.
+BUILTINS=" $(printf '%s ' \
+  add am annotate apply archive backfill bisect blame branch bugreport bundle \
+  cat-file check-attr check-ignore check-mailmap check-ref-format checkout \
+  checkout-index cherry cherry-pick clean clone column commit commit-graph \
+  commit-tree config count-objects credential credential-cache credential- \
+  store describe diagnose diff diff-files diff-index diff-pairs diff-tree \
+  difftool fast-export fast-import fetch fetch-pack fmt-merge-msg for-each-ref \
+  for-each-repo format-patch format-rev fsck fsck-objects gc get-tar-commit-id \
+  grep hash-object help history hook index-pack init init-db interpret- \
+  trailers last-modified log ls-files ls-remote ls-tree mailinfo mailsplit \
+  maintenance merge merge-base merge-file merge-index merge-ours merge- \
+  recursive merge-recursive-ours merge-recursive-theirs merge-subtree merge- \
+  tree mktag mktree multi-pack-index mv name-rev notes pack-objects pack- \
+  redundant pack-refs patch-id pickaxe prune prune-packed pull push range-diff \
+  read-tree rebase receive-pack reflog refs remote remote-ext remote-fd repack \
+  replace replay repo rerere reset restore rev-list rev-parse revert rm send- \
+  pack shortlog show show-branch show-index show-ref sparse-checkout stage \
+  stash status stripspace switch symbolic-ref tag unpack-file unpack-objects \
+  update-index update-ref update-server-info upload-archive upload-pack url- \
+  parse var verify-commit verify-pack verify-tag version whatchanged worktree \
+  write-tree \
+  )"
+es_builtin() { [[ "$BUILTINS" == *" $1 "* ]]; }
+# expandir_alias <sub> <dir> <desconocido> <args…>: analiza la expansión con el
+# mismo analizador. No resolverlo (git colgado, falla o repo desconocido) bloquea.
+expandir_alias() {
+  local sub="$1" adir="$2" adesc="$3" exp rc resto="" guardado
+  shift 3
+  case "$sub" in '' | -*) return 0 ;; esac
+  es_builtin "$sub" && return 0
+  if [ -n "${ALIAS_C["alias.$(printf '%s' "$sub" | tr '[:upper:]' '[:lower:]')"]+x}" ]; then
+    exp="${ALIAS_C["alias.$(printf '%s' "$sub" | tr '[:upper:]' '[:lower:]')"]}"
+  else
+    [ "$adesc" = 1 ] && bloquear "git $sub en un repo que no se pudo resolver: no se sabe si es un alias ni qué ejecuta." "$ALIAS_MSG"
+    exp="$(con_plazo git -C "$adir" config --get "alias.$sub" 2>/dev/null)"; rc=$?
+    case "$rc" in
+      0) ;;
+      1) return 0 ;;
+      *) bloquear "git $sub: no se pudo resolver si es un alias (git salió con $rc)." "$ALIAS_MSG" ;;
+    esac
+  fi
+  [ "$#" -gt 0 ] && resto="$(printf ' %q' "$@")"
+  guardado="$CWD"; CWD="$adir"
+  if [[ "$exp" == '!'* ]]; then analizar "${exp#!}$resto" $((PROF + 1))
+  else analizar "git $exp$resto" $((PROF + 1)); fi
+  CWD="$guardado"
+}
+
 evaluar_git() {
   local j k w dir="$CWD" desconocido=0 sub guardado c x=0 seco=0 duro=0 rc simple=1 previo=0 clave=0 valor
+  ALIAS_C=()
   [ -n "$dir" ] || desconocido=1
   j=$(($1 + 1))
   while [ "$j" -lt "${#A[@]}" ]; do
@@ -598,7 +682,15 @@ evaluar_git() {
           CWD="$guardado"
         fi
         j=$((j + 2)) ;;
-      -c | --config-env)
+      --config-env)
+        es_alias "${A[j + 1]:-}" && bloquear "git --config-env ${A[j + 1]}: un alias cuyo valor viene de una variable no se puede revisar." "$ALIAS_MSG"
+        if es_hookspath "${A[j + 1]:-}"; then
+          resolver "${A[j + 1]#*=}"
+          hookspath_del_repo "$R" || bloquear "git $w ${A[j + 1]}: cambia core.hooksPath y se salta los hooks." "$HOOKS_GIT"
+        fi
+        j=$((j + 2)) ;;
+      -c)
+        vetar_alias_c "${A[j + 1]:-}"
         if es_hookspath "${A[j + 1]:-}"; then
           resolver "${A[j + 1]#*=}"
           hookspath_del_repo "$R" || bloquear "git $w ${A[j + 1]}: cambia core.hooksPath y se salta los hooks." "$HOOKS_GIT"
@@ -606,6 +698,9 @@ evaluar_git() {
         j=$((j + 2)) ;;
       -c* | --config-env=*)
         valor="${w#-c}"; valor="${valor#--config-env=}"
+        if [[ "$w" == --config-env=* ]]; then
+          es_alias "$valor" && bloquear "git $w: un alias cuyo valor viene de una variable no se puede revisar." "$ALIAS_MSG"
+        else vetar_alias_c "$valor"; fi
         if es_hookspath "$valor"; then
           resolver "${valor#*=}"
           hookspath_del_repo "$R" || bloquear "git $w: cambia core.hooksPath y se salta los hooks." "$HOOKS_GIT"
@@ -619,15 +714,14 @@ evaluar_git() {
     esac
   done
   sub="${A[j]:-}"
+  expandir_alias "$sub" "$dir" "$desconocido" "${A[@]:j+1}"
   if corre_hooks "$sub"; then
     { [ "$ENV_SALTA" = 1 ] || [ "$SALTA_PREFIJO" = 1 ]; } && bloquear "git $sub con HUSKY=0, SKIP= o GIT_CONFIG_* de core.hooksPath: se salta los hooks de git." "$HOOKS_GIT"
     valor=0
     for w in "${A[@]:j+1}"; do
       if [ "$valor" = 1 ]; then valor=0; continue; fi
-      case "$w" in
-        --) break ;;
-        -m | -F | -C | -c | -t | -o | -X | -s | --message | --file | --template | --push-option | --strategy | --strategy-option) valor=1; continue ;;
-      esac
+      [ "$w" = -- ] && break
+      if toma_valor "$sub" "$w"; then valor=1; continue; fi
       [[ "$w" == --* ]] && es_prefijo "$w" --no-verify 6 && bloquear "git $sub $w: se salta los hooks de git." "$HOOKS_GIT"
     done
   fi

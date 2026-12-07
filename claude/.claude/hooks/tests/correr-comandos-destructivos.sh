@@ -94,6 +94,28 @@ if [ "$ms" -lt 3500 ]; then p=$((p + 1)); else f=$((f + 1)); printf '  ❌ con g
 printf '  git colgado: respondió en %s ms\n' "$ms"
 caso 2 "git colgado con destino peligroso" "$LIMPIO" "git reset --hard; ls ~" "$HOOK" "$T/git-lento:$PATH"
 
+# ── alias de git: la expansión se analiza como el comando que es ──
+ALIAS="$T/alias"; nuevo_repo "$ALIAS"; printf 'b\n' >>"$ALIAS/versionado.txt"
+git -C "$ALIAS" config alias.deshacer 'reset --hard'
+git -C "$ALIAS" config alias.empuja '!git push --force origin main'
+git -C "$ALIAS" config alias.salta 'commit --no-verify'
+git -C "$ALIAS" config alias.borra '!rm -rf ~'
+git -C "$ALIAS" config alias.ll 'log --oneline'
+caso 2 "alias definido: reset --hard en repo sucio" "$ALIAS" "git deshacer"
+caso 2 "alias definido por -C desde otro cwd" "$T" "git -C $ALIAS deshacer"
+caso 2 "alias de shell con push --force" "$ALIAS" "git empuja"
+caso 2 "alias definido con --no-verify" "$ALIAS" "git salta -m x"
+caso 2 "alias de shell que borra el home" "$ALIAS" "git borra"
+caso 0 "alias definido inofensivo" "$ALIAS" "git ll -3"
+caso 0 "orden externa que no es alias" "$ALIAS" "git lfs ls-files"
+caso 0 "builtin en repo desconocido no consulta alias" "$T" 'git -C "$V" status'
+caso 2 "orden desconocida en repo desconocido: falla cerrado" "$T" 'git -C "$V" deshacer'
+t0=$(date +%s%N)
+caso 2 "git colgado al resolver un alias: falla cerrado" "$ALIAS" "git deshacer" "$HOOK" "$T/git-lento:$PATH"
+ms=$((($(date +%s%N) - t0) / 1000000))
+if [ "$ms" -lt 4500 ]; then p=$((p + 1)); else f=$((f + 1)); printf '  ❌ alias con git colgado tardó %s ms (>= 4500)\n' "$ms"; fi
+caso 0 "git colgado con un builtin no consulta alias" "$LIMPIO" "git status" "$HOOK" "$T/git-lento:$PATH"
+
 # ── sin jq: un PATH con enlaces a todo /usr/bin y /bin menos jq ──
 SIN_JQ="$T/sin-jq"; mkdir -p "$SIN_JQ"
 for b in /usr/bin/* /bin/*; do
