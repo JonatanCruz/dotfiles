@@ -61,6 +61,6 @@ Cada regla está una sola vez; lo específico de un proyecto va en su CLAUDE.md.
 
 ## Recomendadas
 
-- La herramienta más precisa para cada tarea; para código, la sección "Código" de
+- La herramienta más precisa para cada tarea; para código, la sección "Herramientas" de
   CLAUDE.md. Las guías por servidor MCP se cargan bajo demanda.
 - Ediciones independientes en paralelo, en un solo mensaje.
