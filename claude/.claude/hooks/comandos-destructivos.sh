@@ -458,6 +458,7 @@ revisar_glob() { # <orden> <patrón con ruta>
     if [ "$C_SEV" -gt 0 ] && [ "$C_FIND_OK" = 0 ] && [[ "$base/" != "$HOME/"* ]] && [[ "$base/" != /tmp/* ]]; then
       bloquear "\`$orden\` con el glob \`$t\` dentro de $base, que $C_MOTIVO."
     fi
+    # shellcheck disable=SC2053  # el componente es un glob y se compara como patrón
     if [ "$base" = /tmp ] && [[ "claude-$UID" == ${comp%%/*} ]]; then
       bloquear "\`$orden\` con el glob \`$t\` alcanza /tmp/claude-$UID, el área de trabajo de las sesiones de Claude."
     fi
@@ -523,7 +524,7 @@ revisar_objetivo() { # <orden> <palabra> <banderas>
 
 evaluar_rm() {
   local j fin_ops=0 w
-  MODO=rm; FILTRO=0
+  MODO="rm"; FILTRO=0
   for ((j = $1 + 1; j < ${#A[@]}; j++)); do
     w="${A[j]}"
     if [ "$fin_ops" = 0 ] && [ "$w" = -- ]; then fin_ops=1; continue; fi
@@ -536,7 +537,7 @@ evaluar_rm() {
 evaluar_find() {
   local j k w borra=0 inicio
   local -a inicios=()
-  FILTRO=0; MODO=find
+  FILTRO=0; MODO="find"
   j=$(($1 + 1))
   while [ "$j" -lt "${#A[@]}" ]; do
     case "${A[j]}" in -H | -L | -P) j=$((j + 1)) ;; -D | -O*) j=$((j + 2)) ;; *) break ;; esac
@@ -544,11 +545,13 @@ evaluar_find() {
   while [ "$j" -lt "${#A[@]}" ] && [[ "${A[j]}" != -* ]] && [ "${A[j]}" != '!' ] && [ "${A[j]}" != '(' ]; do
     inicios+=("$j"); j=$((j + 1))
   done
+  # shellcheck disable=SC2167  # ver el bucle interno de -exec
   for ((k = j; k < ${#A[@]}; k++)); do
     w="${A[k]}"
     case "$w" in
       -delete) borra=1 ;;
       -exec | -execdir | -ok | -okdir)
+        # shellcheck disable=SC2165,SC2167  # el bucle interno avanza k a propósito: el externo sigue tras el ';'
         for ((k = k + 1; k < ${#A[@]}; k++)); do
           { [ "${A[k]}" = ';' ] || [ "${A[k]}" = + ]; } && break
           case "${A[k]##*/}" in rm | rmdir | unlink | shred) borra=1 ;; esac
@@ -975,7 +978,7 @@ tramo_() {
         return 0 ;;
       set)
         for ((k = i + 1; k < n; k++)); do
-          case "${A[k]}" in -*a* | '-o allexport') EXPORTA_TODO=1 ;; +*a*) EXPORTA_TODO=0 ;; esac
+          case "${A[k]}" in -*a*) EXPORTA_TODO=1 ;; +*a*) EXPORTA_TODO=0 ;; esac
           [ "${A[k]}" = allexport ] && EXPORTA_TODO=1
         done
         return 0 ;;

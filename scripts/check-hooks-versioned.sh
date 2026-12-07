@@ -37,7 +37,8 @@ fi
 
 # Los hooks citados salen de settings.json, no de un listado a mano: si mañana
 # se agrega un evento nuevo (PostToolUse, Stop, ...) se recoge igual.
-# Se toma solo el primer token del comando, que es la ruta; el resto son args.
+# Se toma cada token que apunte a ~/.claude/hooks/: un envoltorio (bin/guardia)
+# y el hook que envuelve cuentan los dos.
 mapfile -t cited < <(
     python3 -c '
 import json, sys
@@ -50,8 +51,9 @@ for groups in settings.get("hooks", {}).values():
     for group in groups:
         for hook in group.get("hooks", []):
             command = hook.get("command", "").strip()
-            if command:
-                commands.add(command.split()[0])
+            for token in command.split():
+                if "/.claude/hooks/" in token:
+                    commands.add(token)
 
 for command in sorted(commands):
     print(command)
@@ -73,7 +75,7 @@ for command in "${cited[@]}"; do
         *) continue ;;
     esac
 
-    if [ ! -f "$HOOKS_DIR/${command##*/}" ]; then
+    if [ ! -f "$HOOKS_DIR/${command#*/.claude/hooks/}" ]; then
         ghosts+=("$command")
     fi
 done
@@ -86,7 +88,7 @@ for path in "$HOOKS_DIR"/*; do
     name="${path##*/}"
     found=false
     for command in "${cited[@]}"; do
-        if [ "${command##*/}" = "$name" ]; then
+        if [ "${command#*/.claude/hooks/}" = "$name" ]; then
             found=true
             break
         fi

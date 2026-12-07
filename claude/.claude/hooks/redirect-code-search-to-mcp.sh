@@ -242,6 +242,7 @@ medir_dir() {
 expandir_glob() {
   case "$1" in *'$'* | *'`'*) return 0 ;; esac
   ( cd "$cwd" 2>/dev/null || exit 0; set +f; shopt -s nullglob dotglob
+    # shellcheck disable=SC2206  # expandir el glob es justo lo que se busca
     local -a m=($1); local x n=0
     for x in ${m[@]+"${m[@]}"}; do [ -f "$x" ] && { printf '%s\n' "$x"; n=$((n+1)); [ "$n" -lt 50 ] || break; }; done )
 }

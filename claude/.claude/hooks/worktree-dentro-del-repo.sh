@@ -82,6 +82,7 @@ declare -A VARS=()
 expandir() {
   local t="$1" nombre valor
   t="${t//$ESP/ }"; t="${t//$SEPQ/;}"
+  # shellcheck disable=SC2088  # se compara la tilde literal del comando, no se expande
   case "$t" in "~" | "~/"*) t="$HOME${t#\~}" ;; esac
   while [[ "$t" =~ \$\{?([A-Za-z_][A-Za-z0-9_]*)\}? ]]; do
     nombre="${BASH_REMATCH[1]}"
