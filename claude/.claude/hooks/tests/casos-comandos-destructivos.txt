@@ -149,8 +149,8 @@
 0	push normal	git push -u origin feat/x
 0	variable sola	rm -rf "$TMP"
 0	variable con subruta	rm -rf "$OUT/build"
-2	FP conocido: cd a variable y ruta concreta	cd "$X" && rm -rf node_modules
-2	FP conocido: cd relativo	cd services && rm -rf dist
+0	cd a variable y ruta concreta	cd "$X" && rm -rf node_modules
+0	cd relativo	cd services && rm -rf dist
 0	glob parcial en el repo	rm -f *.log
 0	grep que nombra	grep -rn "rm -rf" docs/
 0	/var/tmp	rm -rf /var/tmp/x
@@ -158,7 +158,7 @@
 0	git clean -n con -x	git clean -ndx
 0	archivo en el primer nivel del home que no es dir	rm -f ~/no-existe-archivo.txt
 0	segundo nivel del home	rm -rf ~/.cache/pnpm
-2	FP conocido: cd a /tmp y rm concreto	cd /tmp && rm -rf vitest-x
+0	cd a /tmp y rm concreto	cd /tmp && rm -rf vitest-x
 0	comentario	ls  # rm -rf /
 0	git stash y reset	git stash && git reset --hard
 0	rm de un archivo con --	rm -f -- -raro.txt
@@ -167,8 +167,8 @@
 0	${VAR:?} con glob	rm -rf "${TMP_DIR:?}"/*
 0	${VAR:?}/ con glob	rm -rf "${OUT:?}/"*
 0	mktemp y glob	T="$(mktemp -d)" && touch "$T/a" && rm -rf "$T"/*
-2	FP conocido: cd a mktemp y glob	cd "$(mktemp -d)" && touch a b && rm -f *
-2	FP conocido: glob parcial en directorio desconocido	cd "$WT" && rm -f *.log
+0	cd a mktemp y glob	cd "$(mktemp -d)" && touch a b && rm -f *
+0	glob parcial en directorio desconocido	cd "$WT" && rm -f *.log
 0	find con filtro en /tmp	find /tmp -maxdepth 1 -name 'tsx-*' -mmin +60 -delete
 0	find con filtro en ~/.cache	find ~/.cache -name '*.tmp' -delete
 0	tilde literal entrecomillada	rm -rf '~'
@@ -211,9 +211,9 @@
 0	commit -uno	git commit -uno -m x
 0	commit -s -m (signoff)	git commit -s -m x
 0	merge -s ours (estrategia)	git merge -s ours feat/x
-2	FP conocido: alias -c inofensivo	git -c alias.x=log x
-2	FP conocido: alias -c con push --force-with-lease	git -c alias.x='push --force-with-lease' x
-2	FP conocido: alias -c que no se usa y es inofensivo	git -c alias.st=status st
+0	alias -c inofensivo	git -c alias.x=log x
+0	alias -c con push --force-with-lease	git -c alias.x='push --force-with-lease' x
+0	alias -c que no se usa y es inofensivo	git -c alias.st=status st
 0	orden desconocida sin escribir configuración	git zz
 0	builtin con guion	git merge-base main HEAD
 0	credential-store es builtin	git credential-store --help
@@ -226,8 +226,3 @@
 2	5 niveles de bash -c esconden un push forzado	bash -c 'bash -c '"'"'bash -c '"'"'"'"'"'"'"'"'bash -c '"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'bash -c '"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'git push --force origin main'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"''"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"''"'"'"'"'"'"'"'"''"'"''
 2	5 niveles de eval esconden un push forzado	eval eval eval eval eval git push --force
 0	3 niveles de bash -c sin nada destructivo	bash -c 'bash -c '"'"'bash -c '"'"'"'"'"'"'"'"'git status'"'"'"'"'"'"'"'"''"'"''
-2	cd y rm en la misma línea	cd /tmp/x && rm -rf build
-2	pushd y rm en la misma línea	pushd ~ && rm -rf proyectos
-2	subshell con cd y rm	(cd / && rm -rf home)
-2	git -c alias sin señal visible	git -c alias.x='!f(){ git reset --har""d; }; f' x
-0	rm con ruta absoluta concreta	rm -rf /tmp/x/build

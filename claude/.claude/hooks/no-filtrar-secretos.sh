@@ -38,8 +38,8 @@
 #     `mkdir -p src/{a,b}`, que se escribe como dos rutas.
 # Son falsos positivos asumidos: el precio de no reimplementar bash.
 #
-# Sin jq o con JSON ilegible se evalúa el payload crudo con las mismas rutas
-# (bloquea si nombra un secreto) en vez de bloquear todo Bash.
+# Es un control de seguridad: stdin vacío, JSON ilegible o que no es objeto, o
+# sin jq → bloquea (exit 2). Un JSON válido sin comando no es un Bash que vigilar.
 #
 #   stdin: JSON { tool_input: { command } }  ·  exit 0 = permitir · 2 = bloquear
 
@@ -48,7 +48,11 @@ set -uo pipefail
 set -f
 
 payload="$(cat 2>/dev/null || true)"
-[ -n "${payload//[[:space:]]/}" ] || exit 0
+fallo_cerrado() {
+  printf 'BLOQUEADO (no-filtrar-secretos): %s. Un control de seguridad que no puede leer el comando falla cerrado.\n' "$1" >&2
+  exit 2
+}
+[ -n "${payload//[[:space:]]/}" ] || fallo_cerrado "llegó stdin vacío"
 
 M=$'\037'
 # Bordes de una ruta: espacio, `=<>:(`, y también comillas y coma, porque dentro
@@ -268,16 +272,11 @@ vetar_clis() {
 RE_KUBE_SECRET='^(([a-z0-9.-]+,)*secrets?(,[a-z0-9.-]+)*)(/.*)?$'
 RE_KUBE_SALIDA='^(-o.*|--output(=.*)?|--template(=.*)?|--go-template.*)$'
 
-if ! command -v jq >/dev/null 2>&1; then
-  [ -n "$(secretos_en "$payload")" ] && bloquear "nombra un secreto (jq no está instalado: se evaluó el payload crudo)."
-  vetar_clis "$(printf '%s' "$payload" | tr '"' ';')"
-  exit 0
-fi
-if ! cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null)"; then
-  [ -n "$(secretos_en "$payload")" ] && bloquear "nombra un secreto (JSON ilegible: se evaluó el payload crudo)."
-  vetar_clis "$(printf '%s' "$payload" | tr '"' ';')"
-  exit 0
-fi
+command -v jq >/dev/null 2>&1 || fallo_cerrado "jq no está instalado"
+# jq -e sale 1 sólo con un resultado false/null; con JSON roto o que no es
+# objeto sale con otro código (error).
+cmd="$(printf '%s' "$payload" | jq -er 'if type == "object" then (.tool_input.command // "" | tostring) else error("no es objeto") end' 2>/dev/null)" \
+  || [ "$?" = 1 ] || fallo_cerrado "el JSON de entrada no se pudo leer"
 [ -n "$cmd" ] || exit 0
 
 # `\` + salto de línea es una continuación: bash borra ambos y une las líneas,
@@ -453,7 +452,54 @@ else
   vetar_clis "$(printf '%s' "$normal_citado" | tr '\037\036\035\034\033' '     ')"
 fi
 
-hallados="$(secretos_en "$normal"; globs_sospechosos "$cmd")"
+# Una DIRECCIÓN de Terraform (`module.x["k"].google_secret_manager_secret.this`)
+# no es un archivo: tofu no la abre. La regla de "nombre con secret y extensión"
+# la tomaba por uno (`.this` como extensión). Se exime sólo si tofu/terraform es
+# el COMANDO del tramo, como valor de -target/-exclude o tras su subcomando
+# `state`; nunca en un tramo con $(…), backticks, <(…) o >(…), ni si la palabra
+# existe como archivo (relativa al cwd que dejan cd/pushd literales y -chdir).
+TF_DIR='^(module\.[A-Za-z0-9_-]+(\[[^]]*\])?\.)*((data\.)?[a-z][a-z0-9]*_[a-z0-9_]+\.[A-Za-z0-9_-]+(\[[^]]*\])?|module\.[A-Za-z0-9_-]+(\[[^]]*\])?)$'
+_cwd_tf="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null || true)"
+sin_direcciones_tf() {
+  printf '%s\n' "$1" | TF_DIR="$TF_DIR" TF_CWD="${_cwd_tf:-$PWD}" TF_HOME="$HOME" awk '
+    function abs(d, base) { if (d ~ /^~(\/|$)/) d = home substr(d, 2); if (d ~ /^\//) return d; return (base == "") ? "" : base "/" d }
+    function direccion(v,   ruta, x) {
+      if (v !~ re || dir == "") return 0
+      ruta = (v ~ /^\//) ? v : dir "/" v
+      if ((getline x < ruta) >= 0) { close(ruta); return 0 }
+      return 1
+    }
+    BEGIN { re = ENVIRON["TF_DIR"]; cwd = ENVIRON["TF_CWD"]; home = ENVIRON["TF_HOME"] }
+    {
+      n = split($0, t, /[[:space:]]+/); seg = 0
+      for (i = 1; i <= n; i++) {
+        if (t[i] ~ /^[;&|]+$/) seg++
+        sg[i] = seg
+        if (t[i] ~ /\$\(|`|[<>]\(/) sucio[seg] = 1
+      }
+      out = ""; prev = ""; pos = 0; tf = 0; st = 0; subc = ""; cd = 0; dir = cwd
+      for (i = 1; i <= n; i++) {
+        w = t[i]; r = w
+        if (w == "") { continue }
+        gsub(/^\(+|\)+$/, "", w)
+        if (w ~ /^[;&|]+$/) { pos = 0; tf = 0; st = 0; subc = ""; cd = 0; dir = cwd }
+        else if (pos == 0 && w ~ /^[A-Za-z_][A-Za-z0-9_]*=/) { }
+        else {
+          pos++
+          if (pos == 1) { tf = (w ~ /(^|\/)(tofu|terraform)$/) && !sucio[sg[i]]; cd = (w == "cd" || w == "pushd") }
+          else if (cd) { if (pos == 2 && w !~ /[$*?`]/ && w !~ /^-/) cwd = abs(w, cwd); else cwd = ""; dir = cwd }
+          else if (tf && subc == "" && w ~ /^-chdir=/) { v = w; sub(/^[^=]*=/, "", v); dir = abs(v, cwd) }
+          else if (tf && subc == "" && w !~ /^-/) { subc = w; st = (w == "state") }
+          else if (tf && w ~ /^--?(target|exclude)=/) { v = w; sub(/^[^=]*=/, "", v); if (direccion(v)) r = "XTFX" }
+          else if (tf && prev ~ /^--?(target|exclude)$/ && direccion(w)) r = "XTFX"
+          else if (st && direccion(w)) r = "XTFX"
+        }
+        out = out " " r; prev = w
+      }
+      print out
+    }'
+}
+hallados="$(secretos_en "$(sin_direcciones_tf "$(printf '%s' "$normal" | sed -E 's/([;&|]+)/ \1 /g')")"; globs_sospechosos "$cmd")"
 [ -n "${hallados//[[:space:]]/}" ] || exit 0
 
 # ── Única exención: un comando simple de la lista corta ────────────────────

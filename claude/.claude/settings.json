@@ -105,7 +105,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.claude/hooks/no-filtrar-secretos.sh",
+            "command": "~/.claude/hooks/bin/guardia cerrado ~/.claude/hooks/no-filtrar-secretos.sh",
             "timeout": 5
           },
           {

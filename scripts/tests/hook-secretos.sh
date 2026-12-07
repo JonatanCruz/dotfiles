@@ -28,7 +28,7 @@ probar() {
   fi
 }
 
-# Entradas raras: nunca bloquean por accidente.
+# Entradas raras: es un control de seguridad, lo que no puede leer lo bloquea.
 probar_crudo() {
   local esperado="$1" payload="$2" rc
   printf '%s' "$payload" | bash "$HOOK" >/dev/null 2>&1
@@ -51,8 +51,11 @@ probar 0 'cat .env.example'
 probar 0 "grep -n 'a\|b' claude/.claude/hooks/no-filtrar-secretos.sh"
 probar 0 $'make \\\n  build'
 probar 0 $'ls -la \\\n  /tmp'
-probar_crudo 0 ''
-probar_crudo 0 '{'
+probar_crudo 2 ''
+probar_crudo 2 '   '
+probar_crudo 2 '{'
+probar_crudo 2 '[1,2]'
+probar_crudo 2 '"texto"'
 probar_crudo 0 '{"tool_input":{"command":null}}'
 probar_crudo 0 '{"tool_input":{}}'
 
@@ -196,7 +199,7 @@ probar 2 $'ls\naws secretsmanager get-secret-value --secret-id x'
 probar 2 $'kubectl get secrets\nkubectl get secret x -o yaml'
 probar 0 $'kubectl get secrets\naws secretsmanager list-secrets'
 
-# Sin jq la tabla sigue aplicando (sobre el payload crudo).
+# Sin jq no hay cómo leer el comando: falla cerrado.
 SINJQ="$(mktemp -d)"
 for b in bash cat grep sed tr awk head dirname git; do
   ln -sf "$(command -v "$b")" "$SINJQ/$b" 2>/dev/null || true
@@ -210,7 +213,8 @@ sinjq() {
 }
 sinjq 2 '{"tool_input":{"command":"vault kv get secret/x"}}'
 sinjq 2 '{"tool_input":{"command":"gcloud secrets versions access latest --secret=X"}}'
-sinjq 0 '{"tool_input":{"command":"vault kv list secret/"}}'
+sinjq 2 '{"tool_input":{"command":"vault kv list secret/"}}'
+sinjq 2 '{"tool_input":{"command":"ls"}}'
 rm -rf "$SINJQ"
 
 echo "hook-secretos: ok=$ok mal=$mal"
