@@ -52,21 +52,19 @@ eficiencia antes que verbosidad. Que algo funcione no prueba que esté bien hech
 
 - TDD (Red → Green → Refactor), Arrange-Act-Assert, pirámide de testing.
 - BDD para el comportamiento que el negocio lee.
-
-### Tests
-
-- El paso rojo se verifica: el test se ve fallar antes de implementar.
-- Quien escribe los tests no es quien implementa; quien implementa no los modifica.
-- Un cambio no quita ni debilita assertions, ni salta tests, sin decirlo en el PR.
-- La calidad de un test se mide con mutation testing, no con cobertura.
-- Tests de propiedades donde hay una regla que se cumple siempre (parsers, dinero,
-  autorización).
 - Refactoring continuo, en el lugar.
 - Continuous Integration, Vertical Slices, Simple Design.
 - ADR para toda decisión significativa.
 - Naming Things, Code Readability, Descriptive Error Messages, Observability.
 - Dependency Injection, Defensive Programming en las fronteras, Single Point of
   Enforcement.
+
+### Tests
+
+- La calidad de un test se mide con mutation testing; la cobertura sólo muestra lo que
+  no se ejecuta.
+- Tests de propiedades donde hay una regla que se cumple siempre (parsers, dinero,
+  autorización).
 
 ### Comentarios y documentación
 
