@@ -319,7 +319,8 @@
       "git pull *",
       "git ls-remote *",
       "~/.claude/hooks/bin/con-env *",
-      "/home/jonatan/.claude/hooks/bin/con-env *"
+      "/home/jonatan/.claude/hooks/bin/con-env *",
+      "git worktree *"
     ],
     "filesystem": {
       "denyRead": [
