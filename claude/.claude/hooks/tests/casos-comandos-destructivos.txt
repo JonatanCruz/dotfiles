@@ -226,3 +226,11 @@
 2	5 niveles de bash -c esconden un push forzado	bash -c 'bash -c '"'"'bash -c '"'"'"'"'"'"'"'"'bash -c '"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'bash -c '"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'git push --force origin main'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"''"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"''"'"'"'"'"'"'"'"''"'"''
 2	5 niveles de eval esconden un push forzado	eval eval eval eval eval git push --force
 0	3 niveles de bash -c sin nada destructivo	bash -c 'bash -c '"'"'bash -c '"'"'"'"'"'"'"'"'git status'"'"'"'"'"'"'"'"''"'"''
+2	alias -c de shell inocuo	git -c alias.x='!echo hola' x
+2	alias -c de shell pegado	git -calias.x='!ls' x
+2	alias -c de shell con espacio delante	git -c alias.x=' !ls' x
+2	alias -c sin valor	git -c alias.x x
+2	alias -c con dos órdenes	git -c alias.x='log;ls' x
+2	alias -c con comillas dentro	git -c alias.x='log "a b"' x
+2	alias -c con sustitución	git -c alias.x='log $(id)' x
+0	alias -c con banderas literales	git -c alias.x='log --oneline -3' x

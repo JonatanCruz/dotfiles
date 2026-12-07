@@ -612,6 +612,7 @@ ALIAS_PELIGRO='reset.*--h|push.*([[:space:]]-[a-zA-Z]*f|--force([[:space:]=]|$)|
 # existir cuando git llegue a esa palabra.
 ESCRIBE_CONFIG='config[^;&|]*[[:space:]](alias|include)|\.git/config|gitconfig|GIT_CONFIG'
 ALIAS_MSG="Un alias ejecuta la orden sin nombrarla. Escribe el comando git completo."
+ALIAS_LITERAL='^[A-Za-z0-9][A-Za-z0-9._-]*([[:space:]]+[-A-Za-z0-9._=:/@^~+]+)*[[:space:]]*$'
 clave_c() { printf '%s' "${1%%=*}" | tr '[:upper:]' '[:lower:]'; }
 # Claves de -c / --config-env cuyo efecto no se ve en la línea: un alias o un
 # archivo de configuración incluido (que puede traer alias o core.hooksPath).
@@ -622,6 +623,11 @@ vetar_c() { # <clave=valor> de -c
     include.path | includeif.*)
       bloquear "git -c $1: incluye otro archivo de configuración, que puede definir alias o core.hooksPath sin verse." "$ALIAS_MSG" ;;
     alias.*)
+      # Sólo pasa un alias en línea que es un subcomando literal de git con
+      # argumentos literales y sin orden peligrosa. `!` ejecuta shell.
+      [[ "$1" == *=* ]] || bloquear "git -c $1: define un alias sin valor." "$ALIAS_MSG"
+      [[ "${1#*=}" =~ ^[[:space:]]*! ]] && bloquear "git -c $1: el alias empieza con \`!\` y ejecuta shell." "$ALIAS_MSG"
+      [[ "${1#*=}" =~ $ALIAS_LITERAL ]] || bloquear "git -c $1: el alias no es un único subcomando literal de git." "$ALIAS_MSG"
       coincide "$ALIAS_PELIGRO" "${1#*=}" && bloquear "git -c $1: define un alias con una orden destructiva o que se salta los hooks." "$ALIAS_MSG"
       ALIAS_C["$b"]="${1#*=}" ;;
   esac
