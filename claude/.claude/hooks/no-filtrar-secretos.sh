@@ -25,31 +25,21 @@
 # Las llaves públicas (.pub) y las plantillas (.env.example) no son secretos.
 #
 # Ofuscación, sin intentar decodificar nada:
-#   - `$'…'` o `$"…"` → bloquea si bash los interpreta: fuera de comillas,
-#     dentro de un `$(…)` o un `…` (ahí las comillas vuelven a empezar), o en
-#     cualquier posición si el comando invoca un intérprete (bash, sh, eval,
-#     source, python, awk…), que reinterpreta lo citado. `$'\x2e\x73\x73\x68'`
-#     es `.ssh` sin ninguna letra en claro. Sin intérprete, dentro de comillas
-#     el `$` es texto: `grep -E 'x$'` y `sed 's/a$//'` pasan.
-#   - `\` o comillas vacías dentro de una palabra → bloquea sólo si, sin ellos,
-#     la palabra nombra un secreto (`.s\sh/id_rsa`, `.ss''h/id_rsa`). Un escape
-#     junto a "env" o "ssh" que no arma ninguna ruta protegida (`grep 'a\|env'`,
-#     `process\.env`) pasa.
-#   - Expansión de llaves (`{a,b}`, `{a..b}`: sin comillas y sin espacios
-#     adentro) en una palabra que es una ruta (`/`, `~`, `$`, empieza con `.`)
-#     o tiene un fragmento parcial (ss, sh, aws, gnupg, env, cred, secret) →
-#     bloquea: `~/.s{s,}h/id_rsa` arma `.ssh` sin escribirlo. Cuesta
+#   - `$'…'` o `$"…"` en cualquier parte → bloquea siempre. `$'\x2e\x73\x73\x68'`
+#     es `.ssh` sin ninguna letra en claro. Cuesta usos legítimos raros
+#     (`IFS=$'\n'`, `printf $'\t'`): se reescriben con printf '%b' o comillas.
+#   - `\` o comillas vacías en la MISMA palabra que un fragmento sensible (ssh,
+#     aws, gnupg, env, credential, secret) → bloquea: ahí vive la ofuscación
+#     (`.s\sh`, `.ss''h`). Mirar el comando entero bloqueaba `grep 'a\|b'
+#     hook-de-secretos.sh`. Sigue el falso positivo `grep "process\.env"`.
+#   - Expansión de llaves sin comillas (`{a,b}`, `{a..b}`) junto a una ruta
+#     (`/`, `~`, `$HOME`) o un fragmento parcial (ss, sh, aws, gnupg, env, cred,
+#     secret) → bloquea: `~/.s{s,}h/id_rsa` arma `.ssh` sin escribirlo. Cuesta
 #     `mkdir -p src/{a,b}`, que se escribe como dos rutas.
-#   - Heredocs: se detectan con el mismo escáner que respeta comillas,
-#     comentarios, `<<<` y la aritmética `((x<<2))`. Sólo se exime el cuerpo de
-#     un escritor verificado (`cat > archivo <<FIN`, `git commit|tag -F - <<FIN`,
-#     sin `|` detrás, con el cuerpo citado o sin `$(`/backticks) y sólo si el
-#     comando no invoca un intérprete. Cualquier otro cuerpo pasa por las tres
-#     reglas de arriba.
 # Son falsos positivos asumidos: el precio de no reimplementar bash.
 #
-# Es un control de seguridad: stdin vacío, JSON ilegible o sin jq → bloquea
-# (exit 2). Un JSON válido sin comando no es un Bash que vigilar y pasa.
+# Sin jq o con JSON ilegible se evalúa el payload crudo con las mismas rutas
+# (bloquea si nombra un secreto) en vez de bloquear todo Bash.
 #
 #   stdin: JSON { tool_input: { command } }  ·  exit 0 = permitir · 2 = bloquear
 
@@ -58,11 +48,7 @@ set -uo pipefail
 set -f
 
 payload="$(cat 2>/dev/null || true)"
-fallo_cerrado() {
-  printf 'BLOQUEADO (no-filtrar-secretos): %s. Un control de seguridad que no puede leer el comando falla cerrado.\n' "$1" >&2
-  exit 2
-}
-[ -n "${payload//[[:space:]]/}" ] || fallo_cerrado "llegó stdin vacío"
+[ -n "${payload//[[:space:]]/}" ] || exit 0
 
 M=$'\037'
 # Bordes de una ruta: espacio, `=<>:(`, y también comillas y coma, porque dentro
@@ -88,6 +74,7 @@ NO_SECRETO='\.pub$|\.env\.(example|sample|template|dist)$|(^|/)(tests?|__tests__
 # Esta exención no alcanza a los secretos del home (secrets.zsh termina en .zsh).
 EXT_CODIGO='\.(ts|tsx|js|jsx|mjs|cjs|astro|vue|svelte|py|go|rs|java|kt|rb|php|swift|cs|scala|ex|exs|tf|tfvars|sql|prisma|md|ya?ml|toml|lock|snap|sh|bash|zsh|fish|gitignore)$'
 DEL_HOME='(\.ssh/id_|\.aws/credentials|\.gnupg/|secrets\.zsh$|\.credentials\.json$|claude-hooks/dueno\.json$|(^|/)\.env)'
+SUELTO='ssh|aws|gnupg|env|credential|secret'
 
 # Imprime las rutas protegidas halladas que NO son públicas/plantilla/código.
 # Sin `grep -q` en tuberías: con pipefail, su salida temprana puede matar por
@@ -103,91 +90,6 @@ secretos_en() {
     [[ "$ruta" =~ $EXT_CODIGO ]] && ! [[ "$ruta" =~ $DEL_HOME ]] && continue
     printf '%s\n' "$ruta"
   done <<<"$hallado"
-}
-
-# partir_heredocs <texto> <hay intérprete 0|1> → "<ansi>\034<principal>\034<cuerpos>":
-#   ansi       1 si hay `$'`/`$"` donde bash los interpreta fuera de heredocs;
-#   principal  el texto sin cuerpos de heredoc ni comentarios;
-#   cuerpos    los cuerpos de heredoc que no son de un escritor verificado.
-# El `<<` sólo cuenta fuera de comillas y de comentarios, sin ser `<<<` y fuera
-# de la aritmética `((…))`/`$((…))`.
-partir_heredocs() {
-  printf '%s' "$1" | awk -v interp="$2" 'BEGIN { RS = "\001" }
-  function sig(k) { return substr(s, k, 1) }
-  function en_aritmetica(  j) { for (j = 1; j <= sp; j++) if (tipo[j] == "A") return 1; return 0 }
-  {
-    s = $0; n = length(s); q = ""; sp = 0; nh = 0; ansi = 0
-    principal = ""; cuerpos = ""; seg = ""
-    re_cat = "^[ \t]*cat[ \t]*>[ \t]*[^ \t<>|;&$`]+[ \t]*$"
-    re_git = "^[ \t]*git[ \t]+(commit|tag)[ \t]([^<>|;&$`]*[ \t])?-F[ \t]*-[ \t]*$"
-    for (i = 1; i <= n; i++) {
-      c = sig(i); prev = (i == 1) ? "\n" : sig(i - 1)
-      if (q == "\047") { principal = principal c; seg = seg c; if (c == "\047") q = ""; continue }
-      if (q == "\"") {
-        principal = principal c; seg = seg c
-        if (c == "\\") { i++; principal = principal sig(i); seg = seg sig(i); continue }
-        if (c == "\"") { q = ""; continue }
-        if (c == "$" && sig(i + 1) == "(") { pila[++sp] = q; tipo[sp] = "("; q = ""; principal = principal "("; i++; seg = ""; continue }
-        if (c == "`") { pila[++sp] = q; tipo[sp] = "`"; q = ""; seg = ""; continue }
-        continue
-      }
-      if (c == "#" && prev ~ /[ \t\n;&|(]/) { while (i < n && sig(i + 1) != "\n") i++; continue }
-      if (c == "\\") { principal = principal c sig(i + 1); seg = seg c sig(i + 1); i++; continue }
-      if (c == "$" && (sig(i + 1) == "\047" || sig(i + 1) == "\"")) ansi = 1
-      if (c == "$" && sig(i + 1) == "(" && sig(i + 2) == "(") { pila[++sp] = ""; tipo[sp] = "A"; principal = principal "$(("; i += 2; seg = ""; continue }
-      if (c == "(" && sig(i + 1) == "(") { pila[++sp] = ""; tipo[sp] = "A"; principal = principal "(("; i++; seg = ""; continue }
-      if (c == "$" && sig(i + 1) == "(") { pila[++sp] = ""; tipo[sp] = "("; principal = principal "$("; i++; seg = ""; continue }
-      if (c == "(") { pila[++sp] = ""; tipo[sp] = "("; principal = principal c; seg = ""; continue }
-      if (c == ")") {
-        principal = principal c
-        if (sp > 0) { if (tipo[sp] == "A" && sig(i + 1) == ")") { principal = principal ")"; i++ } q = pila[sp--] }
-        seg = ""; continue
-      }
-      if (c == "`") {
-        principal = principal c
-        if (sp > 0 && tipo[sp] == "`") q = pila[sp--]; else { pila[++sp] = ""; tipo[sp] = "`" }
-        seg = ""; continue
-      }
-      if (c == "\047" || c == "\"") { q = c; principal = principal c; seg = seg c; continue }
-      if (c == ";" || c == "&" || c == "|") {
-        if (c == "|") for (h = 1; h <= nh; h++) escritor[h] = 0
-        principal = principal c; seg = ""; continue
-      }
-      if (c == "<" && sig(i + 1) == "<" && sig(i + 2) == "<") { principal = principal "<<<"; seg = seg "<<<"; i += 2; continue }
-      if (c == "<" && sig(i + 1) == "<" && !en_aritmetica()) {
-        antes = seg
-        k = i + 2; if (sig(k) == "-") k++
-        while (sig(k) == " " || sig(k) == "\t") k++
-        cit = 0; d = ""
-        while (k <= n && sig(k) !~ /[[:space:];&|<>()]/) {
-          if (sig(k) == "\047" || sig(k) == "\"" || sig(k) == "\\") cit = 1; else d = d sig(k)
-          k++
-        }
-        principal = principal substr(s, i, k - i); seg = seg substr(s, i, k - i)
-        if (d != "") { nh++; fin[nh] = d; citado[nh] = cit; escritor[nh] = (interp == 0 && (antes ~ re_cat || antes ~ re_git)) }
-        i = k - 1; continue
-      }
-      if (c == "\n") {
-        principal = principal c; seg = ""
-        for (h = 1; h <= nh; h++) {
-          cuerpo = ""
-          while (i < n) {
-            e = index(substr(s, i + 1), "\n"); linea = (e ? substr(s, i + 1, e - 1) : substr(s, i + 1))
-            i += (e ? e : length(linea) + 1)
-            l2 = linea; sub(/^\t+/, "", l2)
-            if (l2 == fin[h]) break
-            cuerpo = cuerpo linea "\n"
-          }
-          if (escritor[h] && (citado[h] || (!index(cuerpo, "$(") && !index(cuerpo, "`")))) continue
-          cuerpos = cuerpos cuerpo
-        }
-        if (nh > 0) principal = principal "\n"
-        nh = 0; continue
-      }
-      principal = principal c; seg = seg c
-    }
-    printf "%d\034%s\034%s", ansi, principal, cuerpos
-  }'
 }
 
 # Texto FUERA de comillas (lo entrecomillado se descarta): ahí es donde bash
@@ -238,66 +140,35 @@ EOF
 }
 
 PARCIAL='ss|sh|aws|gnupg|env|cred|secret'
-LLAVES='\{[^{}[:space:]]*(,|\.\.)[^{}[:space:]]*\}'
-
-# Un intérprete reinterpreta lo citado: con uno en el comando, `$'` cuenta en
-# cualquier posición y ningún heredoc se exime.
-NL_=$'\n'
-INTERP="(^|[[:space:];&|(\`\"'/])(bash|sh|zsh|ksh|dash|mksh|fish|eval|source|exec|python[0-9.]*|perl|ruby|node|deno|bun|php|awk|gawk|mawk|nawk|busybox)([[:space:];&|)\`\"']|\$)|(^|[;&|(]|${NL_})[[:space:]]*\.[[:space:]]"
+LLAVES='\{[^{}]*(,|\.\.)[^{}]*\}'
 
 # Devuelve 0 (y el motivo por stdout) si el comando está ofuscado.
 ofuscado() {
-  local texto="$1" bajo fuera partes ansi principal cuerpos interp=0
-  bajo="$(printf '%s' "$texto" | tr '[:upper:]' '[:lower:]')"
-  [[ "$bajo" =~ $INTERP ]] && interp=1
-  if [ "$interp" = 1 ]; then
-    case "$texto" in *"\$'"* | *"\$\""*)
-      echo "el comando invoca un intérprete y usa \$'…' o \$\"…\", que pueden codificar cualquier ruta."
+  local texto="$1" bajo fuera
+  case "$texto" in
+    *"\$'"* | *"\$\""*)
+      echo "el comando usa \$'…' o \$\"…\", que pueden codificar cualquier ruta."
       return 0 ;;
-    esac
-  fi
-  if ! partes="$(partir_heredocs "$texto" "$interp")"; then
-    echo "no se pudo analizar el comando."
-    return 0
-  fi
-  ansi="${partes%%$'\034'*}"; partes="${partes#*$'\034'}"
-  principal="${partes%%$'\034'*}"; cuerpos="${partes#*$'\034'}"
-  case "$ansi" in 0 | 1) ;; *) echo "no se pudo analizar el comando."; return 0 ;; esac
-  if [ "$ansi" = 1 ]; then
-    echo "el comando usa \$'…' o \$\"…\" fuera de comillas, que pueden codificar cualquier ruta."
-    return 0
-  fi
-  case "$cuerpos" in *"\$'"* | *"\$\""*)
-    echo "un heredoc que no es un escritor verificado usa \$'…' o \$\"…\"."
-    return 0 ;;
   esac
-  bajo="$(printf '%s\n%s' "$principal" "$cuerpos" | tr '[:upper:]' '[:lower:]')"
-  local palabra limpia sin_esc
+  bajo="$(printf '%s' "$texto" | tr '[:upper:]' '[:lower:]')"
+  local palabra
   for palabra in $bajo; do
     case "$palabra" in
       *\\* | *"''"* | *'""'*)
-        limpia="${palabra//\\/}"; limpia="${limpia//\'\'/}"; limpia="${limpia//\"\"/}"
-        sin_esc="$(secretos_en "$limpia")"
-        if [ -n "$sin_esc" ] && [ "$sin_esc" != "$(secretos_en "$palabra")" ]; then
-          echo "el comando arma el nombre de un secreto con escapes o comillas vacías."
+        if [[ "$palabra" =~ $SUELTO ]]; then
+          echo "el comando combina escapes o comillas vacías con un nombre sensible."
           return 0
         fi ;;
     esac
   done
-  # Llaves: fuera de comillas en el texto principal, y en crudo en los cuerpos
-  # de heredoc que no se eximen.
-  fuera="$(sin_comillas "$principal")"$'\n'"$cuerpos"
-  [[ "$fuera" =~ $LLAVES ]] || return 1
+  # Llaves FUERA de comillas: lo entrecomillado se descarta antes de mirar.
+  fuera="$(sin_comillas "$texto")"
   # Un fragmento parcial no basta: `.s{s,}h` parte `ss` y `sh`. Por eso cuenta
-  # también la palabra que es una ruta (`/`, `~`, `$`, o empieza con `.`).
-  local w
-  for w in $fuera; do
-    [[ "$w" =~ $LLAVES ]] || continue
-    if [[ "$w" == *[/~\$]* ]] || [[ "$w" == .* ]] || [[ "$(printf '%s' "$w" | tr '[:upper:]' '[:lower:]')" =~ $PARCIAL ]]; then
-      echo "expansión de llaves junto a una ruta o un fragmento de ruta sensible."
-      return 0
-    fi
-  done
+  # también cualquier ruta (`/`, `~`, `$HOME`) en el comando.
+  if [[ "$fuera" =~ $LLAVES ]] && { [[ "$bajo" =~ $PARCIAL ]] || [[ "$texto" == *[/~]* ]] || [[ "$texto" == *'$HOME'* ]]; }; then
+    echo "expansión de llaves junto a una ruta o un fragmento de ruta sensible."
+    return 0
+  fi
   return 1
 }
 
@@ -397,9 +268,16 @@ vetar_clis() {
 RE_KUBE_SECRET='^(([a-z0-9.-]+,)*secrets?(,[a-z0-9.-]+)*)(/.*)?$'
 RE_KUBE_SALIDA='^(-o.*|--output(=.*)?|--template(=.*)?|--go-template.*)$'
 
-command -v jq >/dev/null 2>&1 || fallo_cerrado "jq no está instalado"
-cmd="$(printf '%s' "$payload" | jq -er 'if type == "object" then (.tool_input.command // "" | tostring) else error("no es objeto") end' 2>/dev/null)" \
-  || [ "$?" = 1 ] || fallo_cerrado "el JSON de entrada no se pudo leer"
+if ! command -v jq >/dev/null 2>&1; then
+  [ -n "$(secretos_en "$payload")" ] && bloquear "nombra un secreto (jq no está instalado: se evaluó el payload crudo)."
+  vetar_clis "$(printf '%s' "$payload" | tr '"' ';')"
+  exit 0
+fi
+if ! cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null)"; then
+  [ -n "$(secretos_en "$payload")" ] && bloquear "nombra un secreto (JSON ilegible: se evaluó el payload crudo)."
+  vetar_clis "$(printf '%s' "$payload" | tr '"' ';')"
+  exit 0
+fi
 [ -n "$cmd" ] || exit 0
 
 # `\` + salto de línea es una continuación: bash borra ambos y une las líneas,
@@ -575,119 +453,7 @@ else
   vetar_clis "$(printf '%s' "$normal_citado" | tr '\037\036\035\034\033' '     ')"
 fi
 
-# Una DIRECCIÓN de Terraform (`module.x["k"].google_secret_manager_secret.this`)
-# no es un archivo: tofu no la abre. La regla de "nombre con secret y extensión"
-# la tomaba por uno (`.this` como extensión). Se exime sólo si tofu/terraform es
-# el COMANDO del tramo, como valor de -target/-exclude o tras su subcomando
-# `state`; nunca en un tramo con $(…), backticks, <(…) o >(…), ni si la palabra
-# existe como archivo (relativa al cwd que dejan cd/pushd literales y -chdir).
-TF_DIR='^(module\.[A-Za-z0-9_-]+(\[[^]]*\])?\.)*((data\.)?[a-z][a-z0-9]*_[a-z0-9_]+\.[A-Za-z0-9_-]+(\[[^]]*\])?|module\.[A-Za-z0-9_-]+(\[[^]]*\])?)$'
-_cwd_tf="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null || true)"
-sin_direcciones_tf() {
-  printf '%s\n' "$1" | TF_DIR="$TF_DIR" TF_CWD="${_cwd_tf:-$PWD}" TF_HOME="$HOME" awk '
-    function abs(d, base) { if (d ~ /^~(\/|$)/) d = home substr(d, 2); if (d ~ /^\//) return d; return (base == "") ? "" : base "/" d }
-    function direccion(v,   ruta, x) {
-      if (v !~ re || dir == "") return 0
-      ruta = (v ~ /^\//) ? v : dir "/" v
-      if ((getline x < ruta) >= 0) { close(ruta); return 0 }
-      return 1
-    }
-    BEGIN { re = ENVIRON["TF_DIR"]; cwd = ENVIRON["TF_CWD"]; home = ENVIRON["TF_HOME"] }
-    {
-      n = split($0, t, /[[:space:]]+/); seg = 0
-      for (i = 1; i <= n; i++) {
-        if (t[i] ~ /^[;&|]+$/) seg++
-        sg[i] = seg
-        if (t[i] ~ /\$\(|`|[<>]\(/) sucio[seg] = 1
-      }
-      out = ""; prev = ""; pos = 0; tf = 0; st = 0; subc = ""; cd = 0; dir = cwd
-      for (i = 1; i <= n; i++) {
-        w = t[i]; r = w
-        if (w == "") { continue }
-        gsub(/^\(+|\)+$/, "", w)
-        if (w ~ /^[;&|]+$/) { pos = 0; tf = 0; st = 0; subc = ""; cd = 0; dir = cwd }
-        else if (pos == 0 && w ~ /^[A-Za-z_][A-Za-z0-9_]*=/) { }
-        else {
-          pos++
-          if (pos == 1) { tf = (w ~ /(^|\/)(tofu|terraform)$/) && !sucio[sg[i]]; cd = (w == "cd" || w == "pushd") }
-          else if (cd) { if (pos == 2 && w !~ /[$*?`]/ && w !~ /^-/) cwd = abs(w, cwd); else cwd = ""; dir = cwd }
-          else if (tf && subc == "" && w ~ /^-chdir=/) { v = w; sub(/^[^=]*=/, "", v); dir = abs(v, cwd) }
-          else if (tf && subc == "" && w !~ /^-/) { subc = w; st = (w == "state") }
-          else if (tf && w ~ /^--?(target|exclude)=/) { v = w; sub(/^[^=]*=/, "", v); if (direccion(v)) r = "XTFX" }
-          else if (tf && prev ~ /^--?(target|exclude)$/ && direccion(w)) r = "XTFX"
-          else if (st && direccion(w)) r = "XTFX"
-        }
-        out = out " " r; prev = w
-      }
-      print out
-    }'
-}
-# sin_filtro_jq: en un tramo de jq/yq/gojq/jaq, el primer posicional es el
-# programa (`.key`, `.data.secret`), no un archivo: se reemplaza, sólo si es un
-# programa jq real: sin `<`, `>`, `/`, `~`, `$`, backtick ni `\`, sin coincidir
-# con SECRETO ni DEL_HOME, y sin existir como archivo en el cwd. Las
-# redirecciones son tokens propios y su destino nunca se reemplaza. Con
-# -f/--from-file el programa viene de un archivo. `yq` con un solo posicional
-# lo lee como archivo: no se reemplaza.
-sin_filtro_jq() {
-  printf '%s\n' "$1" | SECRETO="$SECRETO" DEL_HOME="$DEL_HOME" JQ_CWD="${_cwd_tf:-$PWD}" awk '
-    function programa(w,   ruta, x) {
-      if (w ~ /[<>\/~$`\\]/) return 0
-      if (w ~ ENVIRON["SECRETO"] || w ~ ENVIRON["DEL_HOME"]) return 0
-      ruta = ENVIRON["JQ_CWD"] "/" w
-      if ((getline x < ruta) >= 0) { close(ruta); return 0 }
-      return 1
-    }
-    function es_jq(w) { return w ~ /(^|\/)(jq|yq|gojq|jaq)$/ }
-    {
-      n = split($0, t, /[[:space:]]+/)
-      seg = 0; pos = 0; jq = 0; saltar = 0; dest = 0
-      for (i = 1; i <= n; i++) {
-        w = t[i]; if (w == "") continue
-        if (w ~ /^[;&|]+$/) { seg++; pos = 0; jq = 0; saltar = 0; dest = 0; continue }
-        if (dest) { dest = 0; continue }
-        if (w ~ /^[0-9]*[<>]/) { dest = 1; continue }
-        if (pos == 0 && w ~ /^[A-Za-z_][A-Za-z0-9_]*=/) continue
-        pos++
-        if (pos == 1) { jq = es_jq(w); yq[seg] = (w ~ /(^|\/)yq$/); np[seg] = 0; continue }
-        if (!jq) continue
-        if (saltar > 0) { saltar--; continue }
-        if (w ~ /^--(arg|argjson|slurpfile|rawfile)$/) { saltar = 2; continue }
-        if (w ~ /^(--indent|-L|--library-path)$/) { saltar = 1; continue }
-        if (w ~ /^-/) continue
-        np[seg]++
-      }
-      out = ""; seg = 0; pos = 0; jq = 0; hecho = 0; saltar = 0; dest = 0
-      for (i = 1; i <= n; i++) {
-        w = t[i]; r = w
-        if (w == "") continue
-        if (w ~ /^[;&|]+$/) { seg++; pos = 0; jq = 0; hecho = 0; saltar = 0; dest = 0 }
-        else if (dest) { dest = 0 }
-        else if (w ~ /^[0-9]*[<>]/) { dest = 1 }
-        else if (pos == 0 && w ~ /^[A-Za-z_][A-Za-z0-9_]*=/) { }
-        else {
-          pos++
-          if (pos == 1) { jq = es_jq(w) && !(yq[seg] && np[seg] <= 1) }
-          else if (jq && !hecho) {
-            if (saltar > 0) { saltar-- }
-            else if (w ~ /^--(arg|argjson|slurpfile|rawfile)$/) { saltar = 2 }
-            else if (w ~ /^(--indent|-L|--library-path)$/) { saltar = 1 }
-            else if (w ~ /^--from-file/ || w ~ /^-[^-]*f/) { hecho = 1 }
-            else if (w ~ /^-/) { }
-            else { if (programa(w)) r = "XJQX"; hecho = 1 }
-          }
-        }
-        out = out " " r
-      }
-      print out
-    }'
-}
-if [ "$commit_simple" = 1 ]; then
-  base_rutas="$normal"
-else
-  base_rutas="$(sin_filtro_jq "$(printf '%s' "$normal_citado" | tr '\035\034\033' '()`' | sed -E 's/([0-9]*[<>]+)([^(<>]|$)/ \1 \2/g; s/([;&|]+)/ \1 /g')" | tr '\037\036' ' ;')"
-fi
-hallados="$(secretos_en "$(sin_direcciones_tf "$(printf '%s' "$base_rutas" | sed -E 's/([;&|]+)/ \1 /g')")"; globs_sospechosos "$cmd")"
+hallados="$(secretos_en "$normal"; globs_sospechosos "$cmd")"
 [ -n "${hallados//[[:space:]]/}" ] || exit 0
 
 # ── Única exención: un comando simple de la lista corta ────────────────────

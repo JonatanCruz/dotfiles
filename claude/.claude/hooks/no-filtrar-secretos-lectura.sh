@@ -2,10 +2,6 @@
 # PreToolUse (matcher: Read|Grep|NotebookRead). BLOQUEA (exit 2) que una herramienta
 # de lectura vuelque el CONTENIDO de un secreto: archivos .env, llaves de ~/.ssh,
 # ~/.aws/credentials, ~/.gnupg, secrets.zsh y .credentials.json.
-# Registrado también en Write|Edit|MultiEdit|NotebookEdit: con las MISMAS
-# expresiones bloquea que se ESCRIBA en esos archivos (reemplaza a la regla
-# `ask: Edit(//**/.env*)`, que en bypassPermissions era un prompt). La ruta viene
-# en file_path (Write, Edit, MultiEdit) o notebook_path (NotebookEdit).
 #
 # Es la contraparte de no-filtrar-secretos.sh (Bash). Reemplaza a la regla
 # `deny: Read(//**/.env*)`, que también bloqueaba USAR la credencial desde Bash
@@ -73,20 +69,10 @@ if [ -n "$glob" ]; then
   done <<<"$expandidos"
 fi
 
-herramienta="$(printf '%s' "$payload" | jq -r '.tool_name // empty' 2>/dev/null || true)"
 while IFS= read -r ruta; do
   [ -n "$ruta" ] || continue
   [[ "$ruta" =~ $NO_SECRETO ]] && continue
   if [[ "$ruta" =~ $SECRETO ]]; then
-    case "$herramienta" in
-      Write | Edit | MultiEdit | NotebookEdit)
-        cat >&2 <<EOF
-BLOQUEADO (no-filtrar-secretos-lectura): $ruta contiene secretos y no se escribe
-desde aquí ($herramienta). Si hace falta una variable nueva, agrégala a la
-plantilla (.env.example) y pídele al dueño que ponga el valor.
-EOF
-        exit 2 ;;
-    esac
     cat >&2 <<EOF
 BLOQUEADO (no-filtrar-secretos-lectura): $ruta contiene secretos.
 Su valor no se vuelca al contexto. Para USAR una credencial de un .env, pásala al

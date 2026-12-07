@@ -84,6 +84,15 @@ SENAL_SOLA='git[^;&|]*[[:space:]](push[^;&|]*[[:space:]](-[a-zA-Z]*f|--force([[:
 # agotar el timeout del hook con textos grandes.
 coincide() { printf '%s' "$2" | head -c 300000 | grep -Eiq -- "$1"; }
 
+# Resolver el destino de un borrado tras cambiar de directorio exige simular el
+# shell (cd, pushd, subshells, variables): con una orden destructiva y un cambio
+# de directorio en la misma línea, falla cerrado.
+CAMBIA_DIR='(^|[^[:alnum:]_./-])(cd|pushd|popd)([[:space:];&|)]|$)'
+if coincide "$CAMBIA_DIR" "$RAW" && coincide "$SENAL" "$RAW"; then
+  bloquear "la línea cambia de directorio y borra: no se resuelve a qué apunta el borrado." \
+    "Usa la ruta absoluta del destino, sin cd en la misma línea."
+fi
+
 respaldo() { # <texto> <motivo>
   if coincide "$SENAL_SOLA" "$1"; then
     bloquear "no se pudo analizar el comando ($2) y trae un push forzado, un git clean -x o un salto de los hooks de git." \
@@ -622,8 +631,8 @@ vetar_c() { # <clave=valor> de -c
     include.path | includeif.*)
       bloquear "git -c $1: incluye otro archivo de configuración, que puede definir alias o core.hooksPath sin verse." "$ALIAS_MSG" ;;
     alias.*)
-      coincide "$ALIAS_PELIGRO" "${1#*=}" && bloquear "git -c $1: define un alias con una orden destructiva o que se salta los hooks." "$ALIAS_MSG"
-      ALIAS_C["$b"]="${1#*=}" ;;
+      # Decidir si un alias es inocuo exige entender lo que ejecuta: falla cerrado.
+      bloquear "git -c $1: define un alias en la línea; no se revisa qué ejecuta." "$ALIAS_MSG" ;;
   esac
   return 0
 }

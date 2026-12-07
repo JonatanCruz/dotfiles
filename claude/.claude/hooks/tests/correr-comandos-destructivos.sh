@@ -157,7 +157,7 @@ caso 2 "comillas sin cerrar con rm y /" "$T" 'rm -rf "/'
 caso 0 "comillas sin cerrar sin orden destructiva" "$T" 'echo "hola'
 caso 0 "comillas sin cerrar con rm de un build" "$T" 'rm -rf "dist'
 caso 2 "cd a un directorio inexistente y ." "$T" "cd $T/no-existe && rm -rf ."
-caso 0 "cd a un directorio inexistente y ruta concreta" "$T" "cd $T/no-existe && rm -rf dist"
+caso 2 "FP conocido: cd a un directorio inexistente y ruta concreta" "$T" "cd $T/no-existe && rm -rf dist"
 
 # ── hallazgos del detractor con saltos de línea o estado ──
 caso 2 "heredoc sin comillas ejecuta \$(…)" "$T" "cat <<EOF${NL}\$(rm -rf ~)${NL}EOF"
