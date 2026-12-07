@@ -54,6 +54,12 @@ if printf '%s' "$r" | grep -q 'HOOK NUEVO'; then
 else
   f=$((f+1)); printf '  ❌ hook nuevo completo: no dio el checklist de ataque\n'
 fi
+# El checklist es para el modelo: va en additionalContext, no en systemMessage.
+if printf '%s' "$r" | jq -e '.hookSpecificOutput.hookEventName == "PreToolUse" and (.hookSpecificOutput.additionalContext | test("HOOK NUEVO")) and (has("systemMessage") | not)' >/dev/null 2>&1; then
+  p=$((p+1))
+else
+  f=$((f+1)); printf '  ❌ hook nuevo: el checklist no va en additionalContext\n'
+fi
 # Y el simétrico: un hook que YA existe no debe darlo.
 r="$(jq -nc --arg p "$HOOK" --arg c "$nuevo" '{tool_input:{file_path:$p,content:$c}}' \
      | bash "$HOOK" 2>/dev/null || true)"
@@ -63,6 +69,10 @@ else
   p=$((p+1))
 fi
 
+. ./lib-desenlaces.sh
+trap 'rm -rf "$_DL_T"' EXIT
+desenlaces_abierto "no-afirmar-sin-medir" "$(pwd)/$HOOK" "" "$(jq -nc '{tool_input:{file_path:"/home/u/r/src/a.ts",content:"// Antes se hacía con un for"}}')"
+p=$((p+DP)); f=$((f+DF))
 printf '  %s pasan, %s fallan\n' "$p" "$f"
 [ "$saltadas" -gt 0 ] && { printf '  ⚠️  %s línea(s) no parsean\n' "$saltadas"; f=$((f+saltadas)); }
 [ $((p+f)) -eq 0 ] && { printf '  ❌ CERO casos ejecutados\n'; f=1; }

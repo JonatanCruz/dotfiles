@@ -343,11 +343,16 @@ jobs:
           CLAUDE_MEMORY_DIR: /tmp/ci/.claude/projects/-ci/memory
         run: |
           mkdir -p "$CLAUDE_MEMORY_DIR"
-          bash claude/.claude/hooks/tests/correr.sh
-          bash claude/.claude/hooks/tests/correr-engram-reglas-antes-de-escribir.sh
-          bash claude/.claude/hooks/tests/correr-engram-proyecto.sh
-          bash claude/.claude/hooks/tests/correr-config.sh
-          bash claude/.claude/hooks/tests/correr-con-env.sh
+          # Todos los runners: uno nuevo entra sin tocar este paso. El de un hook
+          # con casos-<hook>.txt ya lo delega correr.sh; no se corre dos veces.
+          fallo=0
+          for r in claude/.claude/hooks/tests/correr*.sh; do
+            n="$(basename "$r" .sh)"; n="${n#correr-}"
+            [ "$n" != correr ] && [ -f "claude/.claude/hooks/tests/casos-$n.txt" ] && continue
+            echo "── $r"
+            bash "$r" || fallo=1
+          done
+          exit "$fallo"
 
       # Las listas de paquetes de los instaladores se mantienen a mano, así que
       # un paquete nuevo se añade al repo y nunca se enlaza. Pasó con `mise`.

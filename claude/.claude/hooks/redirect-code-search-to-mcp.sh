@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # PreToolUse (Bash) — bloquea la búsqueda de CÓDIGO con grep/sed por Bash: un `grep`
 # dentro de Bash esquiva los gates de Grep|Glob, y grep sobre código no ve una
-# dependencia inyectada ni el docstring tres líneas arriba del match. Falla cerrado:
-# un aviso sólo frena al que ya sabe que se equivoca.
+# dependencia inyectada ni el docstring tres líneas arriba del match. Bloquea en
+# vez de avisar: un aviso sólo frena al que ya sabe que se equivoca. Lo que no
+# puede medir (una ruta con variable, git colgado) también bloquea.
 #
 # ALCANCE — bloquea sólo búsquedas recursivas o por comodín sobre CÓDIGO. Logs, JSON,
 # YAML, configs, salidas de CLIs y UN archivo ya identificado pasan: bloquear de más
@@ -17,8 +18,9 @@
 #   · lo que el índice NUNCA cubre no es código para este gate: mandar ahí al
 #     índice es un callejón sin salida (ver DIRS_FUERA_DEL_INDICE).
 # Las extensiones son un valor por defecto amplio; cada proyecto las AMPLÍA (y suma
-# directorios) en `.claude/hooks.json`, nunca las quita (ver lib/config.sh). Shell
-# queda fuera por defecto: vive mezclado con configuración; quien lo quiera, lo suma.
+# directorios) en `.claude/hooks.json`, nunca las quita (ver lib/config.sh). Quedan
+# fuera por defecto shell (vive mezclado con configuración), Terraform/HCL y SQL
+# (el índice no los cubre: mandar ahí al índice es un callejón sin salida).
 #
 # NO HAY OVERRIDE: una variable que el agente antepone se vuelve atajo sistemático.
 # Si ninguna salida legítima cubre un caso real, lo decide el dueño.
@@ -27,15 +29,15 @@
 
 set -uo pipefail
 
-# Sin su normalizador el gate no puede decidir: BLOQUEA. La configuración, en
-# cambio, sólo suma: sin ella quedan los valores por defecto.
+# No es un control de seguridad: sin su normalizador, sin jq o con una entrada
+# que no se puede leer, deja pasar (exit 0). La configuración sólo suma: sin
+# ella quedan los valores por defecto.
 _dir="$(dirname "${BASH_SOURCE[0]}")"
 _lib="$_dir/lib/normalizar-comando.sh"
+command -v jq >/dev/null 2>&1 || exit 0
 # shellcheck source=lib/normalizar-comando.sh
 if ! . "$_lib" 2>/dev/null || ! command -v normalizar_ejecutable >/dev/null 2>&1; then
-  printf '\xf0\x9f\x9b\x91 BLOQUEADO (redirect-code-search-to-mcp): no se pudo cargar %s.\n' "$_lib" >&2
-  printf '   Un gate sin su normalizador no puede decidir, y ante la duda no se abre.\n' >&2
-  exit 2
+  exit 0
 fi
 # shellcheck source=lib/config.sh
 . "$_dir/lib/config.sh" 2>/dev/null || true
@@ -55,6 +57,31 @@ fi
 # NORMALIZACIÓN, en este orden (el orden es parte del control):
 # 1) comillas vacías: `gr''ep` ES `grep`; después de borrar strings ya no se ve.
 cmd="$(printf '%s' "$cmd" | sed -E "s/''//g; s/\"\"//g")"
+
+# Variables asignadas en el mismo comando con un valor literal (`W=/ruta; grep -r
+# $W/src`): se sustituyen para medir la ruta real. Las que no tienen valor
+# literal ($(…), otra variable) quedan como están y se tratan como no medibles.
+resolver_variables() {
+  local c="$1" a n v
+  while IFS= read -r a; do
+    a="${a#"${a%%[A-Za-z_]*}"}"
+    n="${a%%=*}"; v="${a#*=}"
+    case "$v" in \"*\" | \'*\') v="${v:1:${#v}-2}" ;; esac
+    [ -n "$v" ] || continue
+    c="$(printf '%s' "$c" | awk -v n="$n" -v v="$v" 'BEGIN { RS = "\001" } {
+      s = $0; o = ""
+      while (1) {
+        i = index(s, "${" n "}"); j = 0
+        for (k = 1; k <= length(s); k++) if (substr(s, k, length(n) + 1) == "$" n && substr(s, k + length(n) + 1, 1) !~ /[A-Za-z0-9_]/) { j = k; break }
+        if (i && (!j || i < j)) { o = o substr(s, 1, i - 1) v; s = substr(s, i + length(n) + 3); continue }
+        if (j) { o = o substr(s, 1, j - 1) v; s = substr(s, j + length(n) + 1); continue }
+        break
+      }
+      printf "%s", o s }')"
+  done < <(printf '%s' "$1" | grep -oE "(^|[[:space:];&|(])[A-Za-z_][A-Za-z0-9_]*=(\"[^\"\$\`]*\"|'[^']*'|[^[:space:];&|\$\`\"'()]+)")
+  printf '%s' "$c"
+}
+case "$cmd" in *=*'$'*) cmd="$(resolver_variables "$cmd")" ;; esac
 # 2) el string de un intérprete (`bash -c '…'`, `eval`) es CÓDIGO, no texto.
 if printf '%s' "$cmd" | grep -qE '(^|[|;&`]|&&|\|\||\$\()[[:space:]]*(eval|(env[[:space:]]+)?(ba|z|k|da)?sh([[:space:]]+-[^[:space:]]+)*[[:space:]]+-[a-zA-Z]*c)\b'; then
   cmd="$(printf '%s' "$cmd" | tr -d "\"'")"
@@ -88,12 +115,11 @@ registrar() {
 EXT_DEFECTO='ts tsx js jsx mjs cjs mts cts vue svelte astro
 py pyi go rs java kt kts scala groovy clj cljs cljc ex exs erl hrl
 rb php swift m mm c h cc cpp cxx hpp hh cs fs fsx vb dart lua zig nim
-hs ml mli elm jl r pl pm sol tf tfvars hcl sql prisma graphql proto'
+hs ml mli elm jl r pl pm sol prisma graphql proto'
 EXT_EXTRA=""
 command -v config_extensiones >/dev/null 2>&1 && EXT_EXTRA="$(config_extensiones "$cwd")"
 # shellcheck disable=SC2086
 EXT_LISTA="$(printf '%s\n' $EXT_DEFECTO $EXT_EXTRA | sort -u | paste -sd'|' -)"
-EXT_HINT="\\.($EXT_LISTA)\\b"
 # Las regex van en variables: `[[ x =~ a|b ]]` literal no lo parsea zsh.
 RE_EXT_FIN="\\.($EXT_LISTA)([^A-Za-z0-9]|\$)"
 RE_EXT_LLAVE="\\{([^}]*,)?($EXT_LISTA)[,}]"
@@ -133,6 +159,9 @@ fuera_del_indice() {
   fi
   d="$real"; while [ -n "$d" ] && [ ! -d "$d" ]; do d="${d%/*}"; done
   raiz="$(git -C "${d:-/}" rev-parse --show-toplevel 2>/dev/null || true)"
+  # El área de Claude en /tmp (scratchpads, salidas de tareas) y los logs del
+  # sistema, fuera de un repo, no se indexan.
+  case "$real" in /tmp/claude-[0-9]*/* | /var/log/*) [ -z "$raiz" ] && return 0 ;; esac
   [ -n "$raiz" ] && [[ "$real" == "$raiz/"* ]] && real="${real#"$raiz"}"
   [[ "$real" =~ $RE_FUERA_DEL_INDICE ]]
 }
@@ -208,12 +237,33 @@ medir_dir() {
 }
 
 # clasificar <palabra> <recursivo 0|1> → 0 código · 1 no · 2 no se pudo medir.
+# expandir_glob <glob> → los archivos regulares que nombra en disco, uno por línea
+# (como lo expandiría bash desde $cwd), hasta 50.
+expandir_glob() {
+  case "$1" in *'$'* | *'`'*) return 0 ;; esac
+  ( cd "$cwd" 2>/dev/null || exit 0; set +f; shopt -s nullglob dotglob
+    # shellcheck disable=SC2206  # expandir el glob es justo lo que se busca
+    local -a m=($1); local x n=0
+    for x in ${m[@]+"${m[@]}"}; do [ -f "$x" ] && { printf '%s\n' "$x"; n=$((n+1)); [ "$n" -lt 50 ] || break; }; done )
+}
+# glob_sin_codigo <glob> → 0 si en disco es un solo archivo, o sólo archivos que
+# no son código. 1 si no se expande o si alguno es código.
+glob_sin_codigo() {
+  local lista n
+  lista="$(expandir_glob "$1")"
+  [ -n "$lista" ] || return 1
+  n="$(printf '%s\n' "$lista" | grep -c .)"
+  [ "$n" = 1 ] && return 0
+  ! printf '%s\n' "$lista" | grep -iE "\\.($EXT_LISTA)\$" >/dev/null
+}
+
 clasificar() {
   local t="$1" rec="$2" pref
   if [[ "$t" == *[*?[]* ]]; then
     pref="${t%%[*?[]*}"; pref="${pref%/*}"
     [[ "$t" == */* ]] || pref="."
     fuera_del_indice "${pref:-/}" && return 1
+    if glob_sin_codigo "$t"; then return 1; fi
     glob_de_codigo "${t##*/}" && return 0
     [[ "${t##*/}" =~ $RE_ALGUNA_EXT ]] && return 1
     medir_dir "${pref:-/}"; return $?
@@ -241,7 +291,7 @@ READ_MANY="$READ_MANY"'|(cat|head|tail|bat|less|more|nl)[[:space:]][^|;&]*\*'
 # marca que la palabra siguiente es el destino de una redirección.
 tokenizar() {
   printf '%s' "$1" | awk '
-  BEGIN { RS = "\001"; SEP = "\036"; RED = "\037" }
+  BEGIN { RS = "\001"; SEP = "\036"; RED = "\037"; TUBO = "\035" }
   function flush() { if (tok != "" || had) print tok; tok = ""; had = 0 }
   {
     s = $0; n = length(s); tok = ""; had = 0; q = ""
@@ -256,6 +306,8 @@ tokenizar() {
       if (c == "\047" || c == "\"") { q = c; had = 1; continue }
       if (c == "\\" && i < n) { i++; c = substr(s, i, 1); if (c == "\n") { flush(); continue } tok = tok c; continue }
       if (c == " " || c == "\t") { flush(); continue }
+      if (c == "|" && substr(s, i + 1, 1) != "|" && substr(s, i - 1, 1) != "|") { flush(); print TUBO; continue }
+      if (c == "|" && substr(s, i + 1, 1) == "|") i++
       if (c == "\n" || c == ";" || c == "|" || c == "&" || c == "(" || c == ")" || c == "`") { flush(); print SEP; continue }
       if (c == ">" || c == "<") {
         if (tok ~ /^[0-9]+$/) { tok = ""; had = 0 } else flush()
@@ -271,7 +323,7 @@ tokenizar() {
     flush()
   }'
 }
-SEP=$'\036'; RED=$'\037'
+SEP=$'\036'; RED=$'\037'; TUBO=$'\035'
 TOKENS=()
 while IFS= read -r _t; do TOKENS+=("$_t"); done < <(tokenizar "$cmd")
 
@@ -284,7 +336,7 @@ valor_sed=' -e -f -l --expression --file --line-length '
 valor_awk=' -f -v -F --file --assign --field-separator '
 # Un filtro (--include, -g, -t) sólo exime si TODOS los positivos son de esto:
 # una extensión conocida de no-código, sin comodines en la extensión.
-EXT_NOCODIGO=' md markdown mdx txt rst adoc log json jsonl yaml yml toml ini conf cfg csv tsv xml html htm css scss sass less svg lock env properties '
+EXT_NOCODIGO=' md markdown mdx txt rst adoc log json jsonl yaml yml toml ini conf cfg csv tsv xml html htm css scss sass less svg lock env properties tf tfvars hcl sql dockerfile sh bash zsh '
 LARGAS_GREP=' --extended-regexp --fixed-strings --basic-regexp --perl-regexp --regexp --file --ignore-case --no-ignore-case --word-regexp --line-regexp --null-data --no-messages --invert-match --version --help --max-count --byte-offset --line-number --no-line-number --line-buffered --with-filename --no-filename --label --only-matching --quiet --silent --binary-files --text --directories --devices --recursive --dereference-recursive --include --exclude --exclude-from --exclude-dir --files-without-match --files-with-matches --count --initial-tab --null --before-context --after-context --context --group-separator --no-group-separator --color --colour --binary '
 # larga_grep <--nombre> → la opción completa. GNU grep acepta cualquier prefijo
 # único (`--rec` = --recursive); uno ambiguo o desconocido no se puede saber qué
@@ -297,7 +349,7 @@ larga_grep() {
   done
   [ "$c" = 1 ] && printf '%s' "$completa"
 }
-TIPOS_CODIGO=' rust python ruby kotlin csharp cpp typescript javascript java swift scala elixir haskell ocaml erlang clojure dart lua php perl sql terraform protobuf go golang c objc '
+TIPOS_CODIGO=' rust python ruby kotlin csharp cpp typescript javascript java swift scala elixir haskell ocaml erlang clojure dart lua php perl protobuf go golang c objc '
 
 opcion_con_valor() { # <herramienta> <opción> <valor>: aplica su efecto
   case "$2" in
@@ -375,6 +427,8 @@ analizar_busqueda() {
     objetivos=(${rutas[@]+"${rutas[@]}"})
     [ "${#objetivos[@]}" -gt 0 ] || objetivos=("${git_c:-.}")
   fi
+  # rg sin ruta y con stdin de un pipe busca en stdin, no en el árbol.
+  if [ "${#objetivos[@]}" = 0 ] && [ "${ENTUBO:-0}" = 1 ] && [[ "$h" == rg || "$h" == ripgrep ]]; then return 0; fi
   [ "${#objetivos[@]}" -gt 0 ] || [ "$recursivo" = 0 ] || objetivos=(".")
   for g in ${incluye[@]+"${incluye[@]}"}; do
     case "$g" in '!'*) continue ;; esac
@@ -386,6 +440,8 @@ analizar_busqueda() {
       fi
     elif glob_de_codigo "$g"; then inc_codigo=1
     elif [[ "${g##*/}" =~ $RE_GLOB_EXT ]] && [[ "$EXT_NOCODIGO" == *" $(minus "${BASH_REMATCH[1]}") "* ]]; then inc_nocodigo=1
+    # Archivos de configuración que se nombran sin extensión.
+    elif [[ "${g##*/}" =~ ^(Dockerfile|Containerfile|Makefile|\.env|\.gitignore|\.dockerignore)[*.A-Za-z0-9_-]*$ ]]; then inc_nocodigo=1
     else filtro_dudoso=1
     fi
   done
@@ -449,12 +505,13 @@ analizar_segmento() {
   analizar_busqueda "$h" "${SEG[@]:SEG_I+1}"
 }
 
-SEG=(); saltar=0
+SEG=(); saltar=0; ENTUBO=0
 for tok in ${TOKENS[@]+"${TOKENS[@]}"} "$SEP"; do
-  if [ "$tok" = "$SEP" ]; then
+  if [ "$tok" = "$SEP" ] || [ "$tok" = "$TUBO" ]; then
     analizar_segmento
     [ -n "$BLOQUEO" ] && break
     SEG=(); saltar=0
+    if [ "$tok" = "$TUBO" ]; then ENTUBO=1; else ENTUBO=0; fi
   elif [ "$tok" = "$RED" ]; then saltar=1
   elif [ "$saltar" = 1 ]; then saltar=0
   else SEG+=("$tok")
@@ -465,13 +522,17 @@ done
 DEREF=0
 printf '%s' "$cmd" | grep -qE '(^|[[:space:]])(-L|-follow|-R|--follow)([[:space:]]|$)' && DEREF=1
 if [ -z "$BLOQUEO" ] && printf '%s' "$cmd" | grep -qE -- "$READ_MANY"; then
-  if printf '%s' "$cmd" | grep -qE "$EXT_HINT"; then
-    BLOQUEO="volumen"
-  else
+  if true; then
     n=0
     for tok in ${TOKENS[@]+"${TOKENS[@]}"}; do
-      case "$tok" in "$SEP" | "$RED" | -* | *=*) continue ;; esac
+      case "$tok" in "$SEP" | "$RED" | "$TUBO" | -* | *=*) continue ;; esac
       [[ "$tok" == *[*?[/]* ]] || [ -d "$(ruta_abs "$tok")" ] || continue
+      # Un comodín sin variables que en disco no nombra ningún archivo no es algo
+      # que se lea (el programa de awk `/^on:/{…}`, una regex de python).
+      # (Uno que termina en una extensión de código cuenta igual: se expande en
+      # otro lado, p.ej. `git ls-files 'apps/**/*.tsx' | xargs grep`.)
+      if [[ "$tok" == *[*?[]* && "$tok" != *'$'* ]] && ! printf '%s' "$tok" | grep -qiE "\\.($EXT_LISTA)\$" \
+         && [ -z "$(expandir_glob "$tok")" ]; then continue; fi
       n=$((n+1)); [ "$n" -le 10 ] || break
       clasificar "$tok" 1
       case "$?" in

@@ -5,7 +5,8 @@
 #
 # Cada `casos-<hook>.txt` se aparea con `../<hook>.sh`.
 # Formato de línea:  <exit esperado> <TAB> <descripción> <TAB> <comando>
-# `@MEM@` se sustituye por el directorio de memoria del proyecto actual.
+# `@MEM@` se sustituye por el directorio de memoria del proyecto actual, y
+# `@REPO@` por el repo de casos (el cwd de cada caso, un checkout principal).
 #
 # Los casos se versionan porque una batería reescrita de memoria detecta lo que
 # el autor recordó, no regresiones.
@@ -32,13 +33,18 @@ git -C "$REPO_CASOS" init -q && git -C "$REPO_CASOS" add -A \
   || { echo "❌ no se pudo armar el repo de casos"; exit 1; }
 export CLAUDE_HOOKS_CONFIG="$REPO_CASOS/.sin-config.json"
 
+# Un home propio con los directorios que nombran los casos: el resultado no
+# depende de la máquina (en CI no existen ~/dotfiles ni ~/DESARROLLO).
+HOME_CASOS="$REPO_CASOS.home"
+mkdir -p "$HOME_CASOS"/{dotfiles,DESARROLLO,.ssh,.claude}
+
 # El hook de secretos lee las exenciones del dueño de /etc/claude-hooks/
 # dueno.json, que tiene que ser de root. Sus casos corren con una copia del hook
 # cuyo lib/config.sh lee fixtures/dueno.json (un proyecto inventado) y acepta al
 # usuario como dueño: ni el archivo real ni su ausencia cambian el resultado.
 # scripts/tests/hook-secretos.sh prueba que el hook real rechaza lo demás.
 HOOKS_PRUEBA="$REPO_CASOS.hooks"
-trap 'rm -rf "$REPO_CASOS" "$HOOKS_PRUEBA"' EXIT
+trap 'rm -rf "$REPO_CASOS" "$HOOKS_PRUEBA" "$HOME_CASOS"' EXIT
 mkdir -p "$HOOKS_PRUEBA/etc/claude-hooks"
 chmod 755 "$HOOKS_PRUEBA" "$HOOKS_PRUEBA/etc" "$HOOKS_PRUEBA/etc/claude-hooks"
 cp fixtures/dueno.json "$HOOKS_PRUEBA/etc/claude-hooks/dueno.json"
@@ -59,7 +65,9 @@ for casos in casos-*.txt; do
   # ...pero tampoco se SALTA en silencio: se delega y su resultado cuenta en el
   # total. Saltarlo sería la otra cara del mismo defecto — un archivo de casos
   # que nadie ejecuta mientras el total dice "0 fallan".
-  if [ -f "correr-${hook_name}.sh" ]; then
+  # El runner propio puede pedir que éste corra su archivo de casos
+  # (CORRER_SOLO_CASOS=1) para no copiar este bucle.
+  if [ -f "correr-${hook_name}.sh" ] && [ -z "${CORRER_SOLO_CASOS:-}" ]; then
     if bash "correr-${hook_name}.sh"; then
       total_p=$((total_p+1))
     else
@@ -87,8 +95,14 @@ for casos in casos-*.txt; do
     esac
     [ -z "${cmd:-}" ] && { saltadas=$((saltadas+1)); continue; }
     cmd="${cmd//@MEM@/$MEM}"
-    real=$(jq -nc --arg c "$cmd" --arg d "$REPO_CASOS" '{tool_input:{command:$c},cwd:$d}' \
-      | CLAUDE_PROJECT_DIR="$REPO_CASOS" bash "$hook" >/dev/null 2>&1; echo $?)
+    cmd="${cmd//@REPO@/$REPO_CASOS}"
+    cmd="${cmd//@UID@/$UID}"
+    payload_caso=$(jq -nc --arg c "$cmd" --arg d "$REPO_CASOS" '{tool_input:{command:$c},cwd:$d}')
+    t0=$(date +%s%N)
+    real=$(printf '%s' "$payload_caso" \
+      | HOME="$HOME_CASOS" CLAUDE_PROJECT_DIR="$REPO_CASOS" bash "$hook" >/dev/null 2>&1; echo $?)
+    # CORRER_TIEMPOS=<archivo>: anota los ms que tardó el hook en cada caso.
+    [ -n "${CORRER_TIEMPOS:-}" ] && echo $((($(date +%s%N) - t0) / 1000000)) >>"$CORRER_TIEMPOS"
     if [ "$real" = "$esperado" ]; then
       p=$((p+1))
     else

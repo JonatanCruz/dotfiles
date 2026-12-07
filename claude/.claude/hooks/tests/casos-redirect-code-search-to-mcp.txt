@@ -22,8 +22,22 @@
 2	rg recursivo sobre un directorio con código	rg -n "handler" pkg/
 2	grep -r sobre src/	grep -r "export" src/
 2	grep con comodín sobre código	grep -n "x" pkg/a/src/*.ts
+0	comodín que en disco es UN archivo concreto	grep -n "x" pkg/a/src/index.t*
+0	comodín de .tf	grep -n port deploy/*.tf deploy/shared/*.tf
+0	git grep acotado a .tf	git grep -n port -- 'deploy/*.tf'
+0	grep recursivo con include de SQL	grep -rn CREATE --include=*.sql .
+0	rg por tipo sql	rg -t sql CREATE
+0	directorio sólo con SQL	grep -rn CREATE db/
+0	cat de un .sql con su nombre en el comando	cat db/0001_init.sql
+0	python que corre un script .py leyendo un .md	python3 tools/x.py docs/guia.md
+0	rg sobre transcripts y luego rg sobre su salida	rg -o 'S1.{20}' ~/.claude/projects/x/*.jsonl | rg -i legacy
+0	scratchpad de Claude fuera de un repo	grep -rn costo /tmp/claude-1000/sin-repo-xyz/
+0	bucle sobre YAML	for f in deploy/dev/*.yml; do grep -m1 name $f; done
+2	rg sin ruta tras ; sí recorre el árbol	echo hola; rg patron
+2	grep -r sin ruta tras un pipe sí recorre el árbol	echo x | grep -rn patron
+2	rg sin ruta tras || sí recorre el árbol	false || rg patron
 2	grep --include sobre el repo	grep -n --include=*.ts "x" .
-2	directorio con .tf	grep -rn port deploy/
+0	directorio sólo con .tf y YAML: no es código para el índice	grep -rn port deploy/
 
 # ── DEBE PASAR (exit 0): lo que el mensaje del gate PROMETE permitir ──────
 #
@@ -162,3 +176,21 @@
 2	enlace dentro de .claude que apunta a código	grep -rn x agente/.claude/enlace/
 2	.claude/.. vuelve al código	grep -rn x agente/.claude/../../pkg/
 2	la raíz sigue siendo código	grep -rn x .
+0	xargs cat sobre un .sql: la extensión no cuenta en el comando entero	ls db/*.sql | xargs cat
+0	cat de UN archivo por comodín	cat pkg/a/src/index.t*
+
+# Variables con valor literal en el mismo comando: se mide la ruta real.
+0	variable que apunta a un directorio sin código	W=deploy; grep -rn port $W/
+0	variable entrecomillada sin código	W="db"; grep -rln CREATE $W
+2	variable que apunta a código	W=pkg/a/src; grep -rn x $W/
+2	${W} que apunta a código	W=pkg; grep -rn x ${W}/a
+2	variable sin valor literal sigue sin medirse	W=$(pwd)/pkg; grep -rn x $W/
+
+# Volumen: lo que se lee, no el texto de un programa.
+0	bucle sobre YAML con un programa de awk	for f in deploy/dev/*.yml; do awk '/^on:/{f=1;next} f&&/^[a-z]/{exit} f' $f; done
+0	jq sobre package.json en un bucle	for s in pkg/*/package.json; do jq -r .name $s; done
+2	bucle que vuelca código sigue bloqueado	for f in pkg/a/src/*.ts; do cat $f; done
+2	git ls-files de código a xargs grep	git ls-files 'nada/**/*.tsx' | xargs grep -l Dialog
+0	include de shell, YAML y Terraform	grep -rn x . --include='*.yml' --include='*.tf' --include='*.sh'
+0	include de Dockerfile	grep -rIl --include='*.json' --include='Dockerfile*' -i x .
+2	include de shell y de TypeScript	grep -rn x . --include='*.sh' --include='*.ts'

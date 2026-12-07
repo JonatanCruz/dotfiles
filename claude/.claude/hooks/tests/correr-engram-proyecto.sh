@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Casos de lib/engram-proyecto.sh y de los dos hooks de recall que la usan:
+# Casos de lib/engram-proyecto.sh y del hook de recall que la usa:
 # sólo vuelven memorias de ESTE proyecto (repo principal, sus worktrees y sus
 # alias declarados); nunca las de otro repo, y un alias ajeno no puede tocar SQL.
 #
@@ -64,12 +64,10 @@ out="$(jq -nc --arg p "$PROMPT" --arg c "$T/alfa" '{prompt:$p,cwd:$c}' | bash "$
 out="$(jq -nc --arg p "$PROMPT" --arg c "$T/beta" '{prompt:$p,cwd:$c}' | bash "$HOOKS/engram-autorecall.sh" 2>/dev/null)"
 [[ "$out" != *MARCA-alfa* ]] && bien "desde beta no trae lo de alfa" || mal "desde beta trajo lo de alfa"
 
-echo "── recall al delegar ──"
-out="$(jq -nc --arg p "$PROMPT y luego reporta" --arg c "$T/alfa" '{tool_input:{prompt:$p},cwd:$c}' \
-  | bash "$HOOKS/engram-recall-antes-de-delegar.sh" 2>/dev/null)"
-[[ "$out" == *MARCA-alfa* && "$out" == *MARCA-viejo-nombre* ]] && bien "trae lo del proyecto y sus alias" || mal "no trajo lo del proyecto"
+echo "── alias y worktrees del proyecto ──"
+out="$(jq -nc --arg p "$PROMPT y luego reporta" --arg c "$T/alfa" '{prompt:$p,cwd:$c}' | bash "$HOOKS/engram-autorecall.sh" 2>/dev/null)"
+[[ "$out" == *MARCA-viejo-nombre* ]] && bien "trae lo de un alias declarado" || mal "no trajo lo del alias"
 [[ "$out" == *MARCA-wt-borrado* || "$out" == *MARCA-alfa-hermano* ]] && bien "trae lo de un worktree ya borrado (por directorio de sesión)" || mal "no reconoció el worktree borrado"
-[[ "$out" != *MARCA-beta* ]] && bien "NO trae lo de otro repo" || mal "trajo memorias de otro repo"
 
 [ "$(sqlite3 "$DB" 'select count(*) from observations')" = 126 ] && bien "la base sigue intacta" || mal "la base cambió"
 
