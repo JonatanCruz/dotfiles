@@ -1026,9 +1026,11 @@ cerrar_tubo() {
 
 analizar() { # <texto> <profundidad>
   local texto="$1" PROF="$2" r t v f cuenta=0
+  # Más de 4 niveles no se analizan: falla cerrado sobre cualquier texto, porque
+  # lo que esconde puede no parecerse a ninguna señal (`git push --force`).
   if [ "$PROF" -gt 4 ]; then
-    if [[ "$texto" =~ $SENAL ]]; then
-      bloquear "anidamiento de más de 4 niveles con una orden destructiva dentro." "Reescríbelo sin tantas sustituciones anidadas."
+    if [[ "$texto" =~ [^[:space:]] ]]; then
+      bloquear "anidamiento de más de 4 niveles: no se analiza." "Reescríbelo sin tantas capas de bash -c, eval o sustituciones."
     fi
     return 0
   fi

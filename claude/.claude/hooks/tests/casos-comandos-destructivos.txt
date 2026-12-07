@@ -223,3 +223,6 @@
 0	glob intermedio en ~/.cache	rm -rf ~/.cache/*/tmp
 0	(( )) aritmética sin rm	(( n = 1<<4 )) && git status
 0	mktemp -p no es /tmp	D=$(mktemp -d -p .) && rm -rf "$D"
+2	5 niveles de bash -c esconden un push forzado	bash -c 'bash -c '"'"'bash -c '"'"'"'"'"'"'"'"'bash -c '"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'bash -c '"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'git push --force origin main'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"''"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"''"'"'"'"'"'"'"'"''"'"''
+2	5 niveles de eval esconden un push forzado	eval eval eval eval eval git push --force
+0	3 niveles de bash -c sin nada destructivo	bash -c 'bash -c '"'"'bash -c '"'"'"'"'"'"'"'"'git status'"'"'"'"'"'"'"'"''"'"''

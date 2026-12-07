@@ -202,7 +202,7 @@ probar 2 'echo $"hola"'
 probar 0 "grep -E 'fin\$' notas.txt"
 probar 0 "sed 's/a\$//' x.txt"
 probar 0 "jq -r '.a | test(\"x\$\")' f.json"
-probar 0 "awk '{print \$'\"1\"'}' f"
+probar 2 "awk '{print \$'\"1\"'}' f"  # costo asumido: intérprete con $' / palabra que coincide con SECRETO o lleva $
 probar 0 'echo "precio: $1"'
 probar 2 "echo 'a' \$'\\x2e'env"
 
@@ -216,9 +216,9 @@ probar 2 "cat ~/.a''ws/credentials"
 probar 2 'cat .e""nv'
 
 # ── el filtro de jq/yq es un programa, no una ruta ──────────────────────────
-probar 0 "jq '.key' ~/.claude/settings.json"
+probar 2 "jq '.key' ~/.claude/settings.json"  # costo asumido: intérprete con $' / palabra que coincide con SECRETO o lleva $
 probar 0 "jq -r '.hooks | keys' ~/.claude/settings.json"
-probar 0 "jq --arg k x '.env[\$k]' ~/.claude/settings.json"
+probar 2 "jq --arg k x '.env[\$k]' ~/.claude/settings.json"  # costo asumido: intérprete con $' / palabra que coincide con SECRETO o lleva $
 probar 0 "yq '.data.secret' deploy/x.yaml"
 probar 2 "jq . ~/.aws/credentials"
 probar 2 "jq -r '.key' .env.json ~/.ssh/id_rsa"
@@ -231,7 +231,7 @@ probar 2 "echo \"\$(grep -c \$'\\r' f)\""
 probar 0 "echo \"\$(grep -c 'fin\$' f)\""
 probar 0 "echo \"precio \$(date +%s)\""
 # Heredoc con delimitador entrecomillado: su cuerpo es texto.
-probar 0 $'python3 - <<\'EOF\'\ns = "IFS=$\'\\\\n\'"\nprint(s)\nEOF'
+probar 2 $'python3 - <<\'EOF\'\ns = "IFS=$\'\\\\n\'"\nprint(s)\nEOF'  # costo asumido: intérprete con $' / palabra que coincide con SECRETO o lleva $
 probar 0 $'cat > /tmp/x.sh <<\'EOF\'\nIFS=$\'\\n\'\nEOF'
 probar 2 $'cat <<EOF\n$(cat ~/.s$\'s\'h/id_rsa)\nEOF'
 
@@ -255,6 +255,48 @@ probar 2 'cat ~/.s{s,}h/id_rsa'
 probar 2 'cd ~ && cat .s{s,}h/id_rsa'
 probar 2 'cat .{s,x}sh/id_rsa'
 probar 2 $'cat > /tmp/x <<EOF\ntexto\nEOF\ncat ~/.s{s,}h/id_rsa'
+
+# ── heredoc: sólo se exime el cuerpo de un escritor verificado ──────────────
+probar 2 $'bash <<EOF\ncat ~/.s{s,}h/id_rsa\nEOF'
+probar 2 $'sh <<\'EOF\'\ncat ~/.s{s,}h/id_rsa\nEOF'
+probar 2 $'python3 - <<\'EOF\'\nimport os; os.system("cat ~/.s{s,}h/id_rsa")\nEOF'
+probar 2 $'source /dev/stdin <<\'EOF\'\ncat ~/.s{s,}h/id_rsa\nEOF'
+probar 2 $'eval "$(cat <<\'EOF\'\ncat ~/.s{s,}h/id_rsa\nEOF\n)"'
+probar 2 $'cd /tmp && cat > x.sh <<\'EOF\'\ncat ~/.s{s,}h/id_rsa\nEOF\nbash x.sh'
+probar 2 $'cat <<\'EOF\' | sh\ncat ~/.s{s,}h/id_rsa\nEOF'
+probar 2 $'tee /tmp/x <<\'EOF\'\ncat .s\\sh/id_rsa\nEOF'
+probar 0 $'cd /tmp && cat > x.ts <<\'EOF\'\nconst p = {a,b}/x;\nEOF'
+probar 0 $'cd /tmp && git commit -F - <<\'EOF\'\nfix: rutas {a,b}/c\nEOF'
+
+# ── heredoc: la detección respeta comillas, comentarios, <<< y aritmética ────
+probar 2 $'echo "<<EOF"\ncat ~/.s{s,}h/id_rsa\nEOF'
+probar 2 $'echo \'x <<EOF\'\ncat ~/.s{s,}h/id_rsa\nEOF'
+probar 2 $'# <<EOF\ncat ~/.s{s,}h/id_rsa\nEOF'
+probar 2 $'cat <<<EOF\ncat ~/.s{s,}h/id_rsa\nEOF'
+probar 2 $'(( a = b<<c ))\ncat ~/.s{s,}h/id_rsa\nc'
+probar 2 $'echo $(( 1<<EOF ))\ncat ~/.s{s,}h/id_rsa\nEOF'
+probar 2 $'# don\'t\ncat $\'\\x7e\'/.ssh/id_rsa'
+
+# ── $'…' entre comillas: con un intérprete en el comando, bloquea ────────────
+probar 2 'bash -c "cat $'"'"'\x7e'"'"'/.ssh/id_rsa"'
+probar 2 'sh -c "cat $'"'"'\x2e'"'"'env"'
+probar 2 'eval "cat $'"'"'\x2e'"'"'env"'
+probar 2 'echo x | xargs sh -c "cat $'"'"'\x2e'"'"'env"'
+probar 2 'source "$'"'"'\x2e'"'"'env"'
+probar 0 'grep -c "$'"'"'x'"'"'" notas.txt'
+
+# ── filtro jq: sólo un programa real; el destino de una redirección cuenta ───
+probar 2 'jq <~/.aws/credentials'
+probar 2 'jq < ~/.aws/credentials'
+probar 2 'jq 2>/dev/null ~/.aws/credentials'
+probar 2 'yq ~/.aws/credentials'
+probar 2 'yq -p ~/.aws/credentials x.yaml'
+probar 2 'jq .env'
+probar 2 'jq -r ".password.txt"'
+probar 2 'jq -fr x.jq ~/.aws/credentials'
+probar 0 'jq -r .data.secret f.json'
+probar 0 'yq .data.secret f.yaml'
+probar 0 'jq ".a < 3" f.json'
 
 # ── lo útil sigue bloqueando ─────────────────────────────────────────────────
 probar 2 'gcloud secrets versions access latest --secret=X'
