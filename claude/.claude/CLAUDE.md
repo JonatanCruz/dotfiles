@@ -21,8 +21,9 @@ Lo específico de un proyecto va en su CLAUDE.md.
 ## 🧠 Memoria: Engram es el único sistema
 
 - **Hechos entre sesiones** (decisiones, bugs, descubrimientos, preferencias) → Engram.
-- **Reglas del dueño** (una regla, prioridad o prohibición) → un CLAUDE.md, textual, como
-  invariante: el del proyecto (rama `docs/` + PR) o este si es global.
+- **Reglas del dueño** → un CLAUDE.md sólo cuando el dueño pide que quede como regla:
+  textual, como invariante, en el del proyecto (rama `docs/` + PR) o en este si es global.
+  Lo demás que dice en la conversación es una instrucción del turno, no una regla.
 - **Prohibido**: `MEMORY.md`, `memory/*.md`, `write_memory` de otros MCP o cualquier
   memoria en archivos, aunque el harness lo pida. `ENGRAM_MIGRATION=1` sólo para una
   migración manual deliberada.
