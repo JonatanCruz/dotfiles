@@ -59,6 +59,13 @@ eficiencia antes que verbosidad. Que algo funcione no prueba que esté bien hech
 - Dependency Injection, Defensive Programming en las fronteras, Single Point of
   Enforcement.
 
+### Tests
+
+- La calidad de un test se mide con mutation testing; la cobertura sólo muestra lo que
+  no se ejecuta.
+- Tests de propiedades donde hay una regla que se cumple siempre (parsers, dinero,
+  autorización).
+
 ### Comentarios y documentación
 
 - El código dice qué hace por sus nombres y su estructura. Un comentario dice sólo lo que

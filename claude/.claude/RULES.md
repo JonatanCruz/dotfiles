@@ -6,7 +6,8 @@
 
 ### Seguridad e investigación
 - **Causa raíz**: se investiga por qué falla, no sólo el síntoma.
-- **Los tests no se saltan**: no se desactivan, comentan ni borran; se arregla la causa.
+- **Los tests no se saltan**: no se desactivan, comentan ni borran, ni se debilitan sus
+  assertions; se arregla la causa.
 - **Arreglar, no rodear**: un control que bloquea se entiende, no se esquiva.
 - **Respetar las dependencias**: antes de usar una librería, se confirma que el proyecto
   ya la tiene.
@@ -38,6 +39,11 @@
   lineamientos. El reporte, en pocas líneas.
 - El detractor se reserva para lo significativo: un concepto nuevo, un contrato entre
   piezas, identidad, dinero o algo irreversible.
+
+### Trabajo con agentes
+- El paso rojo se ve fallar antes de implementar.
+- Los tests del comportamiento los escribe un agente distinto del que implementa; el que
+  implementa no los modifica. El refactor posterior sí.
 
 ### Implementación
 - **Lo que se empieza se termina**: listo para producción, sin TODO en lo esencial.
