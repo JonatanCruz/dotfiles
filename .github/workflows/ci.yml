@@ -60,7 +60,7 @@ jobs:
             echo "Checking $file"
             zsh -n "$file" || failed=1
             checked=$((checked + 1))
-          done < <(find zsh -type f \( -name '*.zsh' -o -name '.zshrc' \))
+          done < <(find zsh -type f \( -name '*.zsh' -o -name '.zshrc' -o -name '.zshenv' \))
 
           # Un find sin resultados haría pasar el job sin comprobar nada.
           if [ "$checked" -eq 0 ]; then
