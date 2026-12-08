@@ -133,9 +133,3 @@ Set automatically when sourcing `lib.sh`:
 3. **Prefer portable functions** over inline OS checks
 4. **Use validation functions** to fail-fast on missing requirements
 5. **Check command existence** before using external tools
-
----
-
-## 📖 Full Documentation
-
-See: `claudedocs/quality-perfection/phase2-migration/lib-creation-report.md`
