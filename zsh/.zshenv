@@ -8,5 +8,6 @@
 export ZDOTDIR="${HOME}/.config/zsh"
 
 # Un hijo de zsh hereda ZDOTDIR y entonces zsh lee $ZDOTDIR/.zshenv, no este
-# archivo: el entorno común vive allí para que cargue en ambos casos.
-source "${ZDOTDIR}/.zshenv"
+# archivo: el entorno común vive allí para que cargue en ambos casos. Si stow aún
+# no lo enlazó (falta `stow -R zsh`), se omite en vez de fallar en cada shell.
+[[ -r "${ZDOTDIR}/.zshenv" ]] && source "${ZDOTDIR}/.zshenv"

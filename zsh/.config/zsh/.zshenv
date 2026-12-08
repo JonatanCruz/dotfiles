@@ -10,5 +10,7 @@
 # los binarios reales por delante de los shims.
 # https://mise.jdx.dev/dev-tools/shims.html
 _mise_shims="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims"
+# `typeset -U`: un zsh anidado no repite la ruta en el PATH.
+typeset -U path
 [[ -d "$_mise_shims" ]] && path=("$_mise_shims" $path)
 unset _mise_shims
