@@ -271,6 +271,7 @@
   "alwaysThinkingEnabled": false,
   "tui": "fullscreen",
   "theme": "custom:catppuccin-mocha",
+  "switchModelsOnFlag": false,
   "teammateMode": "auto",
   "agentPushNotifEnabled": true,
   "sandbox": {
