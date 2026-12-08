@@ -1,0 +1,48 @@
+name: No Session Links
+
+# El repo es público: un enlace a una sesión de Claude Code en el PR o en un
+# commit expone una sesión privada. El squash copia el título y la descripción
+# del PR al commit de main, así que se revisan al editarlos, no sólo al subir
+# commits. Va aparte del CI para que editar la descripción no relance todo el CI.
+# Es un check requerido del ruleset de main.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    branches: [ main, develop ]
+  push:
+    branches: [ main, develop, architecture/* ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sin-enlaces-de-sesion:
+    name: No Session Links
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check PR text and commit messages
+        env:
+          EVENTO: ${{ github.event_name }}
+          PR_TEXTO: ${{ github.event.pull_request.title }} ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_PR: ${{ github.event.pull_request.head.sha }}
+          ANTES: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          case "$EVENTO" in
+            pull_request) rango="$BASE..$HEAD_PR" ;;
+            push) if [ -n "${ANTES//0/}" ]; then rango="$ANTES..$SHA"; else rango="$SHA^!"; fi ;;
+            *) rango="$SHA^!" ;;
+          esac
+          bash scripts/check-sin-enlaces-de-sesion.sh "$rango"
