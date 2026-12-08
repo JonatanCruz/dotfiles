@@ -32,7 +32,8 @@
 #     letra en claro. Sin `\` su contenido es literal y la detección de rutas lo
 #     ve; un `$'` sin `'` posterior no es una apertura que bash acepte. Cada `$'`
 #     se mira por separado (`grep -E ':$' f` pasa). Sólo si el comando no tiene
-#     comillas dobles, backticks, `<<` ni varias líneas: con ellos bash
+#     comillas dobles, backticks, `<<` ni caracteres de control salvo el tab
+#     (varias líneas incluidas): con ellos bash
 #     anida contextos de comillas que este hook no sigue, y cualquier `$'`
 #     bloquea. Siguen bloqueando
 #     `IFS=$'\n'` y `"…$"`: se reescriben con printf '%b' o comillas simples.
@@ -165,9 +166,11 @@ ofuscado() {
   # debe tragarse un `$'\x2e…'` posterior.
   # Esta lectura de comillas sólo va sincronizada con la de bash si no hay
   # contextos que bash anida y el hook no: comillas dobles (`"$(echo "'")"`),
-  # backticks, heredocs ni varias líneas. Con cualquiera de ellos, todo `$'`
-  # bloquea. Un comentario `#` sólo esconde una orden tras un salto de línea.
-  if [[ "$texto" == *"$abre"* ]] && [[ "$texto" == *[\"\`]* || "$texto" == *'<<'* || "$texto" == *$'\n'* ]]; then
+  # backticks, heredocs ni caracteres de control salvo el tab (el salto de línea
+  # y el \001 que la normalización usa como separador de registros reinician su
+  # lectura). Con cualquiera de ellos, todo `$'` bloquea. Un comentario `#` sólo
+  # esconde una orden tras un salto de línea.
+  if [[ "$texto" == *"$abre"* ]] && [[ "$texto" == *[\"\`]* || "$texto" == *'<<'* || "${texto//$'\t'/}" == *[[:cntrl:]]* ]]; then
     echo "el comando usa \$'…' o \$\"…\", que pueden codificar cualquier ruta."
     return 0
   fi

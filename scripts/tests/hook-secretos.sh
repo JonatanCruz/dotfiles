@@ -136,6 +136,12 @@ probar 2 "echo \"\$(echo \"'\")\"; cat ~/.ss\$'h'/id_rsa"
 probar 2 "echo \"\${x:-\"'\"}\"; cat ~/.ss\$'h'/id_rsa"
 probar 2 "echo \"\`echo \"'\"\`\"; cat .e\$'nv'"
 probar 2 "echo \"\$(echo \"'\")\"; cat ~/.a\$'ws'/credentials"
+# Un carácter de control reinicia la lectura de comillas de la normalización
+# (\001 es su separador de registros). Lo halló la cuarta ronda de revisión.
+probar 2 $'echo \'a\001b\'; cat ~/.ss$\'h\'/id_rsa'
+probar 2 $'echo \'a\001b\'; cat .e$\'nv\''
+probar 2 $'echo \'a\rb\'; cat .e$\'nv\''
+probar 0 $'grep -c \'x$\'\ta.txt'
 # En una sola línea un comentario llega hasta el final: no esconde ninguna orden.
 probar 0 "grep -c 'x\$' a.txt # don't"
 # Lo que no debe romperse: prosa de un commit simple y comillas sin ruta.
