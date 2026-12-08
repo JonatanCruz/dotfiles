@@ -86,6 +86,30 @@ probar 2 'cat ~/.{ssh,x}/id_rsa'
 probar 2 'cat ~/.s{s,}h/id_rsa'
 probar 2 'cat ~/.ss{h..h}/id_rsa'
 
+# ── Ronda 6: $'…' sólo codifica con barras invertidas ───────────────────────
+# Sin `\` en su cuerpo, un $'…' es texto literal que la detección de rutas ve
+# igual. El `$'` que cierra una regex entrecomillada no es ofuscación.
+probar 0 "grep -E ':\$' ci.yml"
+probar 0 "grep -n -E '^ *\$' notas.txt"
+probar 0 "grep -c 'x\$' a.txt; grep -c 'y\$' b.txt"
+probar 0 "grep -v '^#' ci.yml | grep -v '^\$'"
+probar 0 "printf %s \$'sin escapes'"
+# Con `\` en el cuerpo de CUALQUIER `$'`, bloquea: cada aparición se mira por
+# separado, para que un `'a$'` anterior no se trague al `$'\x2e…'` real.
+probar 2 "echo 'a\$' \$'\\x2e\\x73\\x73\\x68/id_rsa'"
+probar 2 "bash -c 'cat \$'\\''\\x2e\\x73\\x73\\x68/id_rsa'\\'''"
+probar 2 "cat ~/\$'\\056ssh'/id_rsa"
+probar 2 "cat ~/\$'\\u002essh'/id_rsa"
+probar 2 "IFS=\$'\\n' read -r a"
+# Literal, sin barras: lo detecta la búsqueda de rutas.
+probar 2 "cat ~/\$'.ss'h/id_rsa"
+probar 2 "cat ~/\$'.ssh/id_rsa'"
+probar 2 "cat \$'.env'"
+# \$"…" sigue bloqueando siempre: con TEXTDOMAIN y un catálogo propio, bash lo
+# traduce a cualquier texto.
+probar 2 "cat \$\"x\""
+probar 2 "grep -E \"x\$\" a.txt"
+
 # ── Ronda 3: texto entrecomillado sin intérprete de la lista ────────────────
 probar 2 'watch -n1 "cat ~/.ssh/id_rsa"'
 probar 2 'git commit -m "$(cat ~/.ssh/id_rsa)"'

@@ -25,9 +25,14 @@
 # Las llaves públicas (.pub) y las plantillas (.env.example) no son secretos.
 #
 # Ofuscación, sin intentar decodificar nada:
-#   - `$'…'` o `$"…"` en cualquier parte → bloquea siempre. `$'\x2e\x73\x73\x68'`
-#     es `.ssh` sin ninguna letra en claro. Cuesta usos legítimos raros
-#     (`IFS=$'\n'`, `printf $'\t'`): se reescriben con printf '%b' o comillas.
+#   - `$"…"` en cualquier parte → bloquea siempre: un catálogo de TEXTDOMAIN lo
+#     traduce a cualquier texto.
+#   - `$'…'` → bloquea si el cuerpo (hasta la siguiente `'`) lleva `\`, porque
+#     sólo decodifica por escapes: `$'\x2e\x73\x73\x68'` es `.ssh` sin ninguna
+#     letra en claro. Sin `\` su contenido es literal y la detección de rutas lo
+#     ve; un `$'` sin `'` posterior no es una apertura que bash acepte. Cada `$'`
+#     se mira por separado (`grep -E ':$' f` pasa). Siguen bloqueando
+#     `IFS=$'\n'` y `"…$"`: se reescriben con printf '%b' o comillas simples.
 #   - `\` o comillas vacías en la MISMA palabra que un fragmento sensible (ssh,
 #     aws, gnupg, env, credential, secret) → bloquea: ahí vive la ofuscación
 #     (`.s\sh`, `.ss''h`). Mirar el comando entero bloqueaba `grep 'a\|b'
@@ -148,12 +153,23 @@ LLAVES='\{[^{}]*(,|\.\.)[^{}]*\}'
 
 # Devuelve 0 (y el motivo por stdout) si el comando está ofuscado.
 ofuscado() {
-  local texto="$1" bajo fuera
-  case "$texto" in
-    *"\$'"* | *"\$\""*)
+  local texto="$1" bajo fuera resto cuerpo abre="\$'" q="'"
+  if [[ "$texto" == *"\$\""* ]]; then
+    echo "el comando usa \$'…' o \$\"…\", que pueden codificar cualquier ruta."
+    return 0
+  fi
+  # Cada `$'` se mira por separado, sin saltar su cuerpo: un `'a$'` anterior no
+  # debe tragarse un `$'\x2e…'` posterior.
+  resto="$texto"
+  while [[ "$resto" == *"$abre"* ]]; do
+    resto="${resto#*"$abre"}"
+    [[ "$resto" == *"$q"* ]] || break
+    cuerpo="${resto%%"$q"*}"
+    if [[ "$cuerpo" == *\\* ]]; then
       echo "el comando usa \$'…' o \$\"…\", que pueden codificar cualquier ruta."
-      return 0 ;;
-  esac
+      return 0
+    fi
+  done
   bajo="$(printf '%s' "$texto" | tr '[:upper:]' '[:lower:]')"
   local palabra
   for palabra in $bajo; do
@@ -402,7 +418,8 @@ if motivo_ofuscado="$(ofuscado "$cmd")"; then
   bloquear "$motivo_ofuscado No se intenta decodificarlo."
 fi
 
-# Normalización básica como la de bash: fuera de comillas, `\x` → `x`; las
+# Normalización básica como la de bash: fuera de comillas, `\x` → `x` y `$'…'`
+# → `'…'` (aquí ya no lleva escapes: ofuscado() bloqueó los que tenían); las
 # comillas se quitan y su contenido se conserva, con sus espacios y separadores
 # marcados (\037 espacio, \036 ; & |, \035 \034 \033 paréntesis y backtick)
 # para que un texto de varias palabras no forme tokens sueltos ni corte el comando.
@@ -413,6 +430,7 @@ normal="$(printf '%s' "$cmd" | awk 'BEGIN { RS = "\001" } {
     c = substr(s, i, 1)
     if (q == "") {
       if (c == "\\" && i < n) { out = out substr(s, i + 1, 1); i++; continue }
+      if (c == "$" && substr(s, i + 1, 1) == "\047") continue
       if (c == "\047" || c == "\"") { q = c; continue }
       out = out c
     } else if (c == q) {
