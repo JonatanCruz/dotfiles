@@ -149,7 +149,7 @@ if [[ -z "$target" ]]; then
   #   node -e "…writeFileSync('RUTA','x')"
   #   perl -e 'open(F,">","RUTA")'
   #
-  # `sh` no es la clase; "programa que ejecuta el string que le pasás" sí lo es.
+  # `sh` no es la clase; "programa que ejecuta el string que le pasas" sí lo es.
   # Por eso van también python/node/perl/ruby/php y sus banderas -c/-e, y los
   # que reciben su programa como argumento POSICIONAL, sin bandera:
   #
@@ -161,7 +161,7 @@ if [[ -z "$target" ]]; then
   # verbo. Corregirlo en la lista de LECTORES no sirve: ese código no se alcanza.
   #
   # `awk`/`sed` son la misma CLASE que `python -c` —programa que ejecuta el
-  # string que le pasás— sólo que sin bandera que lo anuncie. Y `tar` entra por
+  # string que le pasas— sólo que sin bandera que lo anuncie. Y `tar` entra por
   # otra puerta: extrae sobre un directorio (`-C`) sin nombrar archivo alguno.
   if printf '%s' "$cmd" | grep -qE '(^|[|;&`]|&&|\|\||\$\()[[:space:]]*(eval|(env[[:space:]]+)?(ba|z|k|da)?sh([[:space:]]+-[^[:space:]]+)*[[:space:]]+-[a-zA-Z]*c)\b' \
      || printf '%s' "$cmd" | grep -qE '(^|[|;&`]|&&|\|\||\$\()[[:space:]]*(python[0-9.]*|node|perl|ruby|php|deno|bun)\b([[:space:]]+-[^[:space:]]+)*[[:space:]]+-[a-zA-Z]*[ce]\b' \
