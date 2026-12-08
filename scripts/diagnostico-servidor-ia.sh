@@ -77,10 +77,6 @@ bwrap_funciona() { bwrap --ro-bind / / --unshare-net true >/dev/null 2>&1; }
 
 # ------------------------------------------------------------------------------
 diagnosticar() {
-    . /etc/os-release
-    echo "Diagnóstico de servidor para desarrollo con IA"
-    echo "Fecha: $(date '+%F %T')  ·  $PRETTY_NAME  ·  kernel $(uname -r)"
-
     seccion "Recursos"
     local ram_gb swap_total swap_usado disco_libre
     ram_gb=$(awk '/MemTotal/{printf "%d", $2/1048576}' /proc/meminfo)
@@ -104,8 +100,11 @@ diagnosticar() {
     else aviso "inotify max_user_watches=$watches (< $INOTIFY_WATCHES_MIN)" "subir inotify (--arreglar)"; fi
     if (( instancias >= INOTIFY_INSTANCIAS_MIN )); then ok "inotify max_user_instances=$instancias"
     else aviso "inotify max_user_instances=$instancias (< $INOTIFY_INSTANCIAS_MIN): agentes, LSP y watchers lo agotan" "subir inotify (--arreglar)"; fi
-    if (( $(ulimit -n) >= 65536 )); then ok "ulimit -n=$(ulimit -n)"
-    else aviso "ulimit -n=$(ulimit -n)" "subir el límite de archivos abiertos"; fi
+    # Cuenta el límite hard: node y los agentes suben el soft hasta él por su cuenta
+    local nofile_hard; nofile_hard=$(ulimit -Hn)
+    if [[ "$nofile_hard" == unlimited ]] || (( nofile_hard >= 65536 )); then
+        ok "archivos abiertos: hard=$nofile_hard (soft=$(ulimit -Sn))"
+    else aviso "archivos abiertos: hard=$nofile_hard (< 65536)" "subir nofile en /etc/security/limits.d"; fi
 
     seccion "Sandbox del sistema operativo (bubblewrap)"
     local falta_dep=false
@@ -268,9 +267,13 @@ arreglar() {
 }
 
 # ------------------------------------------------------------------------------
+# Arreglar va antes: el informe describe el estado final, no el previo
 {
-    diagnosticar
+    . /etc/os-release
+    echo "Diagnóstico de servidor para desarrollo con IA"
+    echo "Fecha: $(date '+%F %T')  ·  $PRETTY_NAME  ·  kernel $(uname -r)"
     $ARREGLAR && arreglar
+    diagnosticar
     seccion "Resumen"
     echo "  OK: $OK · Avisos: $AVISOS · Fallas: $FALLAS"
     if (( ${#ACCIONES[@]} )); then
