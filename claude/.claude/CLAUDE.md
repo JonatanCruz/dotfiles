@@ -62,6 +62,35 @@ de forma proactiva al empezar trabajo que pueda solaparse con sesiones previas:
 
 ---
 
+## 🗣️ Antes de preguntar al dueño
+
+- "debatelo siempre antes de preguntarme": toda decisión o validación de diseño pasa
+  primero por un debate con agentes especializados, con evidencia. Al dueño sólo llega
+  el resultado y lo que de verdad es suyo (negocio), nunca una pregunta que el debate
+  podía resolver.
+
+---
+
+## 🔎 Verificar antes de escribir, no después
+
+- "ya van varias veces que dices que ahora si lo vas a verificar contra el codigo y siempre
+  salen mas correcciones": una regla de diseño o de spec se escribe a partir del
+  comportamiento ya comprobado en el código y en los datos (con su evidencia), nunca se
+  escribe primero y se manda a verificar después. No se dice "verificado" hasta que una
+  revisión independiente y la prueba con datos reales salen limpias.
+
+---
+
+## 📁 Archivos de trabajo: claudedocs, nunca en el historial
+
+- "no esta en claudedocs que no debe de estar en el historial? es un archivo de trabajo
+  que no se debe de comittear": reportes, evidencia, generadores y notas de una
+  investigación van en `claudedocs/` del proyecto, nunca en `docs/` ni en otra ruta
+  versionada, y nunca en una rama propia. Si el repo no ignora `claudedocs/`, se agrega
+  a `.git/info/exclude` antes de escribir ahí.
+
+---
+
 ## 🤖 Herramientas: lo global es genérico, lo específico vive en el proyecto
 
 - **Aquí** (usuario) sólo va lo que sirve en cualquier proyecto: Engram, el grafo de
