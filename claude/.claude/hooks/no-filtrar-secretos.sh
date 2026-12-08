@@ -25,9 +25,18 @@
 # Las llaves públicas (.pub) y las plantillas (.env.example) no son secretos.
 #
 # Ofuscación, sin intentar decodificar nada:
-#   - `$'…'` o `$"…"` en cualquier parte → bloquea siempre. `$'\x2e\x73\x73\x68'`
-#     es `.ssh` sin ninguna letra en claro. Cuesta usos legítimos raros
-#     (`IFS=$'\n'`, `printf $'\t'`): se reescriben con printf '%b' o comillas.
+#   - `$"…"` en cualquier parte → bloquea siempre: un catálogo de TEXTDOMAIN lo
+#     traduce a cualquier texto.
+#   - `$'…'` → bloquea si el cuerpo (hasta la siguiente `'`) lleva `\`, porque
+#     sólo decodifica por escapes: `$'\x2e\x73\x73\x68'` es `.ssh` sin ninguna
+#     letra en claro. Sin `\` su contenido es literal y la detección de rutas lo
+#     ve; un `$'` sin `'` posterior no es una apertura que bash acepte. Cada `$'`
+#     se mira por separado (`grep -E ':$' f` pasa). Sólo si el comando no tiene
+#     comillas dobles, backticks, `<<` ni caracteres de control salvo el tab
+#     (varias líneas incluidas): con ellos bash
+#     anida contextos de comillas que este hook no sigue, y cualquier `$'`
+#     bloquea. Siguen bloqueando
+#     `IFS=$'\n'` y `"…$"`: se reescriben con printf '%b' o comillas simples.
 #   - `\` o comillas vacías en la MISMA palabra que un fragmento sensible (ssh,
 #     aws, gnupg, env, credential, secret) → bloquea: ahí vive la ofuscación
 #     (`.s\sh`, `.ss''h`). Mirar el comando entero bloqueaba `grep 'a\|b'
@@ -148,12 +157,33 @@ LLAVES='\{[^{}]*(,|\.\.)[^{}]*\}'
 
 # Devuelve 0 (y el motivo por stdout) si el comando está ofuscado.
 ofuscado() {
-  local texto="$1" bajo fuera
-  case "$texto" in
-    *"\$'"* | *"\$\""*)
+  local texto="$1" bajo fuera resto cuerpo abre="\$'" q="'"
+  if [[ "$texto" == *"\$\""* ]]; then
+    echo "el comando usa \$'…' o \$\"…\", que pueden codificar cualquier ruta."
+    return 0
+  fi
+  # Cada `$'` se mira por separado, sin saltar su cuerpo: un `'a$'` anterior no
+  # debe tragarse un `$'\x2e…'` posterior.
+  # Esta lectura de comillas sólo va sincronizada con la de bash si no hay
+  # contextos que bash anida y el hook no: comillas dobles (`"$(echo "'")"`),
+  # backticks, heredocs ni caracteres de control salvo el tab (el salto de línea
+  # y el \001 que la normalización usa como separador de registros reinician su
+  # lectura). Con cualquiera de ellos, todo `$'` bloquea. Un comentario `#` sólo
+  # esconde una orden tras un salto de línea.
+  if [[ "$texto" == *"$abre"* ]] && [[ "$texto" == *[\"\`]* || "$texto" == *'<<'* || "${texto//$'\t'/}" == *[[:cntrl:]]* ]]; then
+    echo "el comando usa \$'…' o \$\"…\", que pueden codificar cualquier ruta."
+    return 0
+  fi
+  resto="$texto"
+  while [[ "$resto" == *"$abre"* ]]; do
+    resto="${resto#*"$abre"}"
+    [[ "$resto" == *"$q"* ]] || break
+    cuerpo="${resto%%"$q"*}"
+    if [[ "$cuerpo" == *\\* ]]; then
       echo "el comando usa \$'…' o \$\"…\", que pueden codificar cualquier ruta."
-      return 0 ;;
-  esac
+      return 0
+    fi
+  done
   bajo="$(printf '%s' "$texto" | tr '[:upper:]' '[:lower:]')"
   local palabra
   for palabra in $bajo; do
@@ -402,7 +432,8 @@ if motivo_ofuscado="$(ofuscado "$cmd")"; then
   bloquear "$motivo_ofuscado No se intenta decodificarlo."
 fi
 
-# Normalización básica como la de bash: fuera de comillas, `\x` → `x`; las
+# Normalización básica como la de bash: fuera de comillas, `\x` → `x` y `$'…'`
+# → `'…'` (aquí ya no lleva escapes: ofuscado() bloqueó los que tenían); las
 # comillas se quitan y su contenido se conserva, con sus espacios y separadores
 # marcados (\037 espacio, \036 ; & |, \035 \034 \033 paréntesis y backtick)
 # para que un texto de varias palabras no forme tokens sueltos ni corte el comando.
@@ -413,6 +444,7 @@ normal="$(printf '%s' "$cmd" | awk 'BEGIN { RS = "\001" } {
     c = substr(s, i, 1)
     if (q == "") {
       if (c == "\\" && i < n) { out = out substr(s, i + 1, 1); i++; continue }
+      if (c == "$" && substr(s, i + 1, 1) == "\047") continue
       if (c == "\047" || c == "\"") { q = c; continue }
       out = out c
     } else if (c == q) {
@@ -499,7 +531,19 @@ sin_direcciones_tf() {
       print out
     }'
 }
-hallados="$(secretos_en "$(sin_direcciones_tf "$(printf '%s' "$normal" | sed -E 's/([;&|]+)/ \1 /g')")"; globs_sospechosos "$cmd")"
+# Vista aplanada: sin ninguna comilla ni el `$` de un `$'`/`$"`. Un texto citado
+# que otro intérprete vuelve a leer (`bash -c "cat ~/.ss'h'/id_rsa"`, `eval`,
+# `"$(cat .e$'nv')"`) junta ahí los trozos que las comillas internas parten.
+# Supone que la normalización va sincronizada con bash; donde un apóstrofo
+# suelto la desfasa (comentario o heredoc de varias líneas), ofuscado() ya
+# bloqueó cualquier `$'`.
+aplanado="$(printf '%s' "$normal" | sed -E "s/[\$](['\"])/\1/g; s/['\"]//g")"
+hallados="$(
+  for _vista in "$normal" "$aplanado"; do
+    secretos_en "$(sin_direcciones_tf "$(printf '%s' "$_vista" | sed -E 's/([;&|]+)/ \1 /g')")"
+  done
+  globs_sospechosos "$cmd"
+)"
 [ -n "${hallados//[[:space:]]/}" ] || exit 0
 
 # ── Única exención: un comando simple de la lista corta ────────────────────

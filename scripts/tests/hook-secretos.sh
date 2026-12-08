@@ -86,6 +86,72 @@ probar 2 'cat ~/.{ssh,x}/id_rsa'
 probar 2 'cat ~/.s{s,}h/id_rsa'
 probar 2 'cat ~/.ss{h..h}/id_rsa'
 
+# ── Ronda 6: $'…' sólo codifica con barras invertidas ───────────────────────
+# Sin `\` en su cuerpo, un $'…' es texto literal que la detección de rutas ve
+# igual. El `$'` que cierra una regex entrecomillada no es ofuscación.
+probar 0 "grep -E ':\$' ci.yml"
+probar 0 "grep -n -E '^ *\$' notas.txt"
+probar 0 "grep -c 'x\$' a.txt; grep -c 'y\$' b.txt"
+probar 0 "grep -v '^#' ci.yml | grep -v '^\$'"
+probar 0 "printf %s \$'sin escapes'"
+# Con `\` en el cuerpo de CUALQUIER `$'`, bloquea: cada aparición se mira por
+# separado, para que un `'a$'` anterior no se trague al `$'\x2e…'` real.
+probar 2 "echo 'a\$' \$'\\x2e\\x73\\x73\\x68/id_rsa'"
+probar 2 "bash -c 'cat \$'\\''\\x2e\\x73\\x73\\x68/id_rsa'\\'''"
+probar 2 "cat ~/\$'\\056ssh'/id_rsa"
+probar 2 "cat ~/\$'\\u002essh'/id_rsa"
+probar 2 "IFS=\$'\\n' read -r a"
+# Literal, sin barras: lo detecta la búsqueda de rutas.
+probar 2 "cat ~/\$'.ss'h/id_rsa"
+probar 2 "cat ~/\$'.ssh/id_rsa'"
+probar 2 "cat \$'.env'"
+# Comillas internas en un texto que otro intérprete vuelve a leer (bash -c,
+# eval, $(…) entre comillas dobles): las comillas parten el nombre y el
+# intérprete interno lo junta. Los cuatro primeros pasaban ya antes de esta
+# ronda, con comillas simples normales; el resto los halló una revisión.
+probar 2 "bash -c \"cat ~/.ss'h'/id_rsa\""
+probar 2 "bash -c \"cat .e'nv'\""
+probar 2 "eval \"cat ~/.ss'h'/id_rsa\""
+probar 2 "echo \"\$(cat .e'nv')\""
+probar 2 "bash -c \"cat ~/.ss\$'h'/id_rsa\""
+probar 2 "bash -c \"cat .e\$'nv'\""
+probar 2 "bash -c \"cat ~/.a\$'ws'/credentials\""
+probar 2 "eval \"cat ~/\$'.ssh'/id_rsa\""
+probar 2 "echo \"\$(cat ~/\$'.ssh'/id_rsa)\""
+probar 2 "echo \"\`cat ~/\$'.ssh'/id_rsa\`\""
+probar 2 "echo \"\$(cat ~/.s\$'sh'/id_rsa)\""
+probar 2 "cat \"\$(cat ~/\$'.aws'/credentials)\""
+probar 2 "cat \"\$(cat .e\$'nv')\""
+probar 2 "bash -c 'cat ~/.ss\$'\"'\"'h'\"'\"'/id_rsa'"
+# Un apóstrofo en un comentario o en un heredoc desfasa la lectura de comillas
+# del hook; con varias líneas, la orden siguiente es real. Los halló la segunda
+# ronda de revisión.
+probar 2 $'echo hi # don\'t\ncat ~/.ss$\'h\'/id_rsa'
+probar 2 $'echo hi # don\'t\ncat .e$\'nv\''
+probar 2 $'echo hi # don\'t\ncat ~/.a$\'ws\'/credentials'
+probar 2 $'cat <<X\ndon\'t\nX\ncat ~/.ss$\'h\'/id_rsa'
+# Comillas dobles con sustituciones dentro: bash abre ahí un contexto de
+# comillas nuevo y el hook no. Los halló la tercera ronda de revisión.
+probar 2 "echo \"\$(echo \"'\")\"; cat ~/.ss\$'h'/id_rsa"
+probar 2 "echo \"\${x:-\"'\"}\"; cat ~/.ss\$'h'/id_rsa"
+probar 2 "echo \"\`echo \"'\"\`\"; cat .e\$'nv'"
+probar 2 "echo \"\$(echo \"'\")\"; cat ~/.a\$'ws'/credentials"
+# Un carácter de control reinicia la lectura de comillas de la normalización
+# (\001 es su separador de registros). Lo halló la cuarta ronda de revisión.
+probar 2 $'echo \'a\001b\'; cat ~/.ss$\'h\'/id_rsa'
+probar 2 $'echo \'a\001b\'; cat .e$\'nv\''
+probar 2 $'echo \'a\rb\'; cat .e$\'nv\''
+probar 0 $'grep -c \'x$\'\ta.txt'
+# En una sola línea un comentario llega hasta el final: no esconde ninguna orden.
+probar 0 "grep -c 'x\$' a.txt # don't"
+# Lo que no debe romperse: prosa de un commit simple y comillas sin ruta.
+probar 0 "git commit -m \"no leer el .env ni ~/.ssh/id_rsa: usar con-env\""
+probar 0 "bash -c \"echo 'hola' && ls -la\""
+# \$"…" sigue bloqueando siempre: con TEXTDOMAIN y un catálogo propio, bash lo
+# traduce a cualquier texto.
+probar 2 "cat \$\"x\""
+probar 2 "grep -E \"x\$\" a.txt"
+
 # ── Ronda 3: texto entrecomillado sin intérprete de la lista ────────────────
 probar 2 'watch -n1 "cat ~/.ssh/id_rsa"'
 probar 2 'git commit -m "$(cat ~/.ssh/id_rsa)"'
