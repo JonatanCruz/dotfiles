@@ -398,8 +398,6 @@ fi
 
 ## Resources
 
-- **Full Documentation:** `~/dotfiles/claudedocs/neogen-documentation.md`
-- **Test Examples:** `~/dotfiles/claudedocs/neogen-test-examples.{js,ts}`
 - **Official Docs:** https://github.com/danymat/neogen
 
 ## Next Steps

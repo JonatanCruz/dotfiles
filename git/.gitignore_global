@@ -48,3 +48,6 @@ Temporary Items
 /.ripgreprc
 
 **/.claude/.cc-writes/
+
+# Archivos de trabajo de Claude Code (reportes, evidencia): nunca se versionan
+claudedocs/
