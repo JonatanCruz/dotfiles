@@ -130,7 +130,13 @@ probar 2 $'echo hi # don\'t\ncat ~/.ss$\'h\'/id_rsa'
 probar 2 $'echo hi # don\'t\ncat .e$\'nv\''
 probar 2 $'echo hi # don\'t\ncat ~/.a$\'ws\'/credentials'
 probar 2 $'cat <<X\ndon\'t\nX\ncat ~/.ss$\'h\'/id_rsa'
-# En una sola línea el comentario llega hasta el final: no hay orden escondida.
+# Comillas dobles con sustituciones dentro: bash abre ahí un contexto de
+# comillas nuevo y el hook no. Los halló la tercera ronda de revisión.
+probar 2 "echo \"\$(echo \"'\")\"; cat ~/.ss\$'h'/id_rsa"
+probar 2 "echo \"\${x:-\"'\"}\"; cat ~/.ss\$'h'/id_rsa"
+probar 2 "echo \"\`echo \"'\"\`\"; cat .e\$'nv'"
+probar 2 "echo \"\$(echo \"'\")\"; cat ~/.a\$'ws'/credentials"
+# En una sola línea un comentario llega hasta el final: no esconde ninguna orden.
 probar 0 "grep -c 'x\$' a.txt # don't"
 # Lo que no debe romperse: prosa de un commit simple y comillas sin ruta.
 probar 0 "git commit -m \"no leer el .env ni ~/.ssh/id_rsa: usar con-env\""

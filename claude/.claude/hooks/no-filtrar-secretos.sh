@@ -31,9 +31,10 @@
 #     sólo decodifica por escapes: `$'\x2e\x73\x73\x68'` es `.ssh` sin ninguna
 #     letra en claro. Sin `\` su contenido es literal y la detección de rutas lo
 #     ve; un `$'` sin `'` posterior no es una apertura que bash acepte. Cada `$'`
-#     se mira por separado (`grep -E ':$' f` pasa). Sólo en comandos de una
-#     línea: con varias, un apóstrofo de un comentario o de un heredoc desfasa
-#     la lectura de comillas y cualquier `$'` bloquea. Siguen bloqueando
+#     se mira por separado (`grep -E ':$' f` pasa). Sólo si el comando no tiene
+#     comillas dobles, backticks, `<<` ni varias líneas: con ellos bash
+#     anida contextos de comillas que este hook no sigue, y cualquier `$'`
+#     bloquea. Siguen bloqueando
 #     `IFS=$'\n'` y `"…$"`: se reescriben con printf '%b' o comillas simples.
 #   - `\` o comillas vacías en la MISMA palabra que un fragmento sensible (ssh,
 #     aws, gnupg, env, credential, secret) → bloquea: ahí vive la ofuscación
@@ -162,10 +163,11 @@ ofuscado() {
   fi
   # Cada `$'` se mira por separado, sin saltar su cuerpo: un `'a$'` anterior no
   # debe tragarse un `$'\x2e…'` posterior.
-  # Con varias líneas, un apóstrofo de un comentario `#` o del cuerpo de un
-  # heredoc desfasa la lectura de comillas de este hook frente a la de bash: ahí
-  # cualquier `$'` bloquea. En una sola línea un comentario llega hasta el final.
-  if [[ "$texto" == *"$abre"* && "$texto" == *$'\n'* ]]; then
+  # Esta lectura de comillas sólo va sincronizada con la de bash si no hay
+  # contextos que bash anida y el hook no: comillas dobles (`"$(echo "'")"`),
+  # backticks, heredocs ni varias líneas. Con cualquiera de ellos, todo `$'`
+  # bloquea. Un comentario `#` sólo esconde una orden tras un salto de línea.
+  if [[ "$texto" == *"$abre"* ]] && [[ "$texto" == *[\"\`]* || "$texto" == *'<<'* || "$texto" == *$'\n'* ]]; then
     echo "el comando usa \$'…' o \$\"…\", que pueden codificar cualquier ruta."
     return 0
   fi
