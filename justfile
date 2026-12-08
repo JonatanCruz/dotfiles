@@ -23,6 +23,10 @@ setup-ubuntu:
 health:
     ./scripts/health-check.sh
 
+# Diagnose the server for AI agent development (Linux); pass --arreglar for root fixes
+diagnostico-ia *ARGS:
+    ./scripts/diagnostico-servidor-ia.sh {{ARGS}}
+
 # ---------- Plugins & dependencies ----------
 
 # Update all zsh plugin submodules and commit

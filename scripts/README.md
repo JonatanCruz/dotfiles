@@ -40,15 +40,16 @@ Conjunto de scripts de automatización para gestión, validación y respaldo del
 
 ## Overview
 
-El directorio `scripts/` contiene tres scripts principales para la gestión completa del entorno dotfiles:
+Los scripts principales para la gestión del entorno dotfiles:
 
 | Script | Propósito | Cuándo Usarlo |
 |--------|-----------|---------------|
 | **bootstrap.sh** | Instalación y configuración inicial | Primera vez, reinstalación completa |
 | **health-check.sh** | Validación y verificación del entorno | Después de cambios, troubleshooting |
 | **snapshot.sh** | Creación y restauración de respaldos | Antes de cambios importantes, migración |
+| **diagnostico-servidor-ia.sh** | Diagnóstico del servidor para agentes de IA (sandbox bubblewrap/AppArmor, límites, runtimes, credenciales); escribe un informe y con `--arreglar` aplica los arreglos de root | Servidor Linux nuevo, o si el agente no arranca por el sandbox (`just diagnostico-ia`) |
 
-Todos los scripts son **cross-platform** (Linux + macOS) y **no destructivos por defecto**.
+Los scripts son **no destructivos por defecto**. Todos son **cross-platform** (Linux + macOS) salvo `diagnostico-servidor-ia.sh`, que es sólo para Linux.
 
 ---
 
