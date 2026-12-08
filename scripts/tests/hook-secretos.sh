@@ -105,6 +105,27 @@ probar 2 "IFS=\$'\\n' read -r a"
 probar 2 "cat ~/\$'.ss'h/id_rsa"
 probar 2 "cat ~/\$'.ssh/id_rsa'"
 probar 2 "cat \$'.env'"
+# Comillas internas en un texto que otro intérprete vuelve a leer (bash -c,
+# eval, $(…) entre comillas dobles): las comillas parten el nombre y el
+# intérprete interno lo junta. Los cuatro primeros pasaban ya antes de esta
+# ronda, con comillas simples normales; el resto los halló una revisión.
+probar 2 "bash -c \"cat ~/.ss'h'/id_rsa\""
+probar 2 "bash -c \"cat .e'nv'\""
+probar 2 "eval \"cat ~/.ss'h'/id_rsa\""
+probar 2 "echo \"\$(cat .e'nv')\""
+probar 2 "bash -c \"cat ~/.ss\$'h'/id_rsa\""
+probar 2 "bash -c \"cat .e\$'nv'\""
+probar 2 "bash -c \"cat ~/.a\$'ws'/credentials\""
+probar 2 "eval \"cat ~/\$'.ssh'/id_rsa\""
+probar 2 "echo \"\$(cat ~/\$'.ssh'/id_rsa)\""
+probar 2 "echo \"\`cat ~/\$'.ssh'/id_rsa\`\""
+probar 2 "echo \"\$(cat ~/.s\$'sh'/id_rsa)\""
+probar 2 "cat \"\$(cat ~/\$'.aws'/credentials)\""
+probar 2 "cat \"\$(cat .e\$'nv')\""
+probar 2 "bash -c 'cat ~/.ss\$'\"'\"'h'\"'\"'/id_rsa'"
+# Lo que no debe romperse: prosa de un commit simple y comillas sin ruta.
+probar 0 "git commit -m \"no leer el .env ni ~/.ssh/id_rsa: usar con-env\""
+probar 0 "bash -c \"echo 'hola' && ls -la\""
 # \$"…" sigue bloqueando siempre: con TEXTDOMAIN y un catálogo propio, bash lo
 # traduce a cualquier texto.
 probar 2 "cat \$\"x\""

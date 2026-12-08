@@ -517,7 +517,16 @@ sin_direcciones_tf() {
       print out
     }'
 }
-hallados="$(secretos_en "$(sin_direcciones_tf "$(printf '%s' "$normal" | sed -E 's/([;&|]+)/ \1 /g')")"; globs_sospechosos "$cmd")"
+# Vista aplanada: sin ninguna comilla ni el `$` de un `$'`/`$"`. Un texto citado
+# que otro intérprete vuelve a leer (`bash -c "cat ~/.ss'h'/id_rsa"`, `eval`,
+# `"$(cat .e$'nv')"`) junta ahí los trozos que las comillas internas parten.
+aplanado="$(printf '%s' "$normal" | sed -E "s/[\$](['\"])/\1/g; s/['\"]//g")"
+hallados="$(
+  for _vista in "$normal" "$aplanado"; do
+    secretos_en "$(sin_direcciones_tf "$(printf '%s' "$_vista" | sed -E 's/([;&|]+)/ \1 /g')")"
+  done
+  globs_sospechosos "$cmd"
+)"
 [ -n "${hallados//[[:space:]]/}" ] || exit 0
 
 # ── Única exención: un comando simple de la lista corta ────────────────────
