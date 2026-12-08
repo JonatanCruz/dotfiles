@@ -123,6 +123,15 @@ probar 2 "echo \"\$(cat ~/.s\$'sh'/id_rsa)\""
 probar 2 "cat \"\$(cat ~/\$'.aws'/credentials)\""
 probar 2 "cat \"\$(cat .e\$'nv')\""
 probar 2 "bash -c 'cat ~/.ss\$'\"'\"'h'\"'\"'/id_rsa'"
+# Un apóstrofo en un comentario o en un heredoc desfasa la lectura de comillas
+# del hook; con varias líneas, la orden siguiente es real. Los halló la segunda
+# ronda de revisión.
+probar 2 $'echo hi # don\'t\ncat ~/.ss$\'h\'/id_rsa'
+probar 2 $'echo hi # don\'t\ncat .e$\'nv\''
+probar 2 $'echo hi # don\'t\ncat ~/.a$\'ws\'/credentials'
+probar 2 $'cat <<X\ndon\'t\nX\ncat ~/.ss$\'h\'/id_rsa'
+# En una sola línea el comentario llega hasta el final: no hay orden escondida.
+probar 0 "grep -c 'x\$' a.txt # don't"
 # Lo que no debe romperse: prosa de un commit simple y comillas sin ruta.
 probar 0 "git commit -m \"no leer el .env ni ~/.ssh/id_rsa: usar con-env\""
 probar 0 "bash -c \"echo 'hola' && ls -la\""

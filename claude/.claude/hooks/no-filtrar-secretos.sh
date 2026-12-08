@@ -31,7 +31,9 @@
 #     sólo decodifica por escapes: `$'\x2e\x73\x73\x68'` es `.ssh` sin ninguna
 #     letra en claro. Sin `\` su contenido es literal y la detección de rutas lo
 #     ve; un `$'` sin `'` posterior no es una apertura que bash acepte. Cada `$'`
-#     se mira por separado (`grep -E ':$' f` pasa). Siguen bloqueando
+#     se mira por separado (`grep -E ':$' f` pasa). Sólo en comandos de una
+#     línea: con varias, un apóstrofo de un comentario o de un heredoc desfasa
+#     la lectura de comillas y cualquier `$'` bloquea. Siguen bloqueando
 #     `IFS=$'\n'` y `"…$"`: se reescriben con printf '%b' o comillas simples.
 #   - `\` o comillas vacías en la MISMA palabra que un fragmento sensible (ssh,
 #     aws, gnupg, env, credential, secret) → bloquea: ahí vive la ofuscación
@@ -160,6 +162,13 @@ ofuscado() {
   fi
   # Cada `$'` se mira por separado, sin saltar su cuerpo: un `'a$'` anterior no
   # debe tragarse un `$'\x2e…'` posterior.
+  # Con varias líneas, un apóstrofo de un comentario `#` o del cuerpo de un
+  # heredoc desfasa la lectura de comillas de este hook frente a la de bash: ahí
+  # cualquier `$'` bloquea. En una sola línea un comentario llega hasta el final.
+  if [[ "$texto" == *"$abre"* && "$texto" == *$'\n'* ]]; then
+    echo "el comando usa \$'…' o \$\"…\", que pueden codificar cualquier ruta."
+    return 0
+  fi
   resto="$texto"
   while [[ "$resto" == *"$abre"* ]]; do
     resto="${resto#*"$abre"}"
@@ -520,6 +529,9 @@ sin_direcciones_tf() {
 # Vista aplanada: sin ninguna comilla ni el `$` de un `$'`/`$"`. Un texto citado
 # que otro intérprete vuelve a leer (`bash -c "cat ~/.ss'h'/id_rsa"`, `eval`,
 # `"$(cat .e$'nv')"`) junta ahí los trozos que las comillas internas parten.
+# Supone que la normalización va sincronizada con bash; donde un apóstrofo
+# suelto la desfasa (comentario o heredoc de varias líneas), ofuscado() ya
+# bloqueó cualquier `$'`.
 aplanado="$(printf '%s' "$normal" | sed -E "s/[\$](['\"])/\1/g; s/['\"]//g")"
 hallados="$(
   for _vista in "$normal" "$aplanado"; do
