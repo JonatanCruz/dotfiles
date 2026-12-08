@@ -413,6 +413,10 @@ jobs:
     name: Health Check Script (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     needs: [shellcheck, stow-test]
+    # Corre aunque stow-test termine `cancelled`: ese es el resultado de una
+    # pata de macOS que ningún runner adquirió (ver CI Summary), y no debe
+    # saltarse el health check de Linux. Un fallo real de stow sí lo salta.
+    if: ${{ !cancelled() && needs.shellcheck.result == 'success' && needs.stow-test.result != 'failure' }}
     strategy:
       fail-fast: false
       matrix:
@@ -533,6 +537,12 @@ jobs:
     name: Integration Test
     runs-on: ubuntu-latest
     needs: [shellcheck, luacheck, stow-test, neovim-test, security-scan]
+    # stow-test puede quedar `cancelled` por una pata de macOS sin runner (ver
+    # health-check-test); eso no salta este job, que corre en Linux.
+    if: >-
+      ${{ !cancelled() && needs.shellcheck.result == 'success' && needs.luacheck.result == 'success'
+      && needs.neovim-test.result == 'success' && needs.security-scan.result == 'success'
+      && needs.stow-test.result != 'failure' }}
 
     steps:
       - name: Checkout repository
@@ -567,13 +577,20 @@ jobs:
   # ==============================================================================
   # SUMMARY
   # ==============================================================================
-  # Antes dependía solo de `integration` y escribía "All checks completed
-  # successfully" siempre (if: always()), incluso con jobs en rojo. Ahora
-  # lista needs.*.result de cada job y falla si alguno no terminó bien, así
-  # que también sirve como único check requerido en la protección de rama.
+  # Único check requerido en la protección de rama: falla si algún job de la
+  # ejecución no terminó bien.
+  #
+  # Se juzga cada job, no needs.*.result: el resultado de una matriz mezcla
+  # sus patas, y hace falta distinguir una pata de macOS que ningún runner
+  # adquirió. GitHub la cancela a los 15 min sin pasos ni runner_name y anota
+  # "The job was not acquired by Runner of type hosted" (falta de capacidad
+  # de macOS arm64, no del repo). Esa pata es un aviso visible; cualquier
+  # otro cancelled, failure, timed_out o skipped bloquea.
   summary:
     name: CI Summary
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
     needs:
       - shellcheck
       - luacheck
@@ -590,17 +607,30 @@ jobs:
     steps:
       - name: Generate summary
         env:
-          NEEDS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+          JOBS_URL: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
         run: |
+          jobs=$(gh api --paginate "$JOBS_URL" --jq '.jobs[] | select(.name != "CI Summary")
+            | {name, conclusion, adquirido: ((.runner_name // "") != "")}' | jq -s .)
+          [ "$(echo "$jobs" | jq length)" -gt 0 ] || { echo "✗ La API no devolvió jobs"; exit 1; }
+
+          sin_runner='.conclusion == "cancelled" and (.adquirido | not) and (.name | test("macos"))'
           {
             echo "## Dotfiles CI/CD Summary"
             echo ""
             echo "| Job | Resultado |"
             echo "|-----|-----------|"
-            echo "$NEEDS" | jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"'
+            echo "$jobs" | jq -r ".[] | \"| \(.name) | \(if $sin_runner then \"sin runner de macOS (aviso)\" else .conclusion end) |\""
           } >> "$GITHUB_STEP_SUMMARY"
 
-          bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success") | "\(.key)=\(.value.result)"')
+          avisos=$(echo "$jobs" | jq -r ".[] | select($sin_runner) | .name")
+          if [ -n "$avisos" ]; then
+            while IFS= read -r j; do
+              echo "::warning title=Sin runner de macOS::$j no se ejecutó: GitHub no tuvo capacidad de macOS arm64. Relánzalo cuando haya runners."
+            done <<< "$avisos"
+          fi
+
+          bad=$(echo "$jobs" | jq -r ".[] | select(.conclusion != \"success\" and (($sin_runner) | not)) | \"\(.name)=\(.conclusion)\"")
           if [ -n "$bad" ]; then
             echo "✗ Jobs que no terminaron bien:"
             echo "$bad"
