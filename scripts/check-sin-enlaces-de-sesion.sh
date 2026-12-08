@@ -8,7 +8,8 @@
 # <rango> es un rango de git (base..head). Sale 1 con lo que encontró, 0 si nada.
 set -euo pipefail
 
-PATRON='claude\.ai/code/session_'
+# Con el identificador: nombrar el texto al explicarlo (`session_…`) no es un enlace.
+PATRON='claude\.ai/code/session_[A-Za-z0-9]'
 rango="${1:?uso: check-sin-enlaces-de-sesion.sh <rango de commits>}"
 fallo=0
 
