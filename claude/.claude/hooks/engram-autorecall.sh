@@ -3,7 +3,7 @@
 #
 # QUÉ RESUELVE: las memorias existen pero no se consultan en el momento de
 # actuar, y el agente termina afirmando desde memoria stale teniendo el dato real
-# guardado. Una instrucción de prosa ("buscá antes de opinar") no previene ese
+# guardado. Una instrucción de prosa ("busca antes de opinar") no previene ese
 # error, porque el agente cree que ya sabe. Este hook pone el recall en la
 # estructura: en cada prompt consulta el FTS de Engram e inyecta lo relevante al
 # turno, sin depender de que alguien se acuerde de buscar.
@@ -205,7 +205,7 @@ RESULTS="$(printf '%s\n' "$CANDIDATOS" | awk -F'|' -v sel="$(printf '%s' "$ELEGI
 [ -n "$RESULTS" ] || exit 0
 
 # ⚠️ EL ENCABEZADO IMPORTA. Presentar las memorias como "contexto, no
-# medición" se lee como "esto no es evidencia, seguí de largo": el agente las
+# medición" se lee como "esto no es evidencia, sigue de largo": el agente las
 # ignora y repite justo el diagnóstico que una memoria ya había refutado.
 #
 # La distinción correcta NO es "contexto vs medición": es que una memoria es un
@@ -214,9 +214,9 @@ RESULTS="$(printf '%s\n' "$CANDIDATOS" | awk -F'|' -v sel="$(printf '%s' "$ELEGI
 # que alguien ya pagó. Sobre todo cuando REFUTA algo: una hipótesis ya
 # descartada es lo más caro de volver a recorrer.
 echo "📚 ENGRAM — MEDICIONES PREVIAS que matchean este prompt. NO son ruido de fondo:"
-echo "   · Cada una fue MEDIDA en su fecha. Si contradice lo que estás por afirmar, MEDÍ ANTES de afirmar."
+echo "   · Cada una fue MEDIDA en su fecha. Si contradice lo que vas a afirmar, MIDE ANTES de afirmar."
 echo "   · Si REFUTA una hipótesis, esa hipótesis ya se descartó una vez: no la repitas sin evidencia nueva."
-echo "   · Pueden estar desactualizadas: verificá contra la fuente primaria antes de ACTUAR sobre ellas."
+echo "   · Pueden estar desactualizadas: verifica contra la fuente primaria antes de ACTUAR sobre ellas."
 echo "   · Son contexto por coincidencia de palabras, NO reglas: las reglas del dueño están en CLAUDE.md."
 printf '%s\n' "$RESULTS" | while IFS='|' read -r TYPE TITLE EXCERPT DATE; do
   echo "- [$DATE·$TYPE] $TITLE — $EXCERPT…"

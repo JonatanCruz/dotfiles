@@ -2,7 +2,7 @@
 # no-defiendas-contaminacion.sh — PreToolUse sobre la herramienta de agentes.
 #
 # QUÉ VIGILA: la cláusula de escape en un encargo de BORRADO. Suena a prudencia
-# —"si al medir encontrás que sí se usa, no lo borres"— y funciona como veto: el
+# —"si al medir encuentras que sí se usa, no lo borres"— y funciona como veto: el
 # agente delegado mide, encuentra un uso vivo, y conserva lo que había que
 # eliminar. El encargo se anula a sí mismo sin que nadie lo note.
 #
@@ -69,7 +69,7 @@ La regla del dueño, repetida: «se elimina, no se renombra, no se traduce, se v
 · «aunque lo validara se va, NO importa si se usa» · «primero rompe y luego repara».
 
 Un uso vivo NO es razón para conservar: es el trabajo a reparar después de borrar.
-Medí para saber QUÉ REPARAR, no para decidir SI borrás.
+Mide para saber QUÉ REPARAR, no para decidir SI borras.
 
 El ÚNICO límite legítimo no es «se usa» sino «el negocio se cae» (p.ej. perder
 datos que la operación en producción necesita). Romper código ≠ romper el negocio."

@@ -105,7 +105,7 @@ El daño no es la frase: es el trabajo que se levanta encima. Un supuesto falso
 en un briefing se convierte en código, en tests que lo confirman, y en horas de
 corrección cuando alguien lo mide.
 
-NO hay variable de override. Si no lo mediste, escribilo — "no lo medí" es una
+NO hay variable de override. Si no lo mediste, escríbelo — "no lo medí" es una
 frase honesta y deja que quien reciba el encargo lo mida.
 EOF
 exit 2
