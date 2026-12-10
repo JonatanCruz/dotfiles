@@ -1,7 +1,6 @@
 ---
 name: backlog
 description: "Parte un objetivo en 10-15 historias verticales de una línea, tras medir el sistema completo. Sin criterios ni implementación."
-disable-model-invocation: true
 ---
 
 # Backlog
@@ -28,13 +27,16 @@ construir nada. El dueño trae el objetivo y decide; tú mides, ordenas y partes
   Terraform, luego prod").
 - **Sin historias técnicas sueltas.** La infraestructura se construye dentro de la primera
   historia que la necesita.
+- **La primera historia es el esqueleto:** la parte más pequeña del objetivo, de punta a
+  punta hasta producción. Prueba el camino completo antes de repetirlo.
 - **Pocas historias:** 10-15 como máximo. Una línea cada una, sin criterios ni estimación.
 - **Condición de fin del objetivo**, en una línea y verificable.
 
 ## Dónde vive
 
 En el tracker del proyecto (en GitHub: un milestone por objetivo, una issue por historia),
-no en un archivo. Se reporta desde ahí, nunca de memoria.
+no en un archivo. El inventario va en la descripción del milestone. Se reporta desde ahí,
+nunca de memoria.
 
 ## Formato
 

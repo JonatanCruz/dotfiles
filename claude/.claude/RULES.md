@@ -28,7 +28,10 @@
 - Un objetivo se trabaja con `/backlog` → `/historia` → `/par`: historias verticales que
   terminan en producción, una a la vez.
 - Un objetivo a la vez. Lo que aparece y no es de la historia en curso va al backlog como
-  propuesta; sólo el dueño lo mueve.
+  propuesta; sólo el dueño lo mueve. Excepción: lo que bloquea la historia en curso o es
+  urgente (CVE, CI roto, producción caída) se atiende en su propia rama, avisando al dueño
+  en ese momento.
+- El agente sigue estos comandos al trabajar, aunque el dueño no los invoque.
 - El avance se reporta desde el tracker (milestone e issues), no de memoria.
 - Lo que el dueño pide completo se entrega completo. Lo que se deja fuera se dice en el
   mensaje, con la razón, antes de entregarlo.
@@ -46,8 +49,8 @@
 - El encargo dice qué hacer, qué desenlaces cubrir y qué leer; no repite los
   lineamientos. El reporte, en pocas líneas.
 - El detractor se reserva para lo significativo: un concepto nuevo, un contrato entre
-  piezas, identidad, dinero o algo irreversible. Una ronda; si no converge, se parte la
-  historia.
+  piezas, identidad, dinero o algo irreversible. Una ronda: lo bloqueante se rediseña en
+  ella o va al dueño con la medición.
 
 ### Trabajo con agentes
 - El paso rojo se ve fallar antes de implementar.

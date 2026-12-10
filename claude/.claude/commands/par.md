@@ -1,12 +1,11 @@
 ---
 name: par
 description: "Construye una historia aprobada con TDD: lista de tests aprobada, un test rojo → código mínimo → verde, y se detiene en condiciones fijas."
-disable-model-invocation: true
 ---
 
 # Par
 
-Tú escribes el código; el dueño navega. Una historia a la vez.
+El agente construye; el dueño navega. Una historia a la vez.
 
 ## 1. Revisión
 
@@ -18,16 +17,17 @@ Tú escribes el código; el dueño navega. Una historia a la vez.
 - De los criterios sale **la lista de tests: sólo nombres**, con el nivel al que se prueba
   cada uno (el más alto práctico). Lo que no se automatiza se marca **verificación manual**.
 - El dueño aprueba la lista: es la especificación.
-- Si el proyecto lo pide, los tests los escribe un agente distinto del que implementa, y
-  el que implementa no los modifica.
+- Los tests los escribe un agente distinto del que implementa, y el que implementa no los
+  modifica (`RULES.md` §Trabajo con agentes).
 
 ## 3. Ciclo
 
 Un paso = un test de la lista:
 
-1. Escribe el test.
-2. Córrelo y **muestra que falla** (rojo).
-3. Escribe el **código mínimo** que lo hace pasar. Nada que el test no exija.
+1. El agente de tests escribe el test.
+2. Se corre y **se ve fallar** (rojo).
+3. El implementador escribe el **código mínimo** que lo hace pasar. Nada que el test no
+   exija.
 4. Corre los tests y muestra que pasan (verde).
 
 Avanza la lista sin pedir permiso en cada test. Al terminar la historia, o al detenerte,

@@ -1,7 +1,6 @@
 ---
 name: historia
 description: "Refina UNA historia del backlog: ≤3 criterios Dado/Cuando/Entonces, plan de ≤5 puntos y Fuera de alcance, para aprobación del dueño."
-disable-model-invocation: true
 ---
 
 # Historia
@@ -18,9 +17,10 @@ Se refina una sola historia, justo antes de construirla. Tú propones; el dueño
 3. **Más de 3 criterios → se parte.** Entrega las historias nuevas en formato de backlog
    para el tracker y sigue con la primera.
 4. **Plan de 5 puntos como máximo**, sin código. Cómo atraviesa las capas y los ambientes.
-5. **Contrapeso, sólo si es significativo** (contrato entre piezas, dinero, identidad,
-   algo irreversible): un detractor que no escribió el plan, **una ronda**. Si no
-   converge, la historia se parte.
+5. **Contrapeso, sólo si es significativo** (concepto nuevo, contrato entre piezas,
+   dinero, identidad, algo irreversible): un detractor que no escribió el plan, **una
+   ronda**. Lo bloqueante se rediseña en esa ronda o va al dueño con la medición; no hay
+   segunda ronda.
 6. **Espera la aprobación del dueño.**
 
 ## Reglas
