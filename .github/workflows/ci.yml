@@ -610,8 +610,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           JOBS_URL: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
         run: |
-          jobs=$(gh api --paginate "$JOBS_URL" --jq '.jobs[] | select(.name != "CI Summary")
-            | {name, conclusion, adquirido: ((.runner_name // "") != "")}' | jq -s .)
+          # `needs` garantiza que los jobs terminaron, pero la API puede tardar unos
+          # segundos en reflejarlo (conclusion null): se reintenta hasta 60 s.
+          for intento in $(seq 1 12); do
+            jobs=$(gh api --paginate "$JOBS_URL" --jq '.jobs[] | select(.name != "CI Summary")
+              | {name, status, conclusion, adquirido: ((.runner_name // "") != "")}' | jq -s .)
+            pendientes=$(echo "$jobs" | jq '[.[] | select(.status != "completed")] | length')
+            [ "$pendientes" -eq 0 ] && break
+            echo "La API aún muestra $pendientes job(s) sin terminar (intento $intento); espero 5 s"
+            sleep 5
+          done
           [ "$(echo "$jobs" | jq length)" -gt 0 ] || { echo "✗ La API no devolvió jobs"; exit 1; }
 
           sin_runner='.conclusion == "cancelled" and (.adquirido | not) and (.name | test("macos"))'
