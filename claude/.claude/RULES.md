@@ -12,6 +12,8 @@
 - **Respetar las dependencias**: antes de usar una librería, se confirma que el proyecto
   ya la tiene.
 - **Fecha real**: las afirmaciones temporales se hacen contra la fecha del entorno.
+- **Nada se da por hecho**: cómo funciona algo o en qué estado está se afirma sólo tras
+  medirlo o leerlo en su fuente; si no, se dice "no medido".
 
 ### Git
 - `git status && git branch` antes de empezar.

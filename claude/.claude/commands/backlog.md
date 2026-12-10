@@ -11,12 +11,16 @@ construir nada. El dueño trae el objetivo y decide; tú mides, ordenas y partes
 ## Pasos
 
 1. **Escucha el objetivo.** Pregunta lo que falte; no lo rellenes.
-2. **Mide el sistema completo antes de partir.** Inventario de todo lo que el objetivo
-   toca (servicios, llamadas, ambientes, datos), con archivo:línea. Lo que no se mide aquí
-   aparece tarde y desborda el objetivo.
-3. **Pregunta las decisiones caras de cambiar después** (cómo se despliega a producción,
+2. **Lee la memoria del proyecto** (Engram: `mem_search` del objetivo y de cada pieza que
+   toca): las decisiones y órdenes del dueño que siguen vigentes condicionan el backlog.
+3. **Mide el sistema completo antes de partir.** Inventario de todo lo que el objetivo
+   toca (servicios, llamadas, ambientes, datos), con archivo:línea. Incluye qué versión
+   sirve producción y qué impide llevar la rama principal hasta ella: el objetivo se
+   planea sobre esa distancia. Lo que no se mide aquí aparece tarde y desborda el
+   objetivo.
+4. **Pregunta las decisiones caras de cambiar después** (cómo se despliega a producción,
    un contrato público, un dato irreversible). Sólo identifícalas; el dueño decide.
-4. **Propón el backlog.** El dueño lo ajusta y lo aprueba.
+5. **Propón el backlog.** El dueño lo ajusta y lo aprueba.
 
 ## Reglas
 
@@ -28,7 +32,8 @@ construir nada. El dueño trae el objetivo y decide; tú mides, ordenas y partes
 - **Sin historias técnicas sueltas.** La infraestructura se construye dentro de la primera
   historia que la necesita.
 - **La primera historia es el esqueleto:** la parte más pequeña del objetivo, de punta a
-  punta hasta producción. Prueba el camino completo antes de repetirlo.
+  punta hasta producción, código e infraestructura. Prueba el camino completo antes de
+  repetirlo.
 - **Pocas historias:** 10-15 como máximo. Una línea cada una, sin criterios ni estimación.
 - **Condición de fin del objetivo**, en una línea y verificable.
 

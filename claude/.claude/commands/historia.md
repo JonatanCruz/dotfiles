@@ -9,8 +9,9 @@ Se refina una sola historia, justo antes de construirla. Tú propones; el dueño
 
 ## Pasos
 
-1. **Lee la historia**, el código actual y las instrucciones del proyecto (CLAUDE.md, ADR
-   que toca). Mide lo que la historia afecta; no lo supongas.
+1. **Lee la historia**, la memoria del proyecto sobre lo que toca (Engram: `mem_search`),
+   el código actual y las instrucciones del proyecto (CLAUDE.md, ADR que toca). Mide lo
+   que la historia afecta; no lo supongas.
 2. **Criterios de aceptación** en Dado/Cuando/Entonces. Dicen *qué* se obtiene, nunca
    *cómo*. El último criterio es siempre el de producción: la historia termina cuando
    funciona en producción, no cuando se mergea.
