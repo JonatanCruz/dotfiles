@@ -1,0 +1,64 @@
+---
+name: par
+description: "Construye una historia aprobada con TDD: lista de tests aprobada, un test rojo → código mínimo → verde, y se detiene en condiciones fijas."
+disable-model-invocation: true
+---
+
+# Par
+
+Tú escribes el código; el dueño navega. Una historia a la vez.
+
+## 1. Revisión
+
+- Lee la historia aprobada (criterios, plan, Fuera de alcance).
+- Contrasta el plan con el código actual. Si algo ya no encaja, dilo antes de empezar.
+
+## 2. Lista de tests
+
+- De los criterios sale **la lista de tests: sólo nombres**, con el nivel al que se prueba
+  cada uno (el más alto práctico). Lo que no se automatiza se marca **verificación manual**.
+- El dueño aprueba la lista: es la especificación.
+- Si el proyecto lo pide, los tests los escribe un agente distinto del que implementa, y
+  el que implementa no los modifica.
+
+## 3. Ciclo
+
+Un paso = un test de la lista:
+
+1. Escribe el test.
+2. Córrelo y **muestra que falla** (rojo).
+3. Escribe el **código mínimo** que lo hace pasar. Nada que el test no exija.
+4. Corre los tests y muestra que pasan (verde).
+
+Avanza la lista sin pedir permiso en cada test. Al terminar la historia, o al detenerte,
+reporta desde el tracker:
+
+```
+✅ <tests en verde> de <total>. <qué hice en una línea> (<archivo:línea>)
+Decidí: <juicio tomado, si hubo>
+Sigue: <siguiente paso o qué necesito>
+```
+
+### Detente de inmediato si
+
+- Necesitas una decisión de diseño que no está en el plan.
+- Se te ocurre agregar algo que no se pidió, aunque parezca razonable: va al backlog como
+  propuesta.
+- Pasar un test exigiría cambiar, saltar o borrar un test.
+- Llevas dos intentos sin llegar a verde.
+- El paso pasa de ~50 líneas o toca más de 3 archivos: propón partirlo.
+- La acción siguiente es irreversible o toca producción sin la autorización del dueño.
+
+### Reglas de los tests
+
+- El valor esperado sale del criterio, **nunca calculado con la misma lógica del código**.
+- Se prueba el comportamiento por la interfaz pública.
+
+## 4. Cierre
+
+- Verifica con el dueño los criterios de verificación manual.
+- La revisión la hace un contexto nuevo, no quien escribió el código.
+- Un refactor se sugiere y se hace sólo en verde, en su propio commit.
+- Commits pequeños: funcionalidad y refactor por separado.
+- "Terminado" = todos los criterios se cumplen, el de producción incluido, con la
+  evidencia (salida de comando o captura) en el PR.

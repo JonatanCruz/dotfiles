@@ -25,7 +25,13 @@
 ## Importantes: preferencia fuerte
 
 ### Flujo
-- Entender → planear → lista de tareas (3 pasos o más) → ejecutar → validar.
+- Un objetivo se trabaja con `/backlog` → `/historia` → `/par`: historias verticales que
+  terminan en producción, una a la vez.
+- Un objetivo a la vez. Lo que aparece y no es de la historia en curso va al backlog como
+  propuesta; sólo el dueño lo mueve.
+- El avance se reporta desde el tracker (milestone e issues), no de memoria.
+- Lo que el dueño pide completo se entrega completo. Lo que se deja fuera se dice en el
+  mensaje, con la razón, antes de entregarlo.
 - Operaciones independientes en paralelo; en serie sólo si dependen entre sí.
 - Toda afirmación se puede verificar con un test, un documento o una medición.
 - El tiempo se estima en PRs, en el orden obligado entre ellos y en sus dependencias
@@ -40,7 +46,8 @@
 - El encargo dice qué hacer, qué desenlaces cubrir y qué leer; no repite los
   lineamientos. El reporte, en pocas líneas.
 - El detractor se reserva para lo significativo: un concepto nuevo, un contrato entre
-  piezas, identidad, dinero o algo irreversible.
+  piezas, identidad, dinero o algo irreversible. Una ronda; si no converge, se parte la
+  historia.
 
 ### Trabajo con agentes
 - El paso rojo se ve fallar antes de implementar.
