@@ -154,7 +154,7 @@ return {
 
 - Lazy.nvim detecta el cambio automáticamente
 - Abre Neovim → el plugin se instalará
-- O ejecuta `:Lazy sync` manualmente
+- O ejecuta `:Lazy install` manualmente
 
 **5. Registrar en Which-key (si usa `<leader>`)**
 

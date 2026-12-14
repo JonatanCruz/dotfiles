@@ -209,7 +209,7 @@ Usa el evento apropiado:
 
 1. Guarda el archivo
 2. Reinicia Neovim o ejecuta `:source %`
-3. Ejecuta `:Lazy sync` si agregaste un nuevo plugin
+3. Ejecuta `:Lazy install` si agregaste un nuevo plugin
 4. Verifica que funcione correctamente
 5. Revisa `:checkhealth` para problemas
 

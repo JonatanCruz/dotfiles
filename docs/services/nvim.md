@@ -399,8 +399,8 @@ Frameworks soportados: Jest y Vitest con auto-deteccion.
 | Keymap | Accion |
 |---|---|
 | `<leader>pl` | Abrir Lazy |
-| `<leader>ps` | Sync plugins |
-| `<leader>pu` | Actualizar plugins |
+| `<leader>ps` | Plugins en los commits de lazy-lock.json (`:Lazy restore`) |
+| `<leader>pu` | Actualizar plugins (reescribe lazy-lock.json) |
 | `<leader>pc` | Limpiar plugins no usados |
 | `<leader>pp` | Perfil de tiempo de inicio |
 | `<leader>pm` | Abrir Mason |
@@ -421,8 +421,8 @@ Frameworks soportados: Jest y Vitest con auto-deteccion.
 | Comando | Descripcion |
 |---|---|
 | `:Lazy` | Abrir gestor de plugins |
-| `:Lazy sync` | Instalar, actualizar y limpiar plugins |
-| `:Lazy update` | Actualizar plugins |
+| `:Lazy restore` | Plugins en los commits de lazy-lock.json (uso normal en cada máquina) |
+| `:Lazy update` | Actualizar plugins: reescribe lazy-lock.json; en una sola máquina y por PR |
 | `:Lazy clean` | Eliminar plugins no usados |
 | `:Lazy profile` | Ver tiempos de carga |
 | `:Mason` | Abrir gestor de LSP servers |

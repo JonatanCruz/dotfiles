@@ -12,7 +12,7 @@ Configuración completa de debugging interactivo para Neovim con soporte para No
 
 2. **Instalar plugins en Neovim:**
    ```
-   :Lazy sync
+   :Lazy restore
    ```
 
 3. **Instalar debug adapter con Mason:**
@@ -151,7 +151,7 @@ Todos los comandos de debugging comienzan con `<leader>d` (Space + d):
 
 ### Plugin no carga
 ```
-:Lazy sync
+:Lazy restore
 :checkhealth dap
 ```
 
