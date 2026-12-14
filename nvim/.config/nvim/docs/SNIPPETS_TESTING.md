@@ -6,7 +6,7 @@ Guía de testing para verificar que todos los snippets funcionan correctamente.
 
 1. Reinicia Neovim o ejecuta:
    ```vim
-   :Lazy sync
+   :Lazy restore
    :source ~/.config/nvim/init.lua
    ```
 

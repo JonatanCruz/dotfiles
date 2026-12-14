@@ -45,7 +45,7 @@ return {
 }
 ```
 
-Reiniciar Neovim → `:Lazy sync`
+Reiniciar Neovim → `:Lazy install`
 
 #### 2. Tmux
 
@@ -657,7 +657,7 @@ return {
 nvim
 
 # Lazy.nvim detecta cambios automáticamente
-:Lazy sync
+:Lazy install
 
 # O manualmente:
 :Lazy install  # Instalar plugins nuevos

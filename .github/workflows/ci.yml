@@ -239,7 +239,9 @@ jobs:
       - name: Install plugins
         run: |
           echo "📦 Instalando plugins (la salida no decide el resultado)..."
-          nvim --headless "+Lazy! sync" -c "quitall" 2>&1 | tail -20 || true
+          # restore, no sync: se prueba la config con los commits de lazy-lock.json,
+          # los mismos que instala cada máquina; sync probaría las últimas versiones.
+          nvim --headless "+Lazy! restore" -c "quitall" 2>&1 | tail -20 || true
           echo "✓ Instalación de plugins completada"
 
       - name: Test Neovim config load

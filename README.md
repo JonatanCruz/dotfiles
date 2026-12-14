@@ -256,7 +256,7 @@ Full documentation: **[docs/](docs/README.md)**
 mv ~/.config/nvim ~/.config/nvim.backup && stow nvim
 
 # Neovim plugins not loading
-nvim -c "Lazy sync"
+nvim -c "Lazy restore"
 
 # Zsh not default shell
 chsh -s $(which zsh)  # then logout/login

@@ -19,7 +19,7 @@ nvim
 
 Dentro de Neovim:
 ```vim
-:Lazy sync
+:Lazy restore
 ```
 
 **Verificar:** Neogen debe aparecer en la lista y descargarse automáticamente.

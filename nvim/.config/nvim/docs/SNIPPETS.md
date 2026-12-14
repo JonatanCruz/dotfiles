@@ -254,7 +254,7 @@ Para probar los snippets:
 **Los snippets no se cargan:**
 - Verifica que `require("snippets").load()` esté en `lua/plugins/coding/cmp.lua`
 - Reinicia Neovim completamente
-- Ejecuta `:Lazy sync` para sincronizar plugins
+- Ejecuta `:Lazy restore` para dejar los plugins en los commits del lock
 
 **Los snippets no se expanden:**
 - Verifica que estés en modo INSERT
