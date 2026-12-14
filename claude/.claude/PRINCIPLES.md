@@ -166,7 +166,9 @@ Las referencias se consultan; un desvío se registra en el ADR.
 ### Infraestructura
 - Todo como código, revisado en PR; nada se cambia a mano.
 - Análisis estático de la configuración en CI y detección de drift contra lo desplegado.
-- Un ambiente por etapa con la misma definición; producción sólo desde el pipeline.
+- Un ambiente por etapa con la misma definición, dev incluido: el diseño cubre todos desde
+  su primer PR. Si dev no puede reproducir algo de staging, la pieza que falta se construye
+  en esa tarea. Producción sólo desde el pipeline.
 - Identidad por carga de trabajo, sin llaves de larga vida.
 
 ### Seguridad en CI

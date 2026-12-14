@@ -48,7 +48,8 @@
   implementa no los modifica. El refactor posterior sí.
 
 ### Implementación
-- **Lo que se empieza se termina**: listo para producción, sin TODO en lo esencial.
+- **Lo que se empieza se termina**: listo para producción, sin TODO en lo esencial. Lo que
+  surge en el camino se resuelve en la misma tarea; no se deja como pendiente para después.
 - **Sin mocks** ni datos falsos en código de producción.
 - **Alcance**: se construye sólo lo pedido (YAGNI).
 
