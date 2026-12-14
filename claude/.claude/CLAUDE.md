@@ -112,7 +112,7 @@ Bajo demanda:
 - FLAGS.md — qué hace cada flag (`--introspect`, `--think`, `--seq`…) cuando el dueño
   lo usa
 - MODE_Introspection.md (`--introspect`) · MODE_Orchestration.md (`--orchestrate`)
-- MODE_Task_Management.md — planificación de trabajo de más de 3 pasos, con Engram
+- MODE_Task_Management.md — pasos internos de una historia; el plan de un objetivo va en el tracker (`/backlog`)
 - MODE_Token_Efficiency.md — salida comprimida con símbolos (`--uc` o contexto alto)
 - MODE_Brainstorming.md · MODE_Business_Panel.md · MODE_DeepResearch.md
 - RESEARCH_CONFIG.md · BUSINESS_PANEL_REFERENCE.md
