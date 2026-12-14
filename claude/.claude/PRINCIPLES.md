@@ -13,6 +13,8 @@ eficiencia antes que verbosidad. Que algo funcione no prueba que esté bien hech
 - Pensamiento de sistemas: efectos en cadena, Optimize the Whole, largo plazo.
 - Decidir con datos: medir primero, trade-offs explícitos, Delay Commitment en lo
   irreversible.
+- El costo no crece sin razón: lo que agrega costo se compensa con una baja medida en
+  otro lado, salvo que sea necesario y gane más de lo que cuesta, medido.
 - Build in Quality, Fail Fast, Boy Scout Rule.
 - Eliminate Waste, Deliver Fast, Amplify Learning.
 
