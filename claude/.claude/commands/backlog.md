@@ -1,60 +1,78 @@
 ---
 name: backlog
-description: "Parte un objetivo en 10-15 historias verticales de una línea, tras medir el sistema completo. Sin criterios ni implementación."
+description: "Parte un objetivo en un mapa de historias: columna vertebral de punta a punta, cortes con su resultado (el esqueleto primero), 10-15 historias verticales de una línea y los spikes de lo desconocido. Sin criterios ni implementación."
 ---
 
 # Backlog
 
-Un objetivo (una migración, una funcionalidad, un frente) se parte en historias antes de
-construir nada. El dueño trae el objetivo y decide; tú mides, ordenas y partes.
+Un objetivo (una funcionalidad, un frente, una migración) se mapea antes de construir nada.
+El dueño trae el objetivo y decide; tú escuchas, mapeas y partes. Las reglas del flujo
+están en `RULES.md` §Flujo.
 
 ## Pasos
 
-1. **Escucha el objetivo.** Pregunta lo que falte; no lo rellenes.
-2. **Lee la memoria del proyecto** (Engram: `mem_search` del objetivo y de cada pieza que
-   toca): las decisiones y órdenes del dueño que siguen vigentes condicionan el backlog.
-3. **Mide el sistema completo antes de partir.** Inventario de todo lo que el objetivo
-   toca (servicios, llamadas, ambientes, datos), con archivo:línea. Incluye qué versión
-   sirve producción y qué impide llevar la rama principal hasta ella: el objetivo se
-   planea sobre esa distancia. Lo que no se mide aquí aparece tarde y desborda el
-   objetivo.
-4. **Pregunta las decisiones caras de cambiar después** (cómo se despliega a producción,
-   un contrato público, un dato irreversible). Sólo identifícalas; el dueño decide.
-5. **Propón el backlog.** El dueño lo ajusta y lo aprueba.
+1. **Escucha el objetivo.** Lo que falte se pregunta, no se rellena. Aquí no se discute
+   arquitectura, stack, patrones ni implementación.
+2. **Lee la memoria del proyecto** (Engram: `mem_search` del objetivo). Cada decisión o
+   regla del dueño vigente que condiciona el mapa se cita con su número.
+3. **Columna vertebral.** Las actividades que recorre quien recibe el valor, de punta a
+   punta y en orden, una línea cada una, con su fuente (contrato, alcance, ADR o regla
+   del dueño). Va a lo ancho y poco profundo: sin `archivo:línea`.
+4. **Distancia a producción.** Qué versión sirve producción y qué la separa de la rama
+   principal, medido. El esqueleto tiene que recorrerla.
+5. **Lo desconocido.** Lo que impide ordenar o partir una actividad es un spike (`RULES.md`
+   §Flujo), con su pregunta y la historia a la que precede.
+6. **Decisiones caras de cambiar** (cómo se despliega a producción, un contrato público, un
+   dato irreversible): sólo identifícalas; el dueño decide.
+7. **Cortes.** El primero es el **esqueleto**: el caso más delgado que cruza toda la
+   columna vertebral hasta producción, con la infraestructura que necesita. Los demás
+   agregan profundidad. Cada corte nombra el resultado que entrega; el último es el cierre.
+8. **Propón el mapa.** El dueño lo ajusta y lo aprueba.
 
 ## Reglas
 
-- **No inventes requisitos.** Sólo partes lo que el dueño pidió o lo que el inventario
-  muestra que el objetivo exige. Un hueco se pregunta.
-- **Cada historia es vertical:** atraviesa código, infraestructura y cada ambiente hasta
-  producción, y entrega valor sola. Nunca se parte por capa ("primero el código, luego el
-  Terraform, luego prod").
-- **Sin historias técnicas sueltas.** La infraestructura se construye dentro de la primera
-  historia que la necesita.
-- **La primera historia es el esqueleto:** la parte más pequeña del objetivo, de punta a
-  punta hasta producción, código e infraestructura. Prueba el camino completo antes de
-  repetirlo.
-- **Pocas historias:** 10-15 como máximo. Una línea cada una, sin criterios ni estimación.
+- **No inventes requisitos.** Sólo mapeas lo que el dueño pidió o lo que el objetivo exige
+  según su fuente. Un hueco se pregunta.
+- **Cada historia es vertical**: cambia un comportamiento que se observa, atraviesa todas
+  las capas hasta producción y entrega valor sola. Nunca se parte por capa.
+- **El actor nunca es el desarrollador ni el sistema.** Una tarjeta sin comportamiento
+  observable ("prod declara X", "el deploy crea Y") es una tarea: se combina con la
+  primera historia que la necesita.
+- **Objetivo técnico** (migración, refactor de infraestructura): el objetivo dice su valor
+  (riesgo o costo que baja), la columna vertebral son los flujos que el cambio toca, y cada
+  historia se escribe como el comportamiento nuevo de un flujo, observable en producción,
+  sin actor.
+- **Pocas historias**: 10-15 como máximo, una línea cada una, sin criterios ni estimación.
 - **Condición de fin del objetivo**, en una línea y verificable.
 
 ## Dónde vive
 
-En el tracker del proyecto (en GitHub: un milestone por objetivo, una issue por historia),
-no en un archivo. El inventario va en la descripción del milestone. Se reporta desde ahí,
-nunca de memoria.
+En el tracker (en GitHub: un milestone por objetivo, una issue por historia y por spike),
+no en un archivo. El mapa va en la descripción del milestone. El avance se reporta desde
+ahí, nunca de memoria.
 
-## Formato
+## Formato (descripción del milestone)
 
 ```markdown
 ## Objetivo
-<una o dos líneas: qué y para quién>
+<qué y para quién; en un objetivo técnico, el riesgo o costo que baja>
 Termina cuando: <condición verificable>
-Decisiones caras: <las que apliquen, con la del dueño, o "ninguna">
+Distancia a producción: <qué sirve prod y qué la separa de la rama principal, con fecha>
+Decisiones caras: <las que apliquen, con la decisión del dueño, o "ninguna">
 
-## Backlog
-1. Como <actor>, quiero <acción>, para <beneficio>.
-2. Como <actor>, quiero <acción>, para <beneficio>. Requiere: #1
+## Columna vertebral
+1. <actividad> — fuente: <contrato §, alcance, ADR, Engram #N>
+
+## Cortes
+### Esqueleto — <resultado>
+- #<issue> <prefijo> 1: Como <actor>, quiero <acción>, para <beneficio>.
+### <Corte> — <resultado>
+- #<issue> <prefijo> 2: <en un objetivo técnico: el flujo y su comportamiento en prod>. Requiere: <prefijo> 1
+### Cierre — <resultado>
+
+## Spikes
+- #<issue> <pregunta>. Límite: <medio día a dos días>. Antes de: <prefijo> <N>.
+
+## Propuestas (decide el dueño)
+- <alcance nuevo, con la evidencia de por qué no se vio al mapear>
 ```
-
-Lo que aparezca después y no sea de una historia en curso se agrega al final como
-**propuesta**; sólo el dueño la mueve al backlog.
