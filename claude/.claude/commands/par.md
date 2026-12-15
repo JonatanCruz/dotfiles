@@ -9,13 +9,13 @@ El agente construye; el dueño navega. Una historia a la vez.
 
 ## 1. Revisión
 
-- Lee la historia aprobada (criterios, plan, Fuera de alcance).
+- Lee la historia aprobada: criterios, plan y Fuera de alcance.
 - Contrasta el plan con el código actual. Si algo ya no encaja, dilo antes de empezar.
 
 ## 2. Lista de tests
 
-- De los criterios sale **la lista de tests: sólo nombres**, con el nivel al que se prueba
-  cada uno (el más alto práctico). Lo que no se automatiza se marca **verificación manual**.
+- De los criterios sale **la lista de tests: sólo nombres**, cada uno con el nivel al que se
+  prueba (el más alto práctico). Lo que no se automatiza se marca **verificación manual**.
 - El dueño aprueba la lista: es la especificación.
 - Los tests los escribe un agente distinto del que implementa, y el que implementa no los
   modifica (`RULES.md` §Trabajo con agentes).
@@ -39,11 +39,13 @@ Decidí: <juicio tomado, si hubo>
 Sigue: <siguiente paso o qué necesito>
 ```
 
+Lo que aparece en el camino sigue `RULES.md` §Flujo: si un criterio lo exige, es de la
+historia.
+
 ### Detente de inmediato si
 
 - Necesitas una decisión de diseño que no está en el plan.
-- Se te ocurre agregar algo que no se pidió, aunque parezca razonable: va al backlog como
-  propuesta.
+- Lo que aparece cambia el plan aprobado, o no lo exige ningún criterio.
 - Pasar un test exigiría cambiar, saltar o borrar un test.
 - Llevas dos intentos sin llegar a verde.
 - El paso pasa de ~50 líneas o toca más de 3 archivos: propón partirlo.

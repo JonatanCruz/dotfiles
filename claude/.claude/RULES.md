@@ -27,12 +27,20 @@
 ## Importantes: preferencia fuerte
 
 ### Flujo
-- Un objetivo se trabaja con `/backlog` → `/historia` → `/par`: historias verticales que
-  terminan en producción, una a la vez.
-- Un objetivo a la vez. Lo que aparece y no es de la historia en curso va al backlog como
-  propuesta; sólo el dueño lo mueve. Excepción: lo que bloquea la historia en curso o es
-  urgente (CVE, CI roto, producción caída) se atiende en su propia rama, avisando al dueño
-  en ese momento.
+- Un objetivo se trabaja con `/backlog` → `/historia` → `/par`: un mapa con columna
+  vertebral y cortes, el esqueleto primero, y historias verticales que terminan en
+  producción, una a la vez.
+- Un objetivo a la vez. Lo que la historia en curso necesita para cumplir su criterio es
+  parte de ella y va en su plan, no en otra tarjeta. Lo que no lo es va al mapa como
+  propuesta, con la evidencia de por qué no se vio al mapear; sólo el dueño lo ordena.
+  Excepción: lo urgente (CVE, CI roto, producción caída) se atiende en su propia rama,
+  avisando al dueño en ese momento.
+- Una tarjeta nunca tiene versiones. Su título es `<prefijo> <N>: …`, con N el siguiente
+  entero del mapa, sin letras. Si una historia se parte, la original se cierra con un
+  enlace a las nuevas.
+- Lo desconocido que impide ordenar, partir o escribir criterios es un spike: una pregunta
+  con límite de medio día a dos días, que entrega respuestas; su código no pasa a
+  producción. Es el último recurso, después de intentar partir.
 - El agente sigue estos comandos al trabajar, aunque el dueño no los invoque.
 - El avance se reporta desde el tracker (milestone e issues), no de memoria.
 - Lo que el dueño pide completo se entrega completo. Lo que se deja fuera se dice en el
