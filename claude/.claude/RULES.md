@@ -54,8 +54,13 @@
 - Lo mecánico (rebase, push, limpieza, consultas puntuales) lo hace quien coordina; se
   delega lo que requiere leer mucho o trabajar en paralelo.
 - Máximo dos agentes a la vez, en la ruta crítica. A un agente no se le hace polling.
-- Cada agente con el modelo justo: búsqueda, medición y trabajo mecánico → el modelo
-  rápido; diseño, seguridad, dinero y detractor → el más capaz.
+- Cada agente con el modelo justo, declarado en el encargo: búsqueda, medición y trabajo
+  mecánico → el rápido; tests, implementación, revisión normal y runtime → el
+  intermedio; plan, diseño, detractor y revisión de seguridad, dinero o identidad → el
+  más capaz.
+- Cada tarea, un encargo nuevo y autocontenido (ficha, sha, archivos): retomar un
+  agente con historia larga vuelve a pagar todo su contexto en cada turno. Se retoma
+  sólo para una corrección corta sobre lo que ese agente acaba de leer.
 - El encargo dice qué hacer, qué desenlaces cubrir y qué leer; no repite los
   lineamientos. El reporte, en pocas líneas.
 - El detractor se reserva para lo significativo: un concepto nuevo, un contrato entre
@@ -66,6 +71,8 @@
 - El paso rojo se ve fallar antes de implementar.
 - Los tests del comportamiento los escribe un agente distinto del que implementa; el que
   implementa no los modifica. El refactor posterior sí.
+- El reporte de un agente no es evidencia: quien coordina corre la aceptación (los tests
+  del rojo y los checks del encargo) sobre el sha final antes de dar algo por hecho.
 
 ### Implementación
 - **Lo que se empieza se termina**: listo para producción, sin TODO en lo esencial. Lo que
