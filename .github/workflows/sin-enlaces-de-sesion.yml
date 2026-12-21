@@ -16,8 +16,11 @@ on:
 permissions:
   contents: read
 
+# Un push revisa sólo su rango (before..sha): si se cancelara, sus commits
+# quedarían sin revisar. Por eso el grupo de un push es su commit y nada lo
+# cancela; en un PR, el push o la edición nueva cancela la revisión anterior.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
