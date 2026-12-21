@@ -132,8 +132,11 @@ Completeness" section. To check by hand, `stow -n -v <pkg> | grep ^LINK` — wit
 nvim
 :Lazy
 
-# Sync all plugins (install/update)
-:Lazy sync
+# Plugins at the commits pinned in lazy-lock.json (every machine)
+:Lazy restore
+
+# Update plugins: rewrites lazy-lock.json, so do it on one machine and commit it via PR
+:Lazy update
 
 # Clean unused plugins
 :Lazy clean
@@ -235,7 +238,8 @@ return {
 }
 ```
 
-Lazy.nvim auto-detects changes and prompts to sync.
+Lazy.nvim auto-detects changes and installs the new plugin; commit the lazy-lock.json
+entry it adds.
 
 ### Adding New LSP Servers
 

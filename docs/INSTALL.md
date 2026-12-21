@@ -204,7 +204,7 @@ Al abrir Neovim por primera vez:
 
 **Comandos útiles**:
 ```vim
-:Lazy sync      " Sincronizar todos los plugins
+:Lazy restore   " Plugins en los commits de lazy-lock.json
 :Mason          " Abrir gestor de LSP servers
 :checkhealth    " Verificar configuración
 ```
@@ -357,7 +357,7 @@ rm -rf ~/.cache/nvim
 
 # Abrir Neovim - se reinstalará todo
 nvim
-:Lazy sync
+:Lazy restore
 ```
 
 ### Error: "Fuente con símbolos rotos"
@@ -457,7 +457,7 @@ stow -R */
 
 # Actualizar plugins de Neovim
 nvim
-:Lazy sync
+:Lazy update  " reescribe lazy-lock.json: súbelo por PR
 
 # Actualizar plugins de Tmux
 # Dentro de tmux: Ctrl+s + U

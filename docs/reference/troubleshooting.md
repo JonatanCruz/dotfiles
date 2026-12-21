@@ -119,7 +119,7 @@ rm -rf ~/.local/share/nvim ~/.cache/nvim
 nvim  # Lazy.nvim se instalará automáticamente
 
 # Verificar errores de sintaxis
-nvim --headless "+Lazy! sync" +qa
+nvim --headless "+Lazy! restore" +qa
 ```
 
 ### Problema: "E5108: Error executing lua"
@@ -1072,8 +1072,8 @@ source ~/.config/zsh/.zshrc
   lazy = false,
 }
 
-" Sincronizar plugins
-:Lazy sync
+" Plugins en los commits de lazy-lock.json
+:Lazy restore
 ```
 
 **Paso 2: Verificar en Tmux**

@@ -19,7 +19,8 @@ cd ~/dotfiles && stow nvim
 nvim
 
 # Manage plugins
-# :Lazy sync - Install/update all
+# :Lazy restore - Plugins at the commits pinned in lazy-lock.json
+# :Lazy update - Update plugins (rewrites lazy-lock.json: commit it via PR)
 # :Mason - Install LSP servers
 ```
 

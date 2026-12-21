@@ -339,7 +339,7 @@ nvim
 # Espera a que termine (1-2 minutos)
 
 # Comandos útiles en Neovim:
-# :Lazy sync      - Sincronizar plugins
+# :Lazy restore   - Plugins en los commits de lazy-lock.json
 # :Mason          - Instalar LSP servers
 # :checkhealth    - Verificar salud de la configuración
 ```
@@ -470,7 +470,7 @@ rm -rf ~/.local/share/nvim ~/.cache/nvim
 
 # Abrir Neovim y dejar que reinstale
 nvim
-:Lazy sync
+:Lazy restore
 ```
 
 ### Tmux plugins no se instalan

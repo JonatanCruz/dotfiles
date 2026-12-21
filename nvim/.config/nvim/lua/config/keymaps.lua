@@ -162,8 +162,10 @@ map("n", "<leader>ul", "<cmd>set list!<cr>",          { desc = "󱞤 Toggle cara
 -- ============================================================================
 
 map("n", "<leader>pl", "<cmd>Lazy<cr>",         { desc = "󰏖 Lazy (plugins)" })
-map("n", "<leader>ps", "<cmd>Lazy sync<cr>",    { desc = " Sync plugins" })
-map("n", "<leader>pu", "<cmd>Lazy update<cr>",  { desc = "󰚰 Actualizar plugins" })
+-- restore deja cada plugin en el commit de lazy-lock.json (el lock versionado);
+-- sync y update lo reescriben con las últimas versiones.
+map("n", "<leader>ps", "<cmd>Lazy restore<cr>", { desc = " Plugins al lock del repo" })
+map("n", "<leader>pu", "<cmd>Lazy update<cr>",  { desc = "󰚰 Actualizar plugins (cambia el lock)" })
 map("n", "<leader>pc", "<cmd>Lazy clean<cr>",   { desc = "󰃢 Limpiar plugins" })
 map("n", "<leader>pp", "<cmd>Lazy profile<cr>", { desc = " Perfil de inicio" })
 map("n", "<leader>pm", "<cmd>Mason<cr>",        { desc = " Mason (LSP)" })
