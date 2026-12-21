@@ -12,10 +12,14 @@ on:
 permissions:
   contents: read
 
-# Un push nuevo a la misma rama/PR cancela la ejecución anterior: su resultado
-# ya no describe el código actual y solo ocupa runners.
+# En un PR, un push nuevo cancela la ejecución anterior: su resultado ya no
+# describe el código actual. En un push a una rama el grupo es el commit, así
+# que nada se cancela: cada commit integrado se prueba completo, y CI Summary
+# (if: always()) no marca en rojo un commit por jobs cancelados al integrar
+# otro PR. Un grupo por rama sin cancelar tampoco sirve: GitHub deja una sola
+# ejecución pendiente por grupo y cancela la anterior.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 env:
