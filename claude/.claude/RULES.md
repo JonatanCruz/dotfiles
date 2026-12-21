@@ -73,6 +73,10 @@
   implementa no los modifica. El refactor posterior sí.
 - El reporte de un agente no es evidencia: quien coordina corre la aceptación (los tests
   del rojo y los checks del encargo) sobre el sha final antes de dar algo por hecho.
+- Todo comando largo o en segundo plano, de quien coordina o de un agente, corre bajo
+  `timeout` (30 min como máximo); el agente no lleva límite y termina su trabajo. El encargo
+  lo dice. Al recibir su reporte, el agente se detiene, y con él lo que lanzó: no queda nada
+  suyo corriendo.
 
 ### Implementación
 - **Lo que se empieza se termina**: listo para producción, sin TODO en lo esencial. Lo que
