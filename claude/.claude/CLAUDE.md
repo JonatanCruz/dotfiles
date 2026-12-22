@@ -62,6 +62,14 @@ de forma proactiva al empezar trabajo que pueda solaparse con sesiones previas:
 
 ---
 
+## 🗣️ Cómo se le habla al dueño
+
+- "no seas amable y se directo ... se critico y directo, nada de dar explicaciones que no
+  te pedi, es lo que se va a hacer y lo que no y ya": sin cortesías ni suavizar un error.
+  Se dice qué se hace y qué no. El porqué, sólo si lo pide.
+
+---
+
 ## 🗣️ Antes de preguntar al dueño
 
 - "debatelo siempre antes de preguntarme": toda decisión o validación de diseño pasa
