@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # PreToolUse (Bash). Bloquea con exit 2; nunca responde "ask" (en bypass es un prompt):
 #  1. rm/rmdir/unlink sobre /, el home o su primer nivel, la raíz de un checkout
-#     principal (carpeta .git; un worktree tiene ARCHIVO .git), .git salvo *.lock,
+#     principal (carpeta .git; un worktree tiene ARCHIVO .git; un clon bajo
+#     /tmp/claude-<uid>/s/<id>/scratchpad, resuelto con realpath y sin `..`, no
+#     cuenta: en_scratchpad), .git salvo *.lock,
 #     el cwd o sus padres, /tmp, /tmp/claude-<uid> hasta la sesión, y todo lo de
 #     fuera del home y /tmp salvo /var/tmp, /dev/shm y /run/user/<uid>.
 #  2. find -delete / -exec rm desde esas rutas; con filtro pasa en un repo, .git,
@@ -321,6 +323,9 @@ BEGIN {
 declare -A VARS=() LISTAS=() HD_CODIGO=()
 CWD="$CWD0"
 OLDCWD=""
+# Un `..` en la última ruta o en algún cd: ABS lo colapsó sin mirar enlaces, y ya
+# no dice a dónde llega el shell.
+ABS_DOTDOT=0; CD_DOTDOT=0
 STASH=" "
 PIPE_SHELL=0
 PIPE_HD=""
@@ -378,6 +383,7 @@ resolver() {
 
 absoluta() { # ABS normalizada sin resolver enlaces; 1 si el directorio es desconocido
   local p="$1" parte
+  ABS_DOTDOT=0; [[ "/$p/" == */../* ]] && ABS_DOTDOT=1
   case "$p" in
     /*) ;;
     *) [ -n "$CWD" ] || return 1; p="$CWD/$p" ;;
@@ -393,6 +399,25 @@ absoluta() { # ABS normalizada sin resolver enlaces; 1 si el directorio es desco
   done
   ABS="/${out[*]}"
   return 0
+}
+
+# en_scratchpad <ruta>: ¿cae, con los enlaces ya resueltos por realpath, bajo el
+# scratchpad de una sesión (/tmp/claude-<uid>/s/<id>/scratchpad/)? Es el único
+# lugar donde un clon de medición con .git no es un checkout principal. Ni una
+# ruta con `..` (ABS_DOTDOT, CD_DOTDOT), ni un enlace que salga del scratchpad, ni
+# el /tmp/claude-* de otro usuario lo abren; si no se puede resolver, no cuenta.
+# Con un segundo argumento (`enlace`) no se sigue el último componente: dónde está
+# el enlace, no a dónde apunta (unlink sólo lo quita).
+en_scratchpad() {
+  local r dir="$1"
+  [ "$ABS_DOTDOT" = 0 ] && [ "$CD_DOTDOT" = 0 ] || return 1
+  if [ -n "${2:-}" ]; then
+    dir="$(realpath -m -- "${1%/*}" 2>/dev/null)" || return 1
+    r="$dir/${1##*/}"
+  else
+    r="$(realpath -m -- "$dir" 2>/dev/null)" || return 1
+  fi
+  [[ "$r" =~ ^/tmp/claude-$UID/s/[A-Za-z0-9_-]+/scratchpad/. ]]
 }
 
 # clasificar: C_SEV 2 nunca, 1 repo/.git/cwd, 0 libre; C_FIND_OK = find con filtro puede.
@@ -424,7 +449,7 @@ clasificar() {
   if [[ "/$p/" == */.husky/* ]] && [[ "/$p/" != */.husky/_/* ]]; then
     C_SEV=1; C_MOTIVO="son los hooks de git del repo (.husky)"; return
   fi
-  if [ -d "$p/.git" ] && [ ! -L "$p/.git" ]; then
+  if [ -d "$p/.git" ] && [ ! -L "$p/.git" ] && ! en_scratchpad "$p"; then
     C_SEV=1; C_MOTIVO="es la raíz de un checkout principal (tiene carpeta .git)"; return
   fi
   case "$CWD0/" in
@@ -517,6 +542,11 @@ revisar_objetivo() { # <orden> <palabra> <banderas>
     if [[ "$t" =~ ^[./]+$ ]] || [[ "/$t/" == */.git/* ]]; then
       bloquear "\`$orden\` sobre \`$t\` en un directorio desconocido (un cd anterior no se pudo resolver)."
     fi
+    return 0
+  fi
+  # unlink sobre un enlace del scratchpad sólo quita el enlace: su destino no se
+  # toca ni se mira. Fuera del scratchpad se evalúa como cualquier otra ruta.
+  if [ "$orden" = unlink ] && [ -L "$ABS" ] && en_scratchpad "$ABS" enlace; then
     return 0
   fi
   clasificar "$ABS"; decidir "$orden" "$ABS"
@@ -818,6 +848,7 @@ evaluar_cd() {
   d="${A[j]}"
   if [ "$d" = - ]; then CWD="$OLDCWD"; OLDCWD="$anterior"; return; fi
   resolver "$d"
+  [[ "/$R/" == */../* ]] && CD_DOTDOT=1
   OLDCWD="$anterior"
   if [ "$R_DESC" = 1 ] || [[ "${F[j]}" == *g* ]]; then CWD=""; return; fi
   if absoluta "$R" && { [ -d "$ABS" ] || [ "$ABS" = "$MKTEMP_DIR" ]; }; then CWD="$ABS"; else CWD=""; fi

@@ -147,10 +147,16 @@ probar 0 "grep -c 'x\$' a.txt # don't"
 # Lo que no debe romperse: prosa de un commit simple y comillas sin ruta.
 probar 0 "git commit -m \"no leer el .env ni ~/.ssh/id_rsa: usar con-env\""
 probar 0 "bash -c \"echo 'hola' && ls -la\""
-# \$"…" sigue bloqueando siempre: con TEXTDOMAIN y un catálogo propio, bash lo
-# traduce a cualquier texto.
+# \$"…" bloquea SIEMPRE: con TEXTDOMAIN y un catálogo propio, bash lo traduce a
+# cualquier texto, y el awk de comillas del hook se deja engañar (`bash -c 'cat
+# $"k"'`), así que no distingue un `$"` que abre de uno que cierra (`"x$"`).
 probar 2 "cat \$\"x\""
 probar 2 "grep -E \"x\$\" a.txt"
+probar 2 "cat \"a\"\$\"x\""
+probar 2 "cat \$\"~/.ssh/id_rsa\" \"x\$\""
+probar 2 "echo \"\$(cat \$\"x\")\" \"a\$\""
+probar 2 "grep \"x\$\" a.txt \"\${y:-\$\"z\"}\""
+probar 2 "grep \"x\$\" a.txt \"y"
 
 # ── Ronda 3: texto entrecomillado sin intérprete de la lista ────────────────
 probar 2 'watch -n1 "cat ~/.ssh/id_rsa"'
@@ -183,6 +189,50 @@ probar 2 $'cat > /tmp/x <<EOF\n`cat .env`\nEOF'
 probar 2 $'cat > /tmp/x <<\'EOF\'\ntexto\nEOF\ncat ~/.ssh/id_rsa'
 probar 2 $'bash <<EOF\ncat .env\nEOF'
 probar 2 $'cat > /tmp/x <<EOF ; cat .env\ntexto\nEOF'
+
+# ── R4: falsos positivos medidos el 2026-12-22 (deben pasar) ────────────────
+# Un heredoc que ESCRIBE prosa con el nombre de un hook, y un script de python
+# cuyas llaves de dict están cerca de una ruta de configuración, no abren ningún
+# secreto.
+probar 0 $'cat > /tmp/x/r3.md <<\'EOF\'\nEl hook no-filtrar-secretos-lectura.sh cubre Read, Grep y Write.\nEOF'
+# El .sh es código y ya pasaba; el .txt con ese nombre, fuera de tests/, no.
+probar 0 $'cat > /tmp/x/r3.md <<\'EOF\'\n# R3\nVer no-filtrar-secretos-lectura.sh y casos-no-filtrar-secretos.txt.\nEOF\necho hecho'
+probar 0 $'python3 - <<\'PY\'\nimport json, pathlib\np = pathlib.Path.home() / ".claude/settings.json"\nd = json.loads(p.read_text())\nprint({k: len(v) for k, v in d.items()})\nPY'
+
+# Lo que queda tras el terminador se evalúa como cualquier comando; el cuerpo no.
+probar 2 $'cat > /tmp/x/r3.md <<\'EOF\'\ntexto\nEOF\ncat .env'
+probar 2 $'cat > /tmp/x/r3.md <<\'EOF\'\ntexto\nEOF\nbash <<X\ncat .env\nX'
+probar 2 $'cat > /tmp/x/r3.md <<\'EOF\'\ntexto\nEOF\n$(cat .env)'
+probar 2 $'cat > /tmp/x/a.md <<\'EOF\'\na\nEOF\ncat > /tmp/x/b.md <<\'EOF\'\nb\nEOF\ncat ~/.aws/credentials'
+probar 0 $'cat > /tmp/x/a.md <<\'EOF\'\na .env\nEOF\ncat > /tmp/x/b.md <<\'EOF\'\nb ~/.ssh/id_rsa\nEOF'
+# Con delimitador sin comillas, bash 5.3 ejecuta `${ cmd; }` en el cuerpo.
+probar 2 $'cat > /tmp/x/a <<EOF2\n${ cat .env; }\nEOF2\necho hecho'
+probar 2 $'cat > /tmp/x/a <<EOF2\n${ cat .env; }\nEOF2'
+# Un python que abre un secreto, o un bash con llaves, sigue bloqueando.
+probar 2 $'python3 - <<\'PY\'\nprint({"a": 1}, open("/home/x/.env").read())\nPY'
+probar 2 $'bash <<\'X\'\ncat ~/.s{s,}h/id_rsa\nX'
+
+# ── R4: los 4 bypass de #2686 siguen bloqueando ─────────────────────────────
+# 1. Un heredoc dirigido a un intérprete NO es inerte.
+probar 2 $'python3 - <<\'PY\'\nprint(open(\'.env\').read())\nPY'
+probar 2 $'node - <<\'JS\'\nrequire(\'fs\').readFileSync(\'.env\')\nJS'
+# 2. Un `<<` que no abre heredoc (entre comillas, `<<<`, aritmética) no esconde
+#    la orden de la línea siguiente.
+probar 2 $'echo "<<EOF"\ncat .env'
+probar 2 $'cat <<< x\ncat .env'
+probar 2 $'(( x = 1<<2 ))\ncat .env'
+# 3. `$\'` dentro de comillas con un intérprete: ya cubierto arriba (Ronda 6,
+#    `bash -c "cat ~/.ss$\'h\'/id_rsa"` y variantes).
+# 4. La redacción de jq no borra la redirección ni el único posicional de yq.
+probar 2 'jq . < ~/.aws/credentials'
+probar 2 'jq . <~/.aws/credentials'
+probar 2 "jq '.key' < ~/.aws/credentials"
+probar 2 'yq ~/.aws/credentials'
+probar 2 'yq .env'
+# Rediseño de R4: sólo ` `, tab y salto de línea parten palabras en las llaves.
+# CR y VT las dejan en una palabra, y bash expande `~/.s{s,<CR>}h`.
+probar 2 $'cat ~/.s{s,\r}h/id_rsa'
+probar 2 $'cat ~/.aws/credential{s,\v}'
 
 # ── Secretos de proyecto (portados de la rama de gates) ─────────────────────
 probar 2 'cat secrets/prod.key'

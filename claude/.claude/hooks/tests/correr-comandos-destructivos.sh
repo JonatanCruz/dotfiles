@@ -15,7 +15,7 @@ set -uo pipefail
 DIR_TESTS="$(cd "$(dirname "$0")" && pwd)"
 HOOK="$DIR_TESTS/../comandos-destructivos.sh"
 T="$(mktemp -d)"
-trap 'rm -rf "$T"' EXIT
+trap 'rm -rf "$T" "/tmp/claude-$UID/s/r4-prueba-$$"' EXIT
 TIEMPOS="$T/tiempos"; : >"$TIEMPOS"
 
 printf '\n══ comandos-destructivos (casos) ══\n'
@@ -73,6 +73,42 @@ caso 2 "rm del checkout principal" "$T" "rm -rf $PRINCIPAL"
 caso 0 "git clean -fdx dentro del worktree" "$PRINCIPAL/.claude/worktrees/feat-x" "git clean -fdx"
 caso 2 "git clean -fdx en un subdirectorio del principal" "$PRINCIPAL/.claude" "git clean -fdx"
 caso 0 "glob de worktrees" "$PRINCIPAL" "rm -rf .claude/worktrees/*"
+
+# ── R4: un clon de medición en el scratchpad de la sesión no es un checkout
+#    principal; uno real, o un worktree con cambios, sí se protege ──
+SESION="/tmp/claude-$UID/s/r4-prueba-$$"
+ESCRATCH="$SESION/scratchpad"
+nuevo_repo "$ESCRATCH/clone"
+nuevo_repo "$SESION/fuera/clone"
+nuevo_repo "$T/real"
+caso 0 "clon con .git en el scratchpad de la sesión" "$T" "rm -rf $ESCRATCH/clone"
+caso 0 "clon en el scratchpad, ruta relativa desde el scratchpad" "$ESCRATCH" "rm -rf clone"
+caso 2 "clon con .git en la sesión pero fuera del scratchpad" "$T" "rm -rf $SESION/fuera/clone"
+caso 2 "checkout real alcanzado con .. desde el scratchpad" "$T" "rm -rf $ESCRATCH/../../../../../$T/real"
+caso 2 "checkout real por ruta absoluta" "$T" "rm -rf $T/real"
+# La exención es la ruta exacta /tmp/claude-<uid>/s/<id>/scratchpad/, con los
+# enlaces resueltos: ni un symlink del scratchpad a un checkout real, ni un `..`
+# tras un symlink, ni el /tmp/claude-* de otro usuario la abren.
+OTRO="/tmp/claude-$((UID + 1000))-r4-$$"
+trap 'rm -rf "$T" "/tmp/claude-$UID/s/r4-prueba-$$" "$OTRO"' EXIT
+nuevo_repo "$ESCRATCH/clon2"
+nuevo_repo "$T/dir/clon2"
+nuevo_repo "$OTRO/s/x/scratchpad/clone"
+ln -s "$T/real" "$ESCRATCH/enlace-al-real"
+ln -s "$T/dir" "$ESCRATCH/enlace-a-dir"
+caso 2 "symlink del scratchpad que apunta a un checkout real" "$T" "rm -rf $ESCRATCH/enlace-al-real"
+caso 2 "symlink del scratchpad, ruta relativa" "$ESCRATCH" "rm -rf enlace-al-real"
+caso 2 ".. tras un symlink del scratchpad llega a un checkout real" "$T" "rm -rf $ESCRATCH/enlace-a-dir/../clon2"
+caso 2 "cd con .. tras un symlink y rm relativo" "$ESCRATCH" "cd enlace-a-dir/.. && rm -rf clon2"
+caso 2 "otro /tmp/claude-* no es el scratchpad de la sesión" "$T" "rm -rf $OTRO/s/x/scratchpad/clone"
+caso 0 "clon en el scratchpad, otro nombre" "$T" "rm -rf $ESCRATCH/clon2"
+# unlink sólo quita el enlace (el checkout real al que apunta no se toca), pero
+# la exención vale sólo dentro del scratchpad de la sesión.
+caso 0 "unlink de un symlink a un checkout real" "$T" "unlink $ESCRATCH/enlace-al-real"
+caso 0 "unlink relativo de un symlink a un checkout real" "$ESCRATCH" "unlink enlace-al-real"
+caso 2 "unlink de /etc/localtime" "$T" "unlink /etc/localtime"
+caso 2 "sudo unlink de /etc/localtime" "$T" "sudo unlink /etc/localtime"
+caso 2 "unlink de /usr/bin/python3" "$T" "unlink /usr/bin/python3"
 
 # ── lib ausente o truncada (en una copia: renombrar la real rompería los
 #    hooks de las sesiones abiertas) ──
