@@ -35,8 +35,19 @@ case "${GH_MODO:-pr}" in
   sinpr) echo "no pull requests found for branch" >&2; exit 1 ;;
 esac
 case "$1" in
-  issue) printf '{"number":12,"title":"Titulo de la issue doce","url":"https://github.com/o/r/issues/12","body":"%s"}\n' "$CUERPO_ISSUE" ;;
-  *) printf '{"number":34,"title":"Titulo del PR","url":"https://github.com/o/r/pull/34","body":"Closes #12 %s","closingIssuesReferences":[{"number":12,"title":"Titulo de la issue doce","url":"https://github.com/o/r/issues/12","body":"%s"}]}\n' "$CUERPO_PR" "$CUERPO_ISSUE" ;;
+  issue)
+    n="$3"; t="Titulo de la issue $n"; [ "$n" = 12 ] && t="Titulo de la issue doce"
+    printf '{"number":%s,"title":"%s","url":"https://github.com/o/r/issues/%s","body":"%s"}\n' "$n" "$t" "$n" "$CUERPO_ISSUE" ;;
+  *)
+    ref='"closingIssuesReferences":[{"number":12,"title":"Titulo de la issue doce","url":"https://github.com/o/r/issues/12","body":"'"$CUERPO_ISSUE"'"}]'
+    titulo="Titulo del PR"
+    case "${GH_MODO:-pr}" in
+      titulo) ref='"closingIssuesReferences":[]'; titulo='feat(x): algo (#1999)' ;;
+      varios) ref='"closingIssuesReferences":[]'; titulo='feat(x): algo (#12, #34)' ;;
+      muchos) ref='"closingIssuesReferences":[]'; titulo='feat(x): algo (#12, #34, #56, #78)' ;;
+      ambos) titulo='feat(x): algo (#99)' ;;
+    esac
+    printf '{"number":34,"title":"%s","url":"https://github.com/o/r/pull/34","body":"Closes #12 %s",%s}\n' "$titulo" "$CUERPO_PR" "$ref" ;;
 esac
 GH
 chmod +x "$T/bin/gh"
@@ -63,6 +74,30 @@ ver "compact+PR: la salida es JSON con hookEventName SessionStart" \
 ver "compact+PR: manda releer la issue antes de actuar" grep -qi "$LINEA" <<<"$C"
 ver "compact+PR: trae el número de la issue" grep -Eq '#12|issues/12' <<<"$C"
 ver "compact+PR: trae el título de la issue" grep -q 'Titulo de la issue doce' <<<"$C"
+
+# 6. la issue sólo en el título del PR (convención de PLATAFORMA)
+corre compact titulo
+C="$(ctx)"
+ver "título: sale con 0" test "$RC" -eq 0
+ver "título: trae #1999" grep -q '#1999' <<<"$C"
+ver "título: trae el título de la issue 1999" grep -q 'Titulo de la issue 1999' <<<"$C"
+ver "título: el cuerpo de la issue no se inyecta" bash -c '! grep -q CUERPO-ISSUE-SECRETO <<<"$1"' _ "$OUT"
+
+corre compact varios
+C="$(ctx)"
+ver "varios: trae #12 y su título" grep -q 'Titulo de la issue doce' <<<"$C"
+ver "varios: trae #34 y su título" grep -q 'Titulo de la issue 34' <<<"$C"
+
+corre compact muchos
+C="$(ctx)"
+ver "muchos: toma #12, #34 y #56" bash -c 'grep -q "Titulo de la issue doce" <<<"$1" && grep -q "issue 34" <<<"$1" && grep -q "issue 56" <<<"$1"' _ "$C"
+ver "muchos: el tope es 3 (no trae #78)" bash -c '! grep -q "78" <<<"$1"' _ "$C"
+
+corre compact ambos
+C="$(ctx)"
+ver "enlazada y título: gana la enlazada (#12)" grep -q 'Titulo de la issue doce' <<<"$C"
+ver "enlazada y título: no duplica con la del título (#99)" bash -c '! grep -q "99" <<<"$1"' _ "$C"
+ver "enlazada y título: #12 aparece una vez" test "$(grep -o 'Titulo de la issue doce' <<<"$C" | wc -l)" -eq 1
 
 # 5. el cuerpo ajeno nunca se inyecta
 ver "el cuerpo de la issue no se inyecta" bash -c '! grep -q CUERPO-ISSUE-SECRETO <<<"$1"' _ "$OUT"
