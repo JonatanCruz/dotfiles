@@ -406,10 +406,17 @@ absoluta() { # ABS normalizada sin resolver enlaces; 1 si el directorio es desco
 # lugar donde un clon de medición con .git no es un checkout principal. Ni una
 # ruta con `..` (ABS_DOTDOT, CD_DOTDOT), ni un enlace que salga del scratchpad, ni
 # el /tmp/claude-* de otro usuario lo abren; si no se puede resolver, no cuenta.
+# Con un segundo argumento (`enlace`) no se sigue el último componente: dónde está
+# el enlace, no a dónde apunta (unlink sólo lo quita).
 en_scratchpad() {
-  local r
+  local r dir="$1"
   [ "$ABS_DOTDOT" = 0 ] && [ "$CD_DOTDOT" = 0 ] || return 1
-  r="$(realpath -m -- "$1" 2>/dev/null)" || return 1
+  if [ -n "${2:-}" ]; then
+    dir="$(realpath -m -- "${1%/*}" 2>/dev/null)" || return 1
+    r="$dir/${1##*/}"
+  else
+    r="$(realpath -m -- "$dir" 2>/dev/null)" || return 1
+  fi
   [[ "$r" =~ ^/tmp/claude-$UID/s/[A-Za-z0-9_-]+/scratchpad/. ]]
 }
 
@@ -537,9 +544,9 @@ revisar_objetivo() { # <orden> <palabra> <banderas>
     fi
     return 0
   fi
-  # unlink sobre un enlace sólo quita el enlace: su destino no se toca ni se mira.
-  # Con `..` ABS no dice a qué entrada llega el shell, y ahí no se exime.
-  if [ "$orden" = unlink ] && [ "$ABS_DOTDOT" = 0 ] && [ "$CD_DOTDOT" = 0 ] && [ -L "$ABS" ]; then
+  # unlink sobre un enlace del scratchpad sólo quita el enlace: su destino no se
+  # toca ni se mira. Fuera del scratchpad se evalúa como cualquier otra ruta.
+  if [ "$orden" = unlink ] && [ -L "$ABS" ] && en_scratchpad "$ABS" enlace; then
     return 0
   fi
   clasificar "$ABS"; decidir "$orden" "$ABS"

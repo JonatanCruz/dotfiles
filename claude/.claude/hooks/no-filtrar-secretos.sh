@@ -25,11 +25,10 @@
 # Las llaves públicas (.pub) y las plantillas (.env.example) no son secretos.
 #
 # Ofuscación, sin intentar decodificar nada:
-#   - `$"…"` que ABRE una cadena → bloquea: un catálogo de TEXTDOMAIN lo traduce
-#     a cualquier texto. Un `$"` que CIERRA una cadena doble (`grep -v "^$"`) no
-#     traduce nada y pasa, pero sólo si el comando no tiene sustituciones, llaves
-#     de parámetro, heredocs ni `$'` (abre_cadena_traducida): ahí no se lee el
-#     estado de comillas y cualquier `$"` bloquea.
+#   - `$"…"` en cualquier parte → bloquea siempre: un catálogo de TEXTDOMAIN lo
+#     traduce a cualquier texto (`bash -c 'cat $"k"'`), y distinguir un `$"` que abre
+#     de uno que cierra (`grep -v "^$"`) exige seguir las comillas como bash, que
+#     este hook no hace. Cuesta `grep -v "^$"`: se escribe con comillas simples.
 #   - `$'…'` → bloquea si el cuerpo (hasta la siguiente `'`) lleva `\`, porque
 #     sólo decodifica por escapes: `$'\x2e\x73\x73\x68'` es `.ssh` sin ninguna
 #     letra en claro. Sin `\` su contenido es literal y la detección de rutas lo
@@ -181,42 +180,10 @@ LLAVES=$'\\{[^{} \t\n]*(,|\\.\\.)[^{} \t\n]*\\}'
 # shellcheck disable=SC2016  # patrones de regex, no expansiones
 LLAVES_SUST='\{[^{}]*(,|\.\.)[^{}]*(\$\(|`)[^{}]*\}|\{[^{}]*(\$\(|`)[^{}]*(,|\.\.)[^{}]*\}'
 
-# ¿Algún `$"` abre una cadena traducida? Un `$"` que cierra una cadena doble
-# (`grep -v "^$"`) no. Lee las comillas como bash sólo si no hay contextos que bash
-# anida y esta lectura no sigue (sustituciones, llaves de parámetro, heredocs, `$'`,
-# caracteres de control salvo el tab); si hay alguno, o si una comilla queda sin
-# cerrar, cuenta como apertura. Imprime 0 sólo si ninguno abre.
-# shellcheck disable=SC2016  # los `$(` y `${` son texto a buscar
-abre_cadena_traducida() {
-  local t="$1"
-  if [[ "$t" == *'$('* || "$t" == *'`'* || "$t" == *'<<'* || "$t" == *'<('* || "$t" == *'>('* \
-    || "$t" == *'${'* || "$t" == *"\$'"* || "${t//$'\t'/}" == *[[:cntrl:]]* ]]; then
-    echo 1; return
-  fi
-  printf '%s' "$t" | awk 'BEGIN { RS = "\001" } {
-    s = $0; n = length(s); q = ""; r = 0
-    for (i = 1; i <= n; i++) {
-      c = substr(s, i, 1)
-      if (q == "") {
-        if (c == "\\") { i++; continue }
-        if (c == "\047" || c == "\"") { q = c; continue }
-        if (c == "$" && substr(s, i + 1, 1) == "\"") r = 1
-      } else if (q == "\047") {
-        if (c == "\047") q = ""
-      } else {
-        if (c == "\\") { i++; continue }
-        if (c == "\"") q = ""
-      }
-    }
-    if (q != "") r = 1
-    print r
-  }' || echo 1
-}
-
 # Devuelve 0 (y el motivo por stdout) si el comando está ofuscado.
 ofuscado() {
   local texto="$1" bajo fuera resto cuerpo abre="\$'" q="'"
-  if [[ "$texto" == *"\$\""* ]] && [ "$(abre_cadena_traducida "$texto")" != 0 ]; then
+  if [[ "$texto" == *"\$\""* ]]; then
     echo "el comando usa \$'…' o \$\"…\", que pueden codificar cualquier ruta."
     return 0
   fi
