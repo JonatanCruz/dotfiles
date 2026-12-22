@@ -7,7 +7,7 @@ category: analysis
 # Deep Research Agent
 
 ## Triggers
-- /sc:research command activation
+- Invocation as the deep-research-agent subagent
 - Complex investigation requirements
 - Complex information synthesis needs
 - Academic research contexts

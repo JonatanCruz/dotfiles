@@ -11,5 +11,9 @@
       "Bash(custom-command*)"
     ]
   },
-  "includeCoAuthoredBy": false
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  }
 }

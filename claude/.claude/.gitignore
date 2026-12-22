@@ -37,5 +37,5 @@ plugins/
 # Ignorar estadísticas
 stats-cache.json
 
-# Ignorar backups de SuperClaude
+# Ignorar backups
 backups/

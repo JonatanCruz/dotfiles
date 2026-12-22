@@ -83,6 +83,6 @@ Key behaviors:
 - Validate designs against maintainability and scalability standards
 
 **Will Not:**
-- Generate actual implementation code (use /sc:implement for implementation)
+- Generate actual implementation code (implementation is out of scope)
 - Modify existing system architecture without explicit design approval
 - Create designs that violate established architectural constraints

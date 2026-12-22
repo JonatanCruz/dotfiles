@@ -1,10 +1,10 @@
 # Claude Code - Framework de Desarrollo con IA
 
-Configuración global de Claude Code con SuperClaude Framework v4, agentes especializados, modos de comportamiento y MCP servers integrados.
+Configuración global de Claude Code con agentes especializados, modos de comportamiento y MCP servers integrados.
 
 ## Características Principales
 
-- **🤖 SuperClaude Framework v4**: Framework avanzado con 52 archivos de configuración
+- **🤖 Configuración propia**: agentes, modos de comportamiento y comandos versionados en `claude/.claude/`
 - **👥 Agentes Especializados**: 16+ agentes para tareas específicas (backend, frontend, security, etc.)
 - **🎭 Modos de Comportamiento**: 7 modos (Brainstorming, Introspection, Task Management, etc.)
 - **🔧 MCP Servers**: 8 servidores MCP integrados (Serena, Context7, Sequential, etc.)
@@ -21,7 +21,6 @@ claude/
     ├── CLAUDE.md                    # Punto de entrada del framework
     ├── settings.json                # Configuración global
     ├── statusline.sh                # Script de statusline personalizado
-    ├── .mcp.json                    # Configuración de MCP servers
     │
     ├── MODE_*.md                    # 7 modos de comportamiento
     ├── RULES.md                     # Reglas de comportamiento
@@ -96,7 +95,7 @@ El framework incluye 7 modos especializados que se activan automáticamente seg�
 - Preservación ≥95% de calidad de información
 
 ### 6. Deep Research Mode
-**Activación**: Comando `/sc:research`, keywords de investigación, información actual requerida
+**Activación**: Agente `deep-research-agent`, keywords de investigación, información actual requerida
 
 **Propósito**: Investigación sistemática con análisis profundo
 
@@ -107,7 +106,7 @@ El framework incluye 7 modos especializados que se activan automáticamente seg�
 - Generación de reportes estructurados
 
 ### 7. Business Panel Mode
-**Activación**: Comando `/sc:business-panel`, análisis de documentos de negocio
+**Activación**: Agente `business-panel-experts`, análisis de documentos de negocio
 
 **Propósito**: Análisis multi-experto con 9 líderes de pensamiento empresarial
 
@@ -128,7 +127,6 @@ El framework incluye agentes especializados que se activan automáticamente seg�
 | **Plan** | Diseño de estrategias de implementación | Planeación de features, arquitectura |
 | **backend-architect** | Sistemas backend confiables | Diseño de APIs, bases de datos, seguridad |
 | **frontend-architect** | Interfaces de usuario modernas | UI/UX, accesibilidad, rendimiento frontend |
-| **python-expert** | Código Python production-ready | Proyectos Python, SOLID, best practices |
 | **security-engineer** | Auditorías y compliance | Revisión de seguridad, vulnerabilidades |
 | **performance-engineer** | Optimización de rendimiento | Bottlenecks, profiling, optimización |
 | **quality-engineer** | Testing comprehensivo | Estrategias de testing, edge cases |
@@ -153,7 +151,6 @@ El framework incluye agentes especializados que se activan automáticamente seg�
 ```bash
 # Invocar agente específico con @
 @security-engineer "Review authentication implementation"
-@python-expert "Refactor user service to follow SOLID"
 @Explore "Find all API endpoints in the codebase"
 ```
 
@@ -361,63 +358,14 @@ El framework soporta flags para control fino de comportamiento:
 
 ## Comandos Personalizados
 
-El framework incluye comandos con el prefijo `/sc:`:
+Los comandos con prefijo `/sc:` que quedan:
 
-### Comandos Principales
 ```bash
-/sc:brainstorm      # Iniciar sesión de brainstorming
-/sc:implement       # Implementar feature con agentes
 /sc:analyze         # Análisis comprehensivo
 /sc:design          # Diseñar arquitectura
-/sc:document        # Generar documentación
-/sc:research        # Investigación profunda
-/sc:business-panel  # Panel de expertos de negocio
-/sc:spec-panel      # Panel de revisión de especificaciones
-/sc:estimate        # Estimaciones de desarrollo
-/sc:cleanup         # Limpieza sistemática de código
-/sc:improve         # Mejoras sistemáticas
-/sc:git             # Operaciones Git inteligentes
-/sc:build           # Build con manejo de errores
-/sc:test            # Ejecutar tests con análisis
-/sc:troubleshoot    # Diagnóstico y resolución
-/sc:workflow        # Generar workflows de implementación
-/sc:save            # Guardar estado de sesión
-/sc:load            # Cargar estado de sesión
-/sc:reflect         # Reflexión post-tarea
-/sc:help            # Lista de comandos disponibles
 ```
 
-### Uso de Comandos
-
-**Implementación de feature**:
-```bash
-/sc:implement "Add user authentication with JWT"
-# Resultado:
-# 1. Activa backend-architect + security-engineer
-# 2. Crea plan de implementación
-# 3. Ejecuta con validaciones
-# 4. Genera tests automáticamente
-```
-
-**Investigación profunda**:
-```bash
-/sc:research "Latest patterns for React state management 2026"
-# Resultado:
-# 1. Activa deep-research-agent
-# 2. Búsqueda con Tavily MCP
-# 3. Análisis con Sequential MCP
-# 4. Reporte estructurado con fuentes
-```
-
-**Análisis de negocio**:
-```bash
-/sc:business-panel @strategic_plan.pdf
-# Resultado:
-# 1. Activa 5 expertos relevantes (ej: Porter, Collins, Meadows)
-# 2. Análisis multi-framework
-# 3. Síntesis de insights convergentes
-# 4. Recomendaciones estratégicas
-```
+Además: `/backlog`, `/historia` y `/par` (flujo de un objetivo).
 
 ## Protecciones de Seguridad
 
@@ -470,32 +418,7 @@ claude config
 
 ## Workflows Comunes
 
-### Workflow 1: Feature Implementation con Agentes
-
-```bash
-# 1. Sesión de brainstorming
-/sc:brainstorm "Need authentication system"
-
-# 2. Diseño de arquitectura
-/sc:design "JWT-based authentication"
-
-# 3. Implementación
-/sc:implement "User authentication with JWT"
-# Auto-activa: backend-architect + security-engineer
-
-# 4. Tests
-/sc:test
-# Auto-activa: quality-engineer
-
-# 5. Documentación
-/sc:document
-# Auto-activa: technical-writer
-
-# 6. Commit
-/sc:git commit "feat: implement JWT authentication"
-```
-
-### Workflow 2: Debugging con Root Cause Analysis
+### Debugging con Root Cause Analysis
 
 ```bash
 # 1. Reportar problema
@@ -510,45 +433,8 @@ claude config
 
 # 3. Fix propuesto
 # Con explicación detallada de la causa raíz
-
-# 4. Validación
-/sc:test
 ```
 
-### Workflow 3: Research + Implementation
-
-```bash
-# 1. Investigación
-/sc:research "Best practices for GraphQL subscriptions 2026"
-# Usa: Tavily + Context7 + Sequential
-
-# 2. Diseño basado en research
-/sc:design "GraphQL subscription architecture"
-
-# 3. Implementación
-/sc:implement "GraphQL subscriptions with error handling"
-
-# 4. Documentation
-/sc:document "GraphQL subscriptions guide"
-```
-
-### Workflow 4: Code Quality Improvement
-
-```bash
-# 1. Análisis de calidad
-/sc:analyze --focus quality
-
-# 2. Refactoring
-/sc:improve
-# Auto-activa: refactoring-expert
-
-# 3. Cleanup
-/sc:cleanup
-# Elimina código muerto, organiza imports, etc.
-
-# 4. Validación
-/sc:test
-```
 
 ## Personalización
 
@@ -627,7 +513,7 @@ chmod +x ~/.claude/statusline.sh
 
 ```bash
 # Verificar configuración MCP
-cat ~/.claude/.mcp.json
+claude mcp list
 
 # Verificar que los servidores están instalados
 # (depende de cada servidor MCP)
@@ -650,21 +536,19 @@ ls ~/.claude/agents/
 
 ## Comparación con Configuración Estándar
 
-| Feature | Estándar | SuperClaude Framework |
-|---------|----------|---------------------|
+| Feature | Estándar | Esta configuración |
+|---------|----------|--------------------|
 | Agentes Especializados | ❌ | ✅ 16+ agentes |
 | Modos de Comportamiento | ❌ | ✅ 7 modos |
 | MCP Servers | Manual | ✅ 8 integrados |
 | Statusline Personalizado | Básico | ✅ Catppuccin con contexto |
 | Protecciones | Básicas | ✅ Avanzadas |
-| Comandos Custom | ❌ | ✅ 20+ comandos /sc: |
 | Business Analysis | ❌ | ✅ Panel de 9 expertos |
 | Research Mode | ❌ | ✅ Deep research integrado |
 
 ## Recursos Adicionales
 
 - [Claude Code Documentation](https://docs.claude.com/en/docs/claude-code)
-- [SuperClaude Framework GitHub](https://github.com/antropics/superclaude)
 - [MCP Documentation](https://modelcontextprotocol.io)
 - [GNU Stow](https://www.gnu.org/software/stow/)
 
