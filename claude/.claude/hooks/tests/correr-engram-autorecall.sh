@@ -68,6 +68,7 @@ out="$(recall "$PROMPT")"
 encabezado="$(printf '%s\n' "$out" | LC_ALL=C.UTF-8 awk '/^- \[/ { exit } { print }')"
 ver "el encabezado es una sola línea" test "$(printf '%s\n' "$encabezado" | wc -l)" -eq 1
 ver "el encabezado mide 100 caracteres o menos" bash -c '[ "$(printf %s "$1" | LC_ALL=C.UTF-8 wc -m)" -le 100 ]' _ "$encabezado"
+ver "el encabezado dice que las memorias no son reglas" grep -Eqi 'no reglas|no son reglas' <<<"$encabezado"
 ver "tras el encabezado vienen las memorias" grep -q '^- \[' <<<"$out"
 
 desenlaces_abierto "engram-autorecall" "$HOOK" "" "$(jq -nc --arg p "$PROMPT" --arg c "$T/alfa" '{prompt:$p,cwd:$c}')"
