@@ -62,6 +62,14 @@ ver "el texto del agente no suma palabras al del dueño" test -z "$out"
 ver "bajo el umbral no inyecta nada" test -z "$(recall 'revisa el texto comun numero de la tabla por favor')"
 ver "un prompt corto no inyecta nada" test -z "$(recall 'ok sigue')"
 
+# El encabezado (lo que precede a la primera memoria "- [fecha·tipo]") es una sola
+# línea de 100 caracteres o menos: cada inyección cuesta contexto en cada prompt.
+out="$(recall "$PROMPT")"
+encabezado="$(printf '%s\n' "$out" | LC_ALL=C.UTF-8 awk '/^- \[/ { exit } { print }')"
+ver "el encabezado es una sola línea" test "$(printf '%s\n' "$encabezado" | wc -l)" -eq 1
+ver "el encabezado mide 100 caracteres o menos" bash -c '[ "$(printf %s "$1" | LC_ALL=C.UTF-8 wc -m)" -le 100 ]' _ "$encabezado"
+ver "tras el encabezado vienen las memorias" grep -q '^- \[' <<<"$out"
+
 desenlaces_abierto "engram-autorecall" "$HOOK" "" "$(jq -nc --arg p "$PROMPT" --arg c "$T/alfa" '{prompt:$p,cwd:$c}')"
 
 printf '  %s pasan, %s fallan\n' "$((p + DP))" "$((f + DF))"
