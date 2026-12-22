@@ -34,14 +34,12 @@ nunca con `source`):
   "reglas_escritura": [{ "patron": "select[[:space:]]+\\*[[:space:]]+from", "id": 123,
                          "titulo": "Las consultas nombran sus columnas",
                          "exige": "Listar las columnas que se usan." }],
-  "busqueda_codigo":  { "extensiones": ["zig"], "directorios": ["generated/api"] },
   "secretos":         { "clis": ["mycli secret reveal"] }
 }
 ```
 
 **Modelo de confianza**: un repo clonado de un tercero también es un proyecto, así que su
-archivo sólo puede **sumar** restricción o alcance (más extensiones, directorios, CLIs de
-secretos, reglas, alias). No puede quitar valores por defecto, desactivar un hook ni
+archivo sólo puede **sumar** restricción o alcance (más CLIs de secretos, reglas, alias). No puede quitar valores por defecto, desactivar un hook ni
 añadir exenciones; las claves desconocidas y los valores inválidos se ignoran, y un JSON
 ilegible deja sólo los valores por defecto. Precedencia: `$CLAUDE_HOOKS_CONFIG` (pruebas)
 > el archivo del repo > los valores por defecto. Detalle y validaciones en el encabezado

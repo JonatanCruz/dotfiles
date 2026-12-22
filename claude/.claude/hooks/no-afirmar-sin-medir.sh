@@ -3,7 +3,7 @@
 # AAAA-MM-DD en un comentario: git ya sabe cuándo cambió cada línea.
 #
 # No cuenta la fecha que es un ejemplo o un dato y no una crónica: la que va
-# entre backticks o entre comillas dobles (`2026-02-31`, "2026-12-31").
+# sola entre backticks o entre comillas dobles (`2026-02-31`, "2026-12-31").
 #
 # Sólo AVISA (exit 0, additionalContext) cuando un solo cambio trae más de 60
 # líneas de comentario, y cuando se crea un hook completo (checklist de ataque).
@@ -47,8 +47,9 @@ comentarios="$(printf '%s' "$texto" | grep -E '^[[:space:]]*(#|//|\*|<!--)' || t
 [ -z "${comentarios//[[:space:]]/}" ] && exit 0
 n_com="$(printf '%s' "$comentarios" | grep -c . || true)"
 
-# Sin los ejemplos entre backticks ni entre comillas dobles.
-sin_citas="$(printf '%s' "$comentarios" | sed -E 's/`[^`]*`//g; s/"[^"]*"//g')"
+# Se quita sólo la fecha exacta que va sola entre backticks o comillas dobles,
+# no la frase que la rodea.
+sin_citas="$(printf '%s' "$comentarios" | sed -E 's/`20[0-9]{2}-[0-9]{2}-[0-9]{2}`//g; s/"20[0-9]{2}-[0-9]{2}-[0-9]{2}"//g')"
 fecha=0
 printf '%s' "$sin_citas" | grep -qE '20[0-9]{2}-[0-9]{2}-[0-9]{2}' && fecha=1
 

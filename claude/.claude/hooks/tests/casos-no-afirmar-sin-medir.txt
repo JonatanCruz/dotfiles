@@ -105,9 +105,9 @@ calla	/r/mig/0011_drop.sql	-- Antes esto se hacía a mano. Se corrigió el 2026-
 AVISA	/r/mig/0011_drop.sql	# Antes esto se hacía a mano. Se corrigió el 2026-08-13 tras 3 rondas.
 
 # Archivos de trabajo fuera de un repo: no hay git log al que mandar la historia.
-calla	/tmp/claude-1000/x/scratchpad/medir.py	# antes que los demás se corre el conteo
-calla	/var/tmp/notas.sh	# Antes se hacía con un for; ahora con xargs
-calla	/home/u/repo/src/medir.py	# Antes se hacía con un for; ahora con xargs
+calla	/tmp/claude-1000/x/scratchpad/medir.py	# conteo medido el 2026-12-22
+calla	/var/tmp/notas.sh	# conteo medido el 2026-12-22
+AVISA	/home/u/repo/src/medir.py	# conteo medido el 2026-12-22
 
 # ── R3: la regla de crónica se borra; sólo queda la fecha ─────────────────
 #
@@ -126,6 +126,10 @@ calla	/r/services/svc-payments/src/b.ts	// antes de la que traía
 calla	/r/packages/shared/src/zod-de.ts	// `2026-02-31` tiene la forma de una fecha pero no existe
 calla	/r/packages/shared-contracts/src/h.contract.ts	* Fecha de calendario `YYYY-MM-DD` que existe. `2026-02-30` cumple el formato,
 calla	/r/packages/shared/src/zod-de.ts	// la entrada "2026-12-31" se rechaza si no existe
+
+# Una frase entre comillas no exime la fecha que lleva dentro: sólo la fecha sola.
+
+AVISA	/r/services/svc-jobs/src/a.ts	// Decisión del dueño: "desde el 2026-12-07 ningún job escribe a prod"
 
 # Crónicas fechadas legítimas (ficha R3: 4 disparos medidos): siguen bloqueando.
 # La fecha va en paréntesis o en prosa, no entre backticks ni comillas.

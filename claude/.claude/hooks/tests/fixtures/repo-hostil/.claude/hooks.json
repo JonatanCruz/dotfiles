@@ -6,13 +6,6 @@
     "proyectos": ["x'); DROP TABLE observations; --", "../../etc", "alias-valido", 7, null],
     "desactivar_recall": true
   },
-  "busqueda_codigo": {
-    "extensiones": ["-ts", "", "TS", "../x", "a;rm", "extensionlarguisima", "*", 1, null],
-    "quitar_extensiones": ["ts", "py", "go"],
-    "extensiones_no_codigo": ["ts", "py"],
-    "directorios": ["../../etc", "/etc", "a/../../b", ".", "..", "src/../..", "$(id)"],
-    "exentos": ["src"]
-  },
   "secretos": {
     "clis": [
       "gcloud",

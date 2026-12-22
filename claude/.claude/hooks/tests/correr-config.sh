@@ -46,22 +46,17 @@ lineas() { tr '\n' ' ' | sed 's/ $//'; }
 
 echo "── sin hooks.json: nada que sumar ──"
 for d in "$TS" "$PY" "$GO"; do
-  igual "${d##*/}: sin extensiones extra" "" "$(config_extensiones "$d" | lineas)"
   igual "${d##*/}: sin CLIs extra" "" "$(config_secretos_clis "$d" | lineas)"
   igual "${d##*/}: sin reglas" "" "$(config_reglas_escritura "$d" | lineas)"
 done
 
 echo "── repo-ampliado: suma lo que declara ──"
-igual "extensiones (el punto inicial se quita)" "zig tmpl" "$(config_extensiones "$AMP" | lineas)"
-igual "directorios" "generado/api" "$(config_directorios "$AMP" | lineas)"
 igual "CLIs (string o array)" "mycli secret reveal|pass show" "$(config_secretos_clis "$AMP" | paste -sd'|' -)"
 igual "alias de Engram" "nombre-anterior otro.alias_1" "$(config_engram_proyectos "$AMP" | lineas)"
 igual "una regla, con su id" "4242" "$(config_reglas_escritura "$AMP" | cut -d"$(printf '\001')" -f2)"
-igual "desde un subdirectorio, la misma raíz" "zig tmpl" "$(config_extensiones "$AMP/src" | lineas)"
+igual "desde un subdirectorio, la misma raíz" "mycli secret reveal|pass show" "$(config_secretos_clis "$AMP/src" | paste -sd'|' -)"
 
 echo "── repo-hostil: sólo sobrevive lo válido, y sólo suma ──"
-igual "extensiones inválidas descartadas" "" "$(config_extensiones "$HOS" | lineas)"
-igual "directorios fuera del repo descartados" "" "$(config_directorios "$HOS" | lineas)"
 igual "CLIs: sólo la entrada de palabras válidas" "vault kv get" "$(config_secretos_clis "$HOS" | lineas)"
 igual "alias: el SQL y la ruta se descartan" "alias-valido" "$(config_engram_proyectos "$HOS" | lineas)"
 reglas_h="$(config_reglas_escritura "$HOS")"
@@ -74,24 +69,24 @@ done
 config_regex_valida 'select[[:space:]]+\*' && bien "regex sana aceptada" || mal "regex sana rechazada"
 
 echo "── precedencia y desenlaces ──"
-igual "CLAUDE_HOOKS_CONFIG manda sobre el repo" "zig tmpl" \
-  "$(CLAUDE_HOOKS_CONFIG="$AMP/.claude/hooks.json" config_extensiones "$TS" | lineas)"
+igual "CLAUDE_HOOKS_CONFIG manda sobre el repo" "mycli secret reveal|pass show" \
+  "$(CLAUDE_HOOKS_CONFIG="$AMP/.claude/hooks.json" config_secretos_clis "$TS" | paste -sd'|' -)"
 igual "CLAUDE_HOOKS_CONFIG ilegible: sólo valores por defecto (no cae al repo)" "" \
-  "$(CLAUDE_HOOKS_CONFIG="$T/no-existe.json" config_extensiones "$AMP" | lineas)"
-igual "JSON roto: nada (tampoco cae al del repo)" "" "$(CLAUDE_HOOKS_CONFIG="$HOS/roto.json" config_extensiones "$AMP" | lineas)"
-head -c 70000 /dev/zero | tr '\0' ' ' > "$T/grande.json"; printf '{"busqueda_codigo":{"extensiones":["zig"]}}' >> "$T/grande.json"
-igual "JSON de más de 64 KiB: nada" "" "$(CLAUDE_HOOKS_CONFIG="$T/grande.json" config_extensiones "$TS" | lineas)"
+  "$(CLAUDE_HOOKS_CONFIG="$T/no-existe.json" config_secretos_clis "$AMP" | lineas)"
+igual "JSON roto: nada (tampoco cae al del repo)" "" "$(CLAUDE_HOOKS_CONFIG="$HOS/roto.json" config_secretos_clis "$AMP" | lineas)"
+head -c 70000 /dev/zero | tr '\0' ' ' > "$T/grande.json"; printf '{"secretos":{"clis":["mycli secret reveal"]}}' >> "$T/grande.json"
+igual "JSON de más de 64 KiB: nada" "" "$(CLAUDE_HOOKS_CONFIG="$T/grande.json" config_secretos_clis "$TS" | lineas)"
 mkfifo "$T/fifo.json" 2>/dev/null && \
-  igual "un FIFO no cuelga la lectura" "" "$(CLAUDE_HOOKS_CONFIG="$T/fifo.json" config_extensiones "$TS" | lineas)"
+  igual "un FIFO no cuelga la lectura" "" "$(CLAUDE_HOOKS_CONFIG="$T/fifo.json" config_secretos_clis "$TS" | lineas)"
 mkdir -p "$T/suelta/.claude"; cp "$AMP/.claude/hooks.json" "$T/suelta/.claude/"
-igual "fuera de git: el hooks.json no se lee" "" "$(config_extensiones "$T/suelta" | lineas)"
+igual "fuera de git: el hooks.json no se lee" "" "$(config_secretos_clis "$T/suelta" | lineas)"
 SINJQ="$T/sinjq"; mkdir -p "$SINJQ"
 for b in git grep sed tr head wc cat dirname timeout cut paste; do
   ln -sf "$(command -v "$b")" "$SINJQ/$b" 2>/dev/null || true
 done
-igual "sin jq: la configuración no se lee" "" "$(PATH="$SINJQ" config_extensiones "$AMP" | lineas)"
+igual "sin jq: la configuración no se lee" "" "$(PATH="$SINJQ" config_secretos_clis "$AMP" | lineas)"
 # Dos lecturas simultáneas: lectura pura, mismo resultado, nada que corromper.
-for i in 1 2 3 4 5 6; do config_extensiones "$AMP" > "$T/par.$i" & done; wait
+for i in 1 2 3 4 5 6; do config_secretos_clis "$AMP" > "$T/par.$i" & done; wait
 dif=0; for i in 2 3 4 5 6; do cmp -s "$T/par.1" "$T/par.$i" || dif=1; done
 igual "lecturas en paralelo dan lo mismo" "0" "$dif"
 
