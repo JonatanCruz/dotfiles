@@ -60,7 +60,8 @@ Lo de un proyecto va en su CLAUDE.md. Cada regla vive en un solo lugar.
 - "en cada encargo se sigue la metodologia … porque te vas directo a editar y a ejecutar sin
   antes pasar por el proceso": todo encargo que cambia algo (código, docs, instrucciones,
   agentes) pasa por el proceso antes de editar; la issue la exige el proyecto que la usa.
-  Una pregunta o un comentario no es un encargo.
+  Una pregunta o un comentario no es un encargo. El proceso tiene dos carriles
+  (`/historia` §Carril); instrucciones, agentes, hooks y skills van siempre por el largo.
 - Tras compactar o en una sesión nueva se relee la issue de la historia y su ADR y se recarga
   la skill que se seguía; el resumen no es una orden.
 - Un objetivo: `/backlog` → `/historia` → `/par`, aunque el dueño no los invoque. Un objetivo
@@ -80,9 +81,9 @@ Lo de un proyecto va en su CLAUDE.md. Cada regla vive en un solo lugar.
 - Todo comando largo o en segundo plano corre bajo `timeout`, de 30 min como máximo.
 - "los 30 minutos son para las tareas, no para los agentes": el agente no lleva tope y termina
   su trabajo; al reportar, se detiene y no deja nada corriendo.
-- El detractor revisa lo significativo (concepto nuevo, contrato entre piezas, identidad,
-  dinero, costo en la nube, algo irreversible), una ronda: lo bloqueante se rediseña en ella
-  o va al dueño con la medición. Es aparte del debate previo a preguntarle al dueño.
+- El detractor revisa el carril largo (`/historia` §Carril), una ronda: lo bloqueante se
+  rediseña en ella o va al dueño con la medición. Es aparte del debate previo a preguntarle
+  al dueño.
 - Al diseñar o revisar un diseño se leen los lineamientos de `~/.claude/PRINCIPLES.md`.
 <!-- Archivo de trabajo commiteado: Engram #2303. -->
 ## Archivos de trabajo

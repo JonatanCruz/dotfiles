@@ -341,6 +341,10 @@ jobs:
       - name: Regression tests for the secrets hook
         run: bash scripts/tests/hook-secretos.sh
 
+      # Los tres números del cierre de una historia (/par §4) salen de este script.
+      - name: Tests of the story metrics script
+        run: bash scripts/tests/metricas-historia.sh
+
       # Casos versionados de cada hook (tests/casos-*.txt y los runners propios
       # de los hooks de Write/Edit). CLAUDE_MEMORY_DIR necesita la forma
       # .../projects/<x>/memory: block-harness-memory sólo reconoce esa forma.
