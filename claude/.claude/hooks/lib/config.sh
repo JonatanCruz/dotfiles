@@ -13,7 +13,6 @@
 #         "titulo": "Las consultas nombran sus columnas",
 #         "exige": "Listar las columnas que se usan." }
 #     ],
-#     "busqueda_codigo": { "extensiones": ["svelte", "zig"], "directorios": ["generated/api"] },
 #     "secretos":        { "clis": ["mycli secret reveal", "pass show"] }
 #   }
 #
@@ -26,14 +25,12 @@
 #
 # Un repo clonado de un tercero también es "un proyecto", así que su archivo NO
 # es de confianza:
-#   · sólo puede SUMAR restricción o alcance: más extensiones, directorios,
-#     CLIs de secretos, reglas y alias. Nunca quita un valor por defecto, ni
+#   · sólo puede SUMAR restricción o alcance: más CLIs de
+#     secretos, reglas y alias. Nunca quita un valor por defecto, ni
 #     desactiva un hook, ni añade exenciones: esas claves no existen, y toda
 #     clave desconocida se ignora;
 #   · cada valor se valida y el inválido se descarta en silencio:
 #       nombres     ^[A-Za-z0-9._-]{1,64}$
-#       extensiones ^[a-z0-9]{1,10}$
-#       directorios segmentos de nombre, relativos, sin `.` ni `..`
 #       ids         ^[0-9]+$  (uno inválido se borra; la regla sigue)
 #       regex       hasta 300 caracteres, sin retrorreferencias ni
 #                   cuantificadores anidados, compiladas y probadas con
@@ -128,20 +125,6 @@ _config_strings() {
 # config_engram_proyectos [dir] → alias de Engram declarados por el proyecto.
 config_engram_proyectos() {
   _config_strings '.engram.proyectos' "${1:-}" | grep -E '^[A-Za-z0-9._-]{1,64}$' || true
-}
-
-# config_extensiones [dir] → extensiones de código ADICIONALES (sin punto).
-config_extensiones() {
-  _config_strings '.busqueda_codigo.extensiones' "${1:-}" | sed 's/^\.//' \
-    | grep -E '^[a-z0-9]{1,10}$' || true
-}
-
-# config_directorios [dir] → directorios (relativos a la raíz) que cuentan como
-# código aunque la medición no lo diga. Sin `/` inicial, sin `.` ni `..`.
-config_directorios() {
-  _config_strings '.busqueda_codigo.directorios' "${1:-}" | sed 's#/*$##' \
-    | grep -E '^[A-Za-z0-9._-]{1,64}(/[A-Za-z0-9._-]{1,64}){0,7}$' \
-    | grep -vE '(^|/)\.{1,2}(/|$)' || true
 }
 
 # config_secretos_clis [dir] → una entrada por línea, palabras separadas por un

@@ -69,9 +69,18 @@ else
   p=$((p+1))
 fi
 
+# VOLUMEN: más de 60 líneas de comentario avisa por additionalContext y NO bloquea.
+largo="$(seq 1 61 | sed 's/^/# linea /')"
+r="$(jq -nc --arg c "$largo" '{tool_input:{file_path:"/r/src/a.sh",content:$c}}' | bash "$HOOK" 2>/dev/null)"; rc=$?
+if [ "$rc" -eq 0 ] && printf '%s' "$r" | jq -e '.hookSpecificOutput.additionalContext | test("VOLUMEN")' >/dev/null 2>&1; then
+  p=$((p+1))
+else
+  f=$((f+1)); printf '  ❌ volumen: debía avisar con exit 0 (exit=%s)\n' "$rc"
+fi
+
 . ./lib-desenlaces.sh
 trap 'rm -rf "$_DL_T"' EXIT
-desenlaces_abierto "no-afirmar-sin-medir" "$(pwd)/$HOOK" "" "$(jq -nc '{tool_input:{file_path:"/home/u/r/src/a.ts",content:"// Antes se hacía con un for"}}')"
+desenlaces_abierto "no-afirmar-sin-medir" "$(pwd)/$HOOK" "" "$(jq -nc '{tool_input:{file_path:"/home/u/r/src/a.ts",content:"// Regla del dueño (2026-08-24): un teléfono es de una sola persona"}}')"
 p=$((p+DP)); f=$((f+DF))
 printf '  %s pasan, %s fallan\n' "$p" "$f"
 [ "$saltadas" -gt 0 ] && { printf '  ⚠️  %s línea(s) no parsean\n' "$saltadas"; f=$((f+saltadas)); }

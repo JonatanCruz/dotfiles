@@ -2,17 +2,9 @@
 #
 # ── QUÉ VIGILA ─────────────────────────────────────────────────────────────
 #
-# Comentarios que CITAN EVIDENCIA verificable: una cifra de casos, un comando
-# de prueba, una medición con exit code, o una garantía absoluta sobre el
-# propio código. No vigila el tono — vigila lo que se puede ejecutar.
-#
-# ── LA CALIBRACIÓN ES EL PUNTO ────────────────────────────────────────────
-#
-# Lo primero que se probó fue bloquear "nunca/siempre/imposible". Medido sobre
-# los propios hooks: decenas de ocurrencias LEGÍTIMAS ya existían ("un agente
-# NUNCA se auto-autoriza"). Ese gate habría dado decenas de falsos positivos el primer
-# día. Por eso la mitad de estos casos son de "calla": si el gate muerde
-# comentarios correctos, se desactiva en una hora y no sirve de nada.
+# Una fecha AAAA-MM-DD en un comentario (no la que va entre backticks o comillas).
+# Lo demás, sólo avisa o calla: las reglas de crónica, cifra, medición y garantía
+# se borraron (R3) porque no previnieron nada medido.
 #
 # NOTA DE FORMATO: este hook es de Write/Edit, no de Bash. El runner genérico
 # (`correr.sh`) manda `{tool_input:{command}}`, que este hook ignora → saldría
@@ -22,14 +14,17 @@
 #
 # Formato:  <AVISA|calla> <TAB> <ruta> <TAB> <comentario>
 
-# ── DEBE AVISAR: comentarios falsos reales ──────────────────────────────
+# ── DEBE AVISAR: una fecha en un comentario ─────────────────────────────
 
-AVISA	/x/.claude/hooks/a.sh	#   42 casos en exit 2 · 15 usos legítimos (42 casos en total)
-AVISA	/x/.claude/hooks/a.sh	#   ./tests/run-suite.sh ./hook.sh casos.txt → 42/42, sin desvíos
-AVISA	/x/.claude/hooks/a.sh	# Medido: PATH vacío → exit 0, queda ciego
-AVISA	/x/.claude/hooks/a.sh	# La mezcla es estructuralmente imposible por construcción.
-AVISA	/x/a.ts	// 33 casos, 0 fallan
 AVISA	/x/.claude/hooks/a.sh	# Verificado el 2025-03-14: tofu apply → exit 2
+
+# ── DEBE CALLAR: lo que las reglas borradas (R3) cazaban ──────────────────
+
+calla	/x/.claude/hooks/a.sh	#   42 casos en exit 2 · 15 usos legítimos (42 casos en total)
+calla	/x/.claude/hooks/a.sh	#   ./tests/run-suite.sh ./hook.sh casos.txt → 42/42, sin desvíos
+calla	/x/.claude/hooks/a.sh	# Medido: PATH vacío → exit 0, queda ciego
+calla	/x/.claude/hooks/a.sh	# La mezcla es estructuralmente imposible por construcción.
+calla	/x/a.ts	// 33 casos, 0 fallan
 
 # ── DEBE CALLAR: comentarios legítimos que YA existen en estos hooks ──────
 #
@@ -110,6 +105,36 @@ calla	/r/mig/0011_drop.sql	-- Antes esto se hacía a mano. Se corrigió el 2026-
 AVISA	/r/mig/0011_drop.sql	# Antes esto se hacía a mano. Se corrigió el 2026-08-13 tras 3 rondas.
 
 # Archivos de trabajo fuera de un repo: no hay git log al que mandar la historia.
-calla	/tmp/claude-1000/x/scratchpad/medir.py	# antes que los demás se corre el conteo
-calla	/var/tmp/notas.sh	# Antes se hacía con un for; ahora con xargs
-AVISA	/home/u/repo/src/medir.py	# Antes se hacía con un for; ahora con xargs
+calla	/tmp/claude-1000/x/scratchpad/medir.py	# conteo medido el 2026-12-22
+calla	/var/tmp/notas.sh	# conteo medido el 2026-12-22
+AVISA	/home/u/repo/src/medir.py	# conteo medido el 2026-12-22
+
+# ── R3: la regla de crónica se borra; sólo queda la fecha ─────────────────
+#
+# Falsos positivos medidos de la regla de crónica (ficha R3, §Clasificación;
+# Engram #2278 y #2561): 0 legítimos y 6 falsos positivos. Deben CALLAR.
+
+calla	/r/infra/terraform/envs/prod/db-roles.tf	# db-roles va ANTES DE LAS MIGRACIONES
+calla	/r/scripts/cloud-run-jobs.sh	# db-roles va ANTES DE LAS MIGRACIONES
+calla	/r/services/svc-portability/src/a.ts	// Antes de la pasada de lo avisado
+calla	/r/services/svc-payments/src/a.ts	// escrita ANTES de la mutación
+calla	/r/scripts/deploy.sh	# que se corrige en el despliegue
+calla	/r/services/svc-payments/src/b.ts	// antes de la que traía
+
+# Fechas que NO son crónica: un ejemplo entre backticks o comillas (Engram #2278).
+
+calla	/r/packages/shared/src/zod-de.ts	// `2026-02-31` tiene la forma de una fecha pero no existe
+calla	/r/packages/shared-contracts/src/h.contract.ts	* Fecha de calendario `YYYY-MM-DD` que existe. `2026-02-30` cumple el formato,
+calla	/r/packages/shared/src/zod-de.ts	// la entrada "2026-12-31" se rechaza si no existe
+
+# Una frase entre comillas no exime la fecha que lleva dentro: sólo la fecha sola.
+
+AVISA	/r/services/svc-jobs/src/a.ts	// Decisión del dueño: "desde el 2026-12-07 ningún job escribe a prod"
+
+# Crónicas fechadas legítimas (ficha R3: 4 disparos medidos): siguen bloqueando.
+# La fecha va en paréntesis o en prosa, no entre backticks ni comillas.
+
+AVISA	/r/services/svc-portability/src/captura/aplicacion/entrega-de-cambios.ts	* El aviso lo garantiza pagos con su reentrega (regla del dueño, 2026-12-18)
+AVISA	/r/services/svc-identity/src/schema/identity.schema.ts	// Regla del dueño (2026-08-24): "un teléfono es de una sola persona". El
+AVISA	/r/scripts/iam-identidades.datos.ts	* la tiene (decisión del dueño 2026-12-07, ADR-0026).
+AVISA	/r/infra/terraform/billing/staging/main.tf	# Staging no le escribe a nadie (regla del dueño 2026-09-28): el canal está apagado

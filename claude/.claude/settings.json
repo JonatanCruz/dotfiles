@@ -84,16 +84,7 @@
         ]
       },
       {
-        "matcher": "Read|Grep|NotebookRead",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/no-filtrar-secretos-lectura.sh"
-          }
-        ]
-      },
-      {
-        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "matcher": "Read|Grep|NotebookRead|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -116,31 +107,7 @@
           },
           {
             "type": "command",
-            "command": "~/.claude/hooks/bin/guardia abierto ~/.claude/hooks/redirect-code-search-to-mcp.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
             "command": "~/.claude/hooks/block-silent-grep-glob-failure.sh"
-          }
-        ]
-      },
-      {
-        "matcher": "Agent|Task",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/no-defiendas-contaminacion.sh"
-          }
-        ]
-      },
-      {
-        "matcher": "Agent|Task",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/bin/guardia abierto ~/.claude/hooks/no-delegar-sobre-supuestos.sh",
-            "timeout": 5
           }
         ]
       },
@@ -183,55 +150,6 @@
             "command": "~/.claude/hooks/bin/guardia abierto ~/.claude/hooks/engram-autorecall.sh",
             "timeout": 5,
             "statusMessage": "Consultando memorias de Engram…"
-          }
-        ]
-      }
-    ],
-    "SessionStart": [
-      {
-        "matcher": "startup",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/cbm-session-reminder"
-          }
-        ]
-      },
-      {
-        "matcher": "resume",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/cbm-session-reminder"
-          }
-        ]
-      },
-      {
-        "matcher": "clear",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/cbm-session-reminder"
-          }
-        ]
-      },
-      {
-        "matcher": "compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/cbm-session-reminder"
-          }
-        ]
-      }
-    ],
-    "SubagentStart": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/cbm-subagent-reminder"
           }
         ]
       }
