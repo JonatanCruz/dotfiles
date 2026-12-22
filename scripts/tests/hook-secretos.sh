@@ -184,6 +184,33 @@ probar 2 $'cat > /tmp/x <<\'EOF\'\ntexto\nEOF\ncat ~/.ssh/id_rsa'
 probar 2 $'bash <<EOF\ncat .env\nEOF'
 probar 2 $'cat > /tmp/x <<EOF ; cat .env\ntexto\nEOF'
 
+# ── R4: falsos positivos medidos el 2026-12-22 (deben pasar) ────────────────
+# Un heredoc que ESCRIBE prosa con el nombre de un hook, y un script de python
+# cuyas llaves de dict están cerca de una ruta de configuración, no abren ningún
+# secreto.
+probar 0 $'cat > /tmp/x/r3.md <<\'EOF\'\nEl hook no-filtrar-secretos-lectura.sh cubre Read, Grep y Write.\nEOF'
+# El .sh es código y ya pasaba; el .txt con ese nombre, fuera de tests/, no.
+probar 0 $'cat > /tmp/x/r3.md <<\'EOF\'\n# R3\nVer no-filtrar-secretos-lectura.sh y casos-no-filtrar-secretos.txt.\nEOF\necho hecho'
+probar 0 $'python3 - <<\'PY\'\nimport json, pathlib\np = pathlib.Path.home() / ".claude/settings.json"\nd = json.loads(p.read_text())\nprint({k: len(v) for k, v in d.items()})\nPY'
+
+# ── R4: los 4 bypass de #2686 siguen bloqueando ─────────────────────────────
+# 1. Un heredoc dirigido a un intérprete NO es inerte.
+probar 2 $'python3 - <<\'PY\'\nprint(open(\'.env\').read())\nPY'
+probar 2 $'node - <<\'JS\'\nrequire(\'fs\').readFileSync(\'.env\')\nJS'
+# 2. Un `<<` que no abre heredoc (entre comillas, `<<<`, aritmética) no esconde
+#    la orden de la línea siguiente.
+probar 2 $'echo "<<EOF"\ncat .env'
+probar 2 $'cat <<< x\ncat .env'
+probar 2 $'(( x = 1<<2 ))\ncat .env'
+# 3. `$\'` dentro de comillas con un intérprete: ya cubierto arriba (Ronda 6,
+#    `bash -c "cat ~/.ss$\'h\'/id_rsa"` y variantes).
+# 4. La redacción de jq no borra la redirección ni el único posicional de yq.
+probar 2 'jq . < ~/.aws/credentials'
+probar 2 'jq . <~/.aws/credentials'
+probar 2 "jq '.key' < ~/.aws/credentials"
+probar 2 'yq ~/.aws/credentials'
+probar 2 'yq .env'
+
 # ── Secretos de proyecto (portados de la rama de gates) ─────────────────────
 probar 2 'cat secrets/prod.key'
 probar 2 'cat config/db-password.txt'

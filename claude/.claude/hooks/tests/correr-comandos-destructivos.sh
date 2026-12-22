@@ -15,7 +15,7 @@ set -uo pipefail
 DIR_TESTS="$(cd "$(dirname "$0")" && pwd)"
 HOOK="$DIR_TESTS/../comandos-destructivos.sh"
 T="$(mktemp -d)"
-trap 'rm -rf "$T"' EXIT
+trap 'rm -rf "$T" "/tmp/claude-$UID/s/r4-prueba-$$"' EXIT
 TIEMPOS="$T/tiempos"; : >"$TIEMPOS"
 
 printf '\n══ comandos-destructivos (casos) ══\n'
@@ -73,6 +73,19 @@ caso 2 "rm del checkout principal" "$T" "rm -rf $PRINCIPAL"
 caso 0 "git clean -fdx dentro del worktree" "$PRINCIPAL/.claude/worktrees/feat-x" "git clean -fdx"
 caso 2 "git clean -fdx en un subdirectorio del principal" "$PRINCIPAL/.claude" "git clean -fdx"
 caso 0 "glob de worktrees" "$PRINCIPAL" "rm -rf .claude/worktrees/*"
+
+# ── R4: un clon de medición en el scratchpad de la sesión no es un checkout
+#    principal; uno real, o un worktree con cambios, sí se protege ──
+SESION="/tmp/claude-$UID/s/r4-prueba-$$"
+ESCRATCH="$SESION/scratchpad"
+nuevo_repo "$ESCRATCH/clone"
+nuevo_repo "$SESION/fuera/clone"
+nuevo_repo "$T/real"
+caso 0 "clon con .git en el scratchpad de la sesión" "$T" "rm -rf $ESCRATCH/clone"
+caso 0 "clon en el scratchpad, ruta relativa desde el scratchpad" "$ESCRATCH" "rm -rf clone"
+caso 2 "clon con .git en la sesión pero fuera del scratchpad" "$T" "rm -rf $SESION/fuera/clone"
+caso 2 "checkout real alcanzado con .. desde el scratchpad" "$T" "rm -rf $ESCRATCH/../../../../../$T/real"
+caso 2 "checkout real por ruta absoluta" "$T" "rm -rf $T/real"
 
 # ── lib ausente o truncada (en una copia: renombrar la real rompería los
 #    hooks de las sesiones abiertas) ──
