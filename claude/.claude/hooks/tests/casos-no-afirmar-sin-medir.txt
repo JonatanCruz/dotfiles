@@ -113,3 +113,29 @@ AVISA	/r/mig/0011_drop.sql	# Antes esto se hacía a mano. Se corrigió el 2026-0
 calla	/tmp/claude-1000/x/scratchpad/medir.py	# antes que los demás se corre el conteo
 calla	/var/tmp/notas.sh	# Antes se hacía con un for; ahora con xargs
 AVISA	/home/u/repo/src/medir.py	# Antes se hacía con un for; ahora con xargs
+
+# ── R3: la regla de crónica se borra; sólo queda la fecha ─────────────────
+#
+# Falsos positivos medidos de la regla de crónica (ficha R3, §Clasificación;
+# Engram #2278 y #2561): 0 legítimos y 6 falsos positivos. Deben CALLAR.
+
+calla	/r/infra/terraform/envs/prod/db-roles.tf	# db-roles va ANTES DE LAS MIGRACIONES
+calla	/r/scripts/cloud-run-jobs.sh	# db-roles va ANTES DE LAS MIGRACIONES
+calla	/r/services/svc-portability/src/a.ts	// Antes de la pasada de lo avisado
+calla	/r/services/svc-payments/src/a.ts	// escrita ANTES de la mutación
+calla	/r/scripts/deploy.sh	# que se corrige en el despliegue
+calla	/r/services/svc-payments/src/b.ts	// antes de la que traía
+
+# Fechas que NO son crónica: un ejemplo entre backticks o comillas (Engram #2278).
+
+calla	/r/packages/shared/src/zod-de.ts	// `2026-02-31` tiene la forma de una fecha pero no existe
+calla	/r/packages/shared-contracts/src/h.contract.ts	* Fecha de calendario `YYYY-MM-DD` que existe. `2026-02-30` cumple el formato,
+calla	/r/packages/shared/src/zod-de.ts	// la entrada "2026-12-31" se rechaza si no existe
+
+# Crónicas fechadas legítimas (ficha R3: 4 disparos medidos): siguen bloqueando.
+# La fecha va en paréntesis o en prosa, no entre backticks ni comillas.
+
+AVISA	/r/services/svc-portability/src/captura/aplicacion/entrega-de-cambios.ts	* El aviso lo garantiza pagos con su reentrega (regla del dueño, 2026-12-18)
+AVISA	/r/services/svc-identity/src/schema/identity.schema.ts	// Regla del dueño (2026-08-24): "un teléfono es de una sola persona". El
+AVISA	/r/scripts/iam-identidades.datos.ts	* la tiene (decisión del dueño 2026-12-07, ADR-0026).
+AVISA	/r/infra/terraform/billing/staging/main.tf	# Staging no le escribe a nadie (regla del dueño 2026-09-28): el canal está apagado
