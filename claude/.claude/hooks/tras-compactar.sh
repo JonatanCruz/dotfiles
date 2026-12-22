@@ -46,9 +46,10 @@ restante() {
   [ "$ms" -gt 50 ] && printf '%d.%03d' $((ms / 1000)) $((ms % 1000))
   return 0
 }
-# Del título de la issue se quitan los caracteres de control y se acota el largo.
+# Del título de la issue se quitan `<` y `>`, los caracteres de control, los
+# separadores de línea Unicode y los de dirección del texto, y se acota el largo.
 titulo_limpio() {
-  jq -r '.title // "" | tostring | gsub("[\u0000-\u001f\u007f]"; " ") | .[:200]' 2>/dev/null
+  jq -r '.title // "" | tostring | gsub("[\u0000-\u001f\u007f\u0080-\u009f  ‪-‮⁦-⁩<>]"; " ") | .[:200]' 2>/dev/null
 }
 
 INICIO_MS="$(ahora_ms)"
@@ -62,7 +63,7 @@ if command -v gh >/dev/null 2>&1 && [ -d "$cwd" ] && [ -n "$t" ]; then
     # Las enlazadas ganan: ya traen su título. Hasta 3.
     issues="$(printf '%s' "$json" | jq -r '
       [.closingIssuesReferences? // [] | .[]? | select((.number | type) == "number" and (.title | type) == "string")]
-      | .[:3][] | "#\(.number) \(.title | gsub("[\u0000-\u001f\u007f]"; " ") | .[:200])"' 2>/dev/null)" || issues=""
+      | .[:3][] | "#\(.number) \(.title | gsub("[\u0000-\u001f\u007f\u0080-\u009f  ‪-‮⁦-⁩<>]"; " ") | .[:200])"' 2>/dev/null)" || issues=""
     if [ -z "$issues" ]; then
       numeros="$(printf '%s' "$json" | jq -r '.title // "" | tostring' 2>/dev/null \
         | grep -oE '#[0-9]{1,9}' | tr -d '#' | awk '!visto[$0]++' | head -n 3)" || numeros=""
