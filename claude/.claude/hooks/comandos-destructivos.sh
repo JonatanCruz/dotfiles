@@ -537,6 +537,11 @@ revisar_objetivo() { # <orden> <palabra> <banderas>
     fi
     return 0
   fi
+  # unlink sobre un enlace sólo quita el enlace: su destino no se toca ni se mira.
+  # Con `..` ABS no dice a qué entrada llega el shell, y ahí no se exime.
+  if [ "$orden" = unlink ] && [ "$ABS_DOTDOT" = 0 ] && [ "$CD_DOTDOT" = 0 ] && [ -L "$ABS" ]; then
+    return 0
+  fi
   clasificar "$ABS"; decidir "$orden" "$ABS"
 }
 

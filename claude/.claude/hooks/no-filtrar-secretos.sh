@@ -25,8 +25,11 @@
 # Las llaves públicas (.pub) y las plantillas (.env.example) no son secretos.
 #
 # Ofuscación, sin intentar decodificar nada:
-#   - `$"…"` en cualquier parte → bloquea siempre: un catálogo de TEXTDOMAIN lo
-#     traduce a cualquier texto.
+#   - `$"…"` que ABRE una cadena → bloquea: un catálogo de TEXTDOMAIN lo traduce
+#     a cualquier texto. Un `$"` que CIERRA una cadena doble (`grep -v "^$"`) no
+#     traduce nada y pasa, pero sólo si el comando no tiene sustituciones, llaves
+#     de parámetro, heredocs ni `$'` (abre_cadena_traducida): ahí no se lee el
+#     estado de comillas y cualquier `$"` bloquea.
 #   - `$'…'` → bloquea si el cuerpo (hasta la siguiente `'`) lleva `\`, porque
 #     sólo decodifica por escapes: `$'\x2e\x73\x73\x68'` es `.ssh` sin ninguna
 #     letra en claro. Sin `\` su contenido es literal y la detección de rutas lo
@@ -35,27 +38,25 @@
 #     comillas dobles, backticks, `<<` ni caracteres de control salvo el tab
 #     (varias líneas incluidas): con ellos bash
 #     anida contextos de comillas que este hook no sigue, y cualquier `$'`
-#     bloquea. `$'\t'` y `$'\n'` enteros no cuentan como `$'`: sólo escriben un
-#     tabulador o un salto de línea (`IFS=$'\t'`, `printf '%s' $'\n'`). Siguen
-#     bloqueando `"…$"` y cualquier otro `$'` con escapes: se reescriben con
-#     printf '%b' o comillas simples.
+#     bloquea. Siguen bloqueando `IFS=$'\n'` y `$'\t'`: se reescriben con printf
+#     '%b' o comillas simples (liberarlos abre `bash -c 'cat .e$'\t'""nv'`).
 #   - `\` o comillas vacías en la MISMA palabra que un fragmento sensible (ssh,
 #     aws, gnupg, env, credential, secret) → bloquea: ahí vive la ofuscación
-#     (`.s\sh`, `.ss''h`). Mirar el comando entero bloqueaba `grep 'a\|b'
-#     hook-de-secretos.sh`. El `\` de un operador de regex (`\|` `\(` `\)` `\[`
-#     `\]` `\{` `\}` `\*` `\+` `\?`) no cuenta: decodifica a sí mismo, nunca a una
-#     letra, un `.` ni un `/`. `\.` sí cuenta (`bash -c 'cat \.env'`): sigue el
-#     falso positivo `grep "process\.env"`.
+#     (`.s\sh`, `.ss''h`); la palabra se compara sin `\` ni comillas, porque
+#     `bash -c 'cat ~/.s\sh/id_rsa'` junta el nombre. Mirar el comando entero
+#     bloqueaba `grep 'a\|b' hook-de-secretos.sh`: el `\` de `\|`, `\(` y `\)`
+#     decodifica a sí mismo y no cuenta. Cualquier otro (`\*`, `\.`, `\[`…) sí:
+#     `eval eval 'cat ~/.aws\*/credentials'`. Sigue el falso positivo
+#     `grep "process\.env"`.
 #   - Expansión de llaves sin comillas (`{a,b}`, `{a..b}`) junto a una ruta
 #     (`/`, `~`, `$HOME`) o un fragmento parcial (ss, sh, aws, gnupg, env, cred,
-#     secret) → bloquea: `~/.s{s,}h/id_rsa` arma `.ssh` sin escribirlo. Bash sólo
-#     expande llaves dentro de una palabra: `{k: len(v) for k, v in d}` no es una
-#     expansión (un espacio escapado sí la deja en una palabra). Cuesta
-#     `mkdir -p src/{a,b}`, que se escribe como dos rutas. Única exención: un
-#     `rm` simple con `<scratchpad>/<nombre>{a,b}<nombre>` (llaves_en_scratchpad).
-#   - `jq '.key' archivo.json`: el filtro de jq (su primer posicional, si se
-#     reduce a campos) no es un archivo; los archivos que lee sí cuentan
-#     (sin_filtro_jq).
+#     secret) → bloquea: `~/.s{s,}h/id_rsa` arma `.ssh` sin escribirlo. Bash parte
+#     palabras sólo en espacio, tab y salto de línea (CR y VT no) y expande dentro
+#     de una palabra: `{k: len(v) for k, v in d}` no se expande, salvo que la
+#     llave lleve `$(` o backtick. Cuesta `mkdir -p src/{a,b}` y `rm -f
+#     scratchpad/{a,b}`, que se escriben como dos rutas.
+#   - `jq '.key' archivo.json` sigue bloqueando (`.key` parece un archivo de llave):
+#     entender qué es el filtro de jq exige entender sus opciones (-f, --from-file…).
 #   - Un heredoc que ESCRIBE texto, seguido de otros comandos: el cuerpo no cuenta
 #     y esos comandos se evalúan como cualquier otro.
 # Son falsos positivos asumidos: el precio de no reimplementar bash.
@@ -118,46 +119,6 @@ secretos_en() {
   done <<<"$hallado"
 }
 
-# El filtro de `jq` (`jq '.key' datos.json`) es un programa, no un archivo: `.key`
-# o `.env` ahí son campos. Sobre el texto normalizado (con los espacios y
-# separadores citados marcados), sustituye por FILTRO el primer posicional de un
-# `jq` que está en posición de comando, sólo si se reduce a una ruta de campos
-# (letras, dígitos, `_ . , - [ ]`: ni `/`, `~`, `$`, comillas ni `import`). Sin
-# redacción, y por tanto bloqueando como siempre, si hay una redirección (salvo
-# `2>&1`), `-f`, `--` o una opción que no se conoce: un archivo, que es lo que
-# se protege, nunca es el filtro. El resto de palabras (los archivos) no se tocan.
-sin_filtro_jq() {
-  printf '%s' "$1" | awk 'BEGIN { RS = "\001" }
-    function simple(x) { gsub(/[\037\036\035\034]/, "", x); return x ~ /^[]A-Za-z0-9_,.[-]+$/ }
-    {
-      nl = split($0, L, "\n"); res = ""
-      for (l = 1; l <= nl; l++) {
-        n = split(L[l], t, /[ \t]+/); out = ""; estado = 0; pos = 0; salto = 0
-        for (i = 1; i <= n; i++) {
-          w = t[i]
-          if (w == "") continue
-          if (w ~ /^[;&|()]+$/) { estado = 0; pos = 0; salto = 0 }
-          else if (estado == 0) {
-            if (pos == 0 && w ~ /^[A-Za-z_][A-Za-z0-9_]*=/) { }
-            else { pos++; if (pos == 1 && (w == "jq" || w ~ /\/jq$/)) estado = 1 }
-          } else if (estado == 1) {
-            if (salto > 0) salto--
-            else if (w ~ /^[0-9]?>&[0-9]$/) { }
-            else if (w ~ /^[0-9]*[<>]/ || w ~ /^&>/) estado = 2
-            else if (w ~ /^-[CMScnRsraejb0]+$/ || w ~ /^--(tab|seq|stream|stream-errors|unbuffered|binary|raw-output|raw-output0|join-output|ascii-output|compact-output|color-output|monochrome-output|sort-keys|slurp|null-input|raw-input|exit-status|args|jsonargs)$/) { }
-            else if (w == "-L" || w == "--indent") salto = 1
-            else if (w ~ /^--(arg|argjson|slurpfile|rawfile)$/) salto = 2
-            else if (w ~ /^-/) estado = 2
-            else { if (simple(w)) w = "FILTRO"; estado = 2 }
-          }
-          out = out (out == "" ? "" : " ") w
-        }
-        res = res (l > 1 ? "\n" : "") out
-      }
-      printf "%s", res
-    }'
-}
-
 # Texto FUERA de comillas (lo entrecomillado se descarta): ahí es donde bash
 # expande llaves y comodines.
 # Con un segundo argumento, un espacio escapado (`\ `) sigue siendo parte de su
@@ -212,28 +173,53 @@ EOF
 }
 
 PARCIAL='ss|sh|aws|gnupg|env|cred|secret'
-# Bash sólo expande llaves dentro de UNA palabra: `{a, b}` con un espacio sin
-# escapar no se expande.
-LLAVES='\{[^{}[:space:]]*(,|\.\.)[^{}[:space:]]*\}'
+# Bash parte palabras sólo en espacio, tab y salto de línea (no en CR ni VT) y
+# expande llaves dentro de UNA palabra: `{a, b}` no se expande. Si la llave lleva
+# una sustitución (`$(` o backtick), bash la expande antes de partir la palabra y
+# la llave cuenta aunque lleve espacios.
+LLAVES=$'\\{[^{} \t\n]*(,|\\.\\.)[^{} \t\n]*\\}'
+# shellcheck disable=SC2016  # patrones de regex, no expansiones
+LLAVES_SUST='\{[^{}]*(,|\.\.)[^{}]*(\$\(|`)[^{}]*\}|\{[^{}]*(\$\(|`)[^{}]*(,|\.\.)[^{}]*\}'
+
+# ¿Algún `$"` abre una cadena traducida? Un `$"` que cierra una cadena doble
+# (`grep -v "^$"`) no. Lee las comillas como bash sólo si no hay contextos que bash
+# anida y esta lectura no sigue (sustituciones, llaves de parámetro, heredocs, `$'`,
+# caracteres de control salvo el tab); si hay alguno, o si una comilla queda sin
+# cerrar, cuenta como apertura. Imprime 0 sólo si ninguno abre.
+# shellcheck disable=SC2016  # los `$(` y `${` son texto a buscar
+abre_cadena_traducida() {
+  local t="$1"
+  if [[ "$t" == *'$('* || "$t" == *'`'* || "$t" == *'<<'* || "$t" == *'<('* || "$t" == *'>('* \
+    || "$t" == *'${'* || "$t" == *"\$'"* || "${t//$'\t'/}" == *[[:cntrl:]]* ]]; then
+    echo 1; return
+  fi
+  printf '%s' "$t" | awk 'BEGIN { RS = "\001" } {
+    s = $0; n = length(s); q = ""; r = 0
+    for (i = 1; i <= n; i++) {
+      c = substr(s, i, 1)
+      if (q == "") {
+        if (c == "\\") { i++; continue }
+        if (c == "\047" || c == "\"") { q = c; continue }
+        if (c == "$" && substr(s, i + 1, 1) == "\"") r = 1
+      } else if (q == "\047") {
+        if (c == "\047") q = ""
+      } else {
+        if (c == "\\") { i++; continue }
+        if (c == "\"") q = ""
+      }
+    }
+    if (q != "") r = 1
+    print r
+  }' || echo 1
+}
 
 # Devuelve 0 (y el motivo por stdout) si el comando está ofuscado.
 ofuscado() {
-  local texto="$1" bajo fuera resto cuerpo abre="\$'" q="'" ajeno=0 benigno1 benigno2
-  benigno1="${abre}\\t${q}"; benigno2="${abre}\\n${q}"
-  if [[ "$texto" == *"\$\""* ]]; then
+  local texto="$1" bajo fuera resto cuerpo abre="\$'" q="'"
+  if [[ "$texto" == *"\$\""* ]] && [ "$(abre_cadena_traducida "$texto")" != 0 ]; then
     echo "el comando usa \$'…' o \$\"…\", que pueden codificar cualquier ruta."
     return 0
   fi
-  # `$'\t'` y `$'\n'` enteros sólo escriben un tabulador o un salto de línea: no
-  # codifican ninguna ruta. Cualquier otro `$'` sigue las reglas de abajo.
-  resto="$texto"
-  while [[ "$resto" == *"$abre"* ]]; do
-    resto="${resto#*"$abre"}"
-    case "$resto" in
-      '\t'"$q"* | '\n'"$q"*) ;;
-      *) ajeno=1; break ;;
-    esac
-  done
   # Cada `$'` se mira por separado, sin saltar su cuerpo: un `'a$'` anterior no
   # debe tragarse un `$'\x2e…'` posterior.
   # Esta lectura de comillas sólo va sincronizada con la de bash si no hay
@@ -242,14 +228,13 @@ ofuscado() {
   # y el \001 que la normalización usa como separador de registros reinician su
   # lectura). Con cualquiera de ellos, todo `$'` bloquea. Un comentario `#` sólo
   # esconde una orden tras un salto de línea.
-  if [ "$ajeno" = 1 ] && [[ "$texto" == *[\"\`]* || "$texto" == *'<<'* || "${texto//$'\t'/}" == *[[:cntrl:]]* ]]; then
+  if [[ "$texto" == *"$abre"* ]] && [[ "$texto" == *[\"\`]* || "$texto" == *'<<'* || "${texto//$'\t'/}" == *[[:cntrl:]]* ]]; then
     echo "el comando usa \$'…' o \$\"…\", que pueden codificar cualquier ruta."
     return 0
   fi
   resto="$texto"
   while [[ "$resto" == *"$abre"* ]]; do
     resto="${resto#*"$abre"}"
-    case "$resto" in '\t'"$q"* | '\n'"$q"*) continue ;; esac
     [[ "$resto" == *"$q"* ]] || break
     cuerpo="${resto%%"$q"*}"
     if [[ "$cuerpo" == *\\* ]]; then
@@ -260,14 +245,13 @@ ofuscado() {
   bajo="$(printf '%s' "$texto" | tr '[:upper:]' '[:lower:]')"
   local palabra limpia
   for palabra in $bajo; do
-    # Un `$'\t'` o `$'\n'` entero no esconde nada; el `\` de un operador de regex
-    # (`\|` de un `grep 'a\|b'`) tampoco: ninguno decodifica a una letra, un `.`
-    # ni un `/`. Un `\.` sí cuenta: otro intérprete lo lee como `.`.
-    limpia="${palabra//"$benigno1"/}"; limpia="${limpia//"$benigno2"/}"
-    limpia="$(printf '%s' "$limpia" | sed -E 's/\\[][|(){}*+?]/_/g')"
+    # El `\` de `\|`, `\(` y `\)` (una regex de grep) decodifica a sí mismo, nunca a
+    # una letra, un `.` ni un `/`. Con cualquier otro `\` o comillas vacías, la
+    # palabra sin ellos puede nombrar un fragmento sensible: `.s\sh` es `.ssh`.
+    limpia="$(printf '%s' "$palabra" | sed -E 's/\\[|()]/_/g')"
     case "$limpia" in
       *\\* | *"''"* | *'""'*)
-        if [[ "$limpia" =~ $SUELTO ]]; then
+        if [[ "${limpia//[\\\'\"]/}" =~ $SUELTO ]]; then
           echo "el comando combina escapes o comillas vacías con un nombre sensible."
           return 0
         fi ;;
@@ -277,39 +261,12 @@ ofuscado() {
   fuera="$(sin_comillas "$texto" 1)"
   # Un fragmento parcial no basta: `.s{s,}h` parte `ss` y `sh`. Por eso cuenta
   # también cualquier ruta (`/`, `~`, `$HOME`) en el comando.
-  if [[ "$fuera" =~ $LLAVES ]] && { [[ "$bajo" =~ $PARCIAL ]] || [[ "$texto" == *[/~]* ]] || [[ "$texto" == *'$HOME'* ]]; } \
-    && ! llaves_en_scratchpad "$texto"; then
+  if { [[ "$fuera" =~ $LLAVES ]] || [[ "$fuera" =~ $LLAVES_SUST ]]; } \
+    && { [[ "$bajo" =~ $PARCIAL ]] || [[ "$texto" == *[/~]* ]] || [[ "$texto" == *'$HOME'* ]]; }; then
     echo "expansión de llaves junto a una ruta o un fragmento de ruta sensible."
     return 0
   fi
   return 1
-}
-
-# `rm` con llaves sobre archivos del scratchpad de la sesión: el único sitio
-# donde se borran varios archivos de una vez sin pedir permiso. El comando es un
-# `rm` simple; cada palabra con llaves es `<scratchpad>/<nombre>{a,b}<nombre>`,
-# sin `..`, ni `/` tras las llaves, y con el directorio ya resuelto por realpath
-# dentro de /tmp/claude-<uid>/s/<id>/scratchpad (un enlace no lo abre). Las demás
-# palabras siguen pasando por la búsqueda de rutas.
-llaves_en_scratchpad() {
-  local w dir r n=0
-  local -a palabras
-  [[ "$1" != *[\;\&\|\<\>\$\`\\\(\)\"\'\*\?\[]* && "$1" != *$'\n'* ]] || return 1
-  read -r -a palabras <<<"$1"
-  es_palabra "${palabras[0]:-}" rm || return 1
-  for w in "${palabras[@]:1}"; do
-    if [[ "$w" == -* ]]; then
-      [[ "$w" =~ ^-[rRfvI]+$ ]] || return 1
-    elif [[ "$w" == *[\{\}]* ]]; then
-      [[ "$w" != *..* ]] || return 1
-      [[ "$w" =~ ^(/tmp/claude-$UID/s/[A-Za-z0-9_-]+/scratchpad/[A-Za-z0-9_./-]*)\{[A-Za-z0-9_.,-]+\}[A-Za-z0-9_.-]*$ ]] || return 1
-      dir="${BASH_REMATCH[1]%/*}"
-      r="$(realpath -m -- "$dir" 2>/dev/null)" || return 1
-      [[ "$r" =~ ^/tmp/claude-$UID/s/[A-Za-z0-9_-]+/scratchpad(/.*)?$ ]] || return 1
-      n=$((n + 1))
-    fi
-  done
-  [ "$n" -gt 0 ]
 }
 
 # CLIs que DEVUELVEN el valor de un secreto. Su argumento es un nombre, no una
@@ -498,7 +455,7 @@ fi
 # `cat > notas.md <<'EOF'` o `git commit -F - <<'EOF'` con un cuerpo que NOMBRA
 # .env o ~/.ssh no abre nada: lo escribe. Se permite sólo si es eso y nada más:
 # la cabecera es exactamente uno de esos dos comandos, tras el terminador no
-# queda ningún comando, y el cuerpo no tiene `$(` ni backticks (con delimitador
+# queda ningún comando, y el cuerpo no tiene `$(`, `${` (bash 5.3 ejecuta `${ cmd; }`) ni backticks (con delimitador
 # sin comillas bash los ejecutaría: `$(cat ~/.ssh/id_rsa)` en el cuerpo sí lee).
 # Un heredoc a un intérprete (`bash <<EOF`) no entra aquí y se evalúa entero.
 # Si tras el terminador quedan comandos, la cabecera y el cuerpo se descartan
@@ -531,7 +488,7 @@ heredoc_que_escribe() {
   done <<<"$resto"
   [ "$visto" = 1 ] || return 1
   if [ "$citado" = 0 ]; then
-    case "$cuerpo" in *'$('* | *'`'*) return 1 ;; esac
+    case "$cuerpo" in *'$('* | *'`'* | *'${'*) return 1 ;; esac
   fi
   return 0
 }
@@ -651,15 +608,9 @@ sin_direcciones_tf() {
 # Supone que la normalización va sincronizada con bash; donde un apóstrofo
 # suelto la desfasa (comentario o heredoc de varias líneas), ofuscado() ya
 # bloqueó cualquier `$'`.
-# Si la redacción falla o no devuelve nada, se mira el texto sin redactar.
-if normal_jq="$(sin_filtro_jq "$normal_citado" | tr '\035\034\033' '()`')" && [ -n "$normal_jq" ]; then
-  [ "$commit_simple" = 1 ] || normal_jq="$(printf '%s' "$normal_jq" | tr '\037\036' ' ;')"
-else
-  normal_jq="$normal"
-fi
-aplanado="$(printf '%s' "$normal_jq" | sed -E "s/[\$](['\"])/\1/g; s/['\"]//g")"
+aplanado="$(printf '%s' "$normal" | sed -E "s/[\$](['\"])/\1/g; s/['\"]//g")"
 hallados="$(
-  for _vista in "$normal_jq" "$aplanado"; do
+  for _vista in "$normal" "$aplanado"; do
     secretos_en "$(sin_direcciones_tf "$(printf '%s' "$_vista" | sed -E 's/([;&|]+)/ \1 /g')")"
   done
   globs_sospechosos "$cmd"

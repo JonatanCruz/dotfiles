@@ -100,14 +100,7 @@ probar 2 "echo 'a\$' \$'\\x2e\\x73\\x73\\x68/id_rsa'"
 probar 2 "bash -c 'cat \$'\\''\\x2e\\x73\\x73\\x68/id_rsa'\\'''"
 probar 2 "cat ~/\$'\\056ssh'/id_rsa"
 probar 2 "cat ~/\$'\\u002essh'/id_rsa"
-# `$'\n'` y `$'\t'` enteros sólo escriben un salto o un tabulador: R4 los deja
-# pasar (esta línea exigía bloquear `IFS=$'\n' read -r a`, que lee stdin). Lo que
-# sigue bloqueando es el archivo secreto que se lea o el escape que haya al lado.
-probar 0 "IFS=\$'\\n' read -r a"
-probar 2 "IFS=\$'\\n' read -r a < .env"
-probar 2 "IFS=\$'\\n' read -r a < ~/.aws/credentials"
-probar 2 "IFS=\$'\\n' cat \$'\\x2eenv'"
-probar 2 "printf '%s' \$'\\t' \"x\" \$'\\x2e\\x65nv'"
+probar 2 "IFS=\$'\\n' read -r a"
 # Literal, sin barras: lo detecta la búsqueda de rutas.
 probar 2 "cat ~/\$'.ss'h/id_rsa"
 probar 2 "cat ~/\$'.ssh/id_rsa'"
@@ -154,10 +147,18 @@ probar 0 "grep -c 'x\$' a.txt # don't"
 # Lo que no debe romperse: prosa de un commit simple y comillas sin ruta.
 probar 0 "git commit -m \"no leer el .env ni ~/.ssh/id_rsa: usar con-env\""
 probar 0 "bash -c \"echo 'hola' && ls -la\""
-# \$"…" sigue bloqueando siempre: con TEXTDOMAIN y un catálogo propio, bash lo
-# traduce a cualquier texto.
+# \$"…" que ABRE una cadena sigue bloqueando: con TEXTDOMAIN y un catálogo propio,
+# bash lo traduce a cualquier texto. Un `$"` que CIERRA una cadena doble
+# (`"x$"`, el `$` final de una regex) no traduce nada y pasa; con sustituciones,
+# llaves de parámetro, heredocs o `$'` en el comando no se lee el estado de
+# comillas y cualquier `$"` bloquea.
 probar 2 "cat \$\"x\""
-probar 2 "grep -E \"x\$\" a.txt"
+probar 0 "grep -E \"x\$\" a.txt"
+probar 2 "cat \"a\"\$\"x\""
+probar 2 "cat \$\"~/.ssh/id_rsa\" \"x\$\""
+probar 2 "echo \"\$(cat \$\"x\")\" \"a\$\""
+probar 2 "grep \"x\$\" a.txt \"\${y:-\$\"z\"}\""
+probar 2 "grep \"x\$\" a.txt \"y"
 
 # ── Ronda 3: texto entrecomillado sin intérprete de la lista ────────────────
 probar 2 'watch -n1 "cat ~/.ssh/id_rsa"'
@@ -206,6 +207,9 @@ probar 2 $'cat > /tmp/x/r3.md <<\'EOF\'\ntexto\nEOF\nbash <<X\ncat .env\nX'
 probar 2 $'cat > /tmp/x/r3.md <<\'EOF\'\ntexto\nEOF\n$(cat .env)'
 probar 2 $'cat > /tmp/x/a.md <<\'EOF\'\na\nEOF\ncat > /tmp/x/b.md <<\'EOF\'\nb\nEOF\ncat ~/.aws/credentials'
 probar 0 $'cat > /tmp/x/a.md <<\'EOF\'\na .env\nEOF\ncat > /tmp/x/b.md <<\'EOF\'\nb ~/.ssh/id_rsa\nEOF'
+# Con delimitador sin comillas, bash 5.3 ejecuta `${ cmd; }` en el cuerpo.
+probar 2 $'cat > /tmp/x/a <<EOF2\n${ cat .env; }\nEOF2\necho hecho'
+probar 2 $'cat > /tmp/x/a <<EOF2\n${ cat .env; }\nEOF2'
 # Un python que abre un secreto, o un bash con llaves, sigue bloqueando.
 probar 2 $'python3 - <<\'PY\'\nprint({"a": 1}, open("/home/x/.env").read())\nPY'
 probar 2 $'bash <<\'X\'\ncat ~/.s{s,}h/id_rsa\nX'
@@ -231,20 +235,6 @@ probar 2 'yq .env'
 # CR y VT las dejan en una palabra, y bash expande `~/.s{s,<CR>}h`.
 probar 2 $'cat ~/.s{s,\r}h/id_rsa'
 probar 2 $'cat ~/.aws/credential{s,\v}'
-
-# ── R4: el rm con llaves del scratchpad se ancla al directorio ya resuelto ──
-# Un symlink dentro del scratchpad que sale de él, o un scratchpad que es un
-# symlink, no abren la exención.
-SCR_R4="/tmp/claude-$UID/s/r4-llaves-$$/scratchpad"
-FUERA_R4="$(mktemp -d)"
-limpiar_r4() { rm -rf "/tmp/claude-$UID/s/r4-llaves-$$" "/tmp/claude-$UID/s/r4-llaves2-$$" "$FUERA_R4"; }
-trap limpiar_r4 EXIT
-mkdir -p "$SCR_R4" "/tmp/claude-$UID/s/r4-llaves2-$$"
-ln -s "$FUERA_R4" "$SCR_R4/enlace"
-ln -s "$FUERA_R4" "/tmp/claude-$UID/s/r4-llaves2-$$/scratchpad"
-probar 0 "rm -f $SCR_R4/{a,b}.txt"
-probar 2 "rm -f $SCR_R4/enlace/{a,b}.txt"
-probar 2 "rm -f /tmp/claude-$UID/s/r4-llaves2-$$/scratchpad/{a,b}.txt"
 
 # ── Secretos de proyecto (portados de la rama de gates) ─────────────────────
 probar 2 'cat secrets/prod.key'
@@ -276,7 +266,7 @@ grep -qx '_CFG_DUENO_UID=0' "$LIB_REAL" && ok=$((ok + 1)) \
 # Las pruebas usan copias de lib/ que leen un archivo temporal: si el dueño
 # instala el suyo, el resultado no cambia.
 D="$(mktemp -d)"
-trap 'rm -rf "$D"; limpiar_r4' EXIT
+trap 'rm -rf "$D"' EXIT
 chmod 755 "$D"
 copia() { # <nombre> <uid exigido> → copia del hook que lee $D/etc/claude-hooks/dueno.json
   mkdir -p "$D/$1"
