@@ -227,6 +227,10 @@ probar 2 'jq . <~/.aws/credentials'
 probar 2 "jq '.key' < ~/.aws/credentials"
 probar 2 'yq ~/.aws/credentials'
 probar 2 'yq .env'
+# Rediseño de R4: sólo ` `, tab y salto de línea parten palabras en las llaves.
+# CR y VT las dejan en una palabra, y bash expande `~/.s{s,<CR>}h`.
+probar 2 $'cat ~/.s{s,\r}h/id_rsa'
+probar 2 $'cat ~/.aws/credential{s,\v}'
 
 # ── R4: el rm con llaves del scratchpad se ancla al directorio ya resuelto ──
 # Un symlink dentro del scratchpad que sale de él, o un scratchpad que es un
