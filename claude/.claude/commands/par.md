@@ -17,8 +17,10 @@ El agente construye; el dueño navega. Una historia a la vez.
 - De los criterios sale **la lista de tests: sólo nombres**, cada uno con el nivel al que se
   prueba (el más alto práctico). Lo que no se automatiza se marca **verificación manual**.
 - El dueño aprueba la lista: es la especificación.
-- Los tests los escribe un agente distinto del que implementa, y el que implementa no los
-  modifica (`RULES.md` §Trabajo con agentes).
+- Los tests del comportamiento los escribe un agente distinto del que implementa; el que
+  implementa no los modifica. El refactor posterior sí. La separación se paga a propósito:
+  cada agente nuevo paga su arranque y no comparte caché, y se acepta por la independencia,
+  no por ahorro.
 
 ## 3. Ciclo
 
@@ -39,8 +41,8 @@ Decidí: <juicio tomado, si hubo>
 Sigue: <siguiente paso o qué necesito>
 ```
 
-Lo que aparece en el camino sigue `RULES.md` §Flujo: si un criterio lo exige, es de la
-historia.
+Lo que aparece en el camino sigue el `CLAUDE.md` global §Git y flujo: si un criterio lo
+exige, es de la historia.
 
 ### Detente de inmediato si
 
@@ -60,7 +62,8 @@ historia.
 
 - Verifica con el dueño los criterios de verificación manual.
 - La revisión la hace un contexto nuevo, no quien escribió el código.
-- Un refactor se sugiere y se hace sólo en verde, en su propio commit.
+- Un refactor se sugiere y se hace sólo en verde, en su propio commit, en el lugar: nunca
+  copias `-v2`, `-new`, `-enhanced`.
 - Commits pequeños: funcionalidad y refactor por separado.
 - "Terminado" = todos los criterios se cumplen, el de producción incluido, con la
   evidencia (salida de comando o captura) en el PR.

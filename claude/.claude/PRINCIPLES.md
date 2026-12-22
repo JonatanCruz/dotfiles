@@ -79,6 +79,7 @@ eficiencia antes que verbosidad. Que algo funcione no prueba que esté bien hech
   no se ejecuta.
 - Tests de propiedades donde hay una regla que se cumple siempre (parsers, dinero,
   autorización).
+- Los tests van en `tests/`, `__tests__/` o `test/`, no sueltos junto al código.
 
 ### Comentarios y documentación
 
@@ -93,6 +94,8 @@ eficiencia antes que verbosidad. Que algo funcione no prueba que esté bien hech
 - Cada documento es de un solo tipo (Diátaxis): tutorial, guía de tarea, referencia o
   explicación. La referencia se genera del código cuando se puede.
 - Una decisión va en un ADR; un dato medido, en pasado y con su fecha.
+- Un archivo de instrucciones dice qué hacer, sin explicación ni historia: el porqué va
+  en el commit y en el ADR.
 
 ## 6. Antipatrones
 

@@ -6,7 +6,7 @@ description: "Refina UNA historia del mapa justo antes de construirla: mide lo q
 # Historia
 
 Se refina una sola historia, justo antes de construirla. Tú propones; el dueño decide. Las
-reglas del flujo están en `RULES.md` §Flujo.
+reglas del flujo están en el `CLAUDE.md` global §Git y flujo.
 
 ## Pasos
 
@@ -25,7 +25,7 @@ reglas del flujo están en `RULES.md` §Flujo.
    de la historia; sus criterios son las preguntas que responde.
 6. **Plan de 5 puntos como máximo**, sin código. Dice cómo atraviesa las capas y los
    ambientes.
-7. **Contrapeso** según `RULES.md` §Eficiencia: sólo si es significativo, una ronda.
+7. **Contrapeso** según el `CLAUDE.md` global §Agentes: sólo si es significativo, una ronda.
 8. **Espera la aprobación del dueño.**
 
 ## Reglas

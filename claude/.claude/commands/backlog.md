@@ -7,7 +7,7 @@ description: "Parte un objetivo en un mapa de historias: columna vertebral de pu
 
 Un objetivo (una funcionalidad, un frente, una migración) se mapea antes de construir nada.
 El dueño trae el objetivo y decide; tú escuchas, mapeas y partes. Las reglas del flujo
-están en `RULES.md` §Flujo.
+están en el `CLAUDE.md` global §Git y flujo.
 
 ## Pasos
 
@@ -20,8 +20,10 @@ están en `RULES.md` §Flujo.
    del dueño). Va a lo ancho y poco profundo: sin `archivo:línea`.
 4. **Distancia a producción.** Qué versión sirve producción y qué la separa de la rama
    principal, medido. El esqueleto tiene que recorrerla.
-5. **Lo desconocido.** Lo que impide ordenar o partir una actividad es un spike (`RULES.md`
-   §Flujo), con su pregunta y la historia a la que precede.
+5. **Lo desconocido.** Lo que impide ordenar, partir o escribir criterios es un spike: una
+   pregunta con límite de medio día a dos días, que entrega respuestas; su código no pasa a
+   producción. Es el último recurso, después de intentar partir. Va con su pregunta y la
+   historia a la que precede.
 6. **Decisiones caras de cambiar** (cómo se despliega a producción, un contrato público, un
    dato irreversible): sólo identifícalas; el dueño decide.
 7. **Cortes.** El primero es el **esqueleto**: el caso más delgado que cruza toda la
@@ -43,6 +45,9 @@ están en `RULES.md` §Flujo.
   historia se escribe como el comportamiento nuevo de un flujo, observable en producción,
   sin actor.
 - **Pocas historias**: 10-15 como máximo, una línea cada una, sin criterios ni estimación.
+- **Una tarjeta nunca tiene versiones.** Su título es `<prefijo> <N>: …`, con N el siguiente
+  entero del mapa, sin letras. Si una historia se parte, la original se cierra con un enlace
+  a las nuevas.
 - **Condición de fin del objetivo**, en una línea y verificable.
 
 ## Dónde vive

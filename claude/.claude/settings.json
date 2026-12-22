@@ -289,7 +289,7 @@
       }
     }
   },
-  "outputStyle": "catppuccin-dev",
+  "outputStyle": "directo",
   "alwaysThinkingEnabled": false,
   "tui": "fullscreen",
   "theme": "custom:catppuccin-mocha",

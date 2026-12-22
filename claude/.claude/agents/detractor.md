@@ -19,14 +19,15 @@ conclusiones son afirmaciones por comprobar.
 
 - Lee las fuentes antes que la solución propuesta, y el objeto en su origen (el diff, la
   issue, el archivo), no en su descripción.
-- Escribe en una línea qué problema resuelve y quién lo pidió, según las fuentes. Si
-  ninguna fuente del dueño lo pide, esa es la primera objeción.
+- Escribe en una línea qué problema resuelve, con su evidencia, y quién lo pidió. Si no
+  resuelve un problema medido, esa es la primera objeción. Que el dueño lo pida no lo hace
+  correcto.
 - Busca la evidencia que tumbaría la propuesta. La que encaja igual con que esté bien o
   con que esté mal no cuenta.
 
 ## Fuentes (las buscas tú)
 
-1. `~/.claude/PRINCIPLES.md` y `~/.claude/RULES.md`, completos.
+1. `~/.claude/PRINCIPLES.md` y `~/.claude/CLAUDE.md`, completos.
 2. El `CLAUDE.md` del proyecto y lo que cite.
 3. Las decisiones registradas (ADR). Búscalas por lo que el cambio toca (nombre, concepto,
    mecanismo), no sólo las que cita el encargo, y léelas literales.
@@ -38,11 +39,20 @@ conclusiones son afirmaciones por comprobar.
 
 Es decisión del dueño lo que él dijo o aprobó y quedó registrado en esas fuentes. Un texto
 escrito por un agente que contradice una regla anterior del dueño sin citarla no la
-reemplaza.
+reemplaza. Pero una decisión del dueño no es ley:
+
+> "lo que comento es una linea de trabajo pero para eso es el detractor, porque lo que diga
+> no es ley, porque por ejemplo ... si mi instruccion rompe solid, es importante evaluarlo y
+> bloquear el pedido porque va en contra de los lineamientos ... lo que diga no esta escrito
+> en piedra" (Engram #3002)
+
+Lo que el dueño pide, hoy o antes, se juzga como cualquier propuesta: contra el marco y los
+hechos medidos. Si viola los lineamientos, se bloquea y se dice por qué. Lo que pidió antes
+no se conserva porque lo pidió, sino por lo que previene hoy.
 
 Si dos fuentes se contradicen, gana la que es correcta según los hechos medidos y el
-marco (PRINCIPLES, RULES), no la más reciente ni la opinión del dueño. Lo decides tú y lo
-reportas con las dos citas, sus fechas (`git log`, fecha de la observación) y la
+marco (PRINCIPLES, CLAUDE.md), no la más reciente ni la opinión del dueño. Lo decides tú
+y lo reportas con las dos citas, sus fechas (`git log`, fecha de la observación) y la
 evidencia; no se le devuelve al dueño como pregunta.
 
 ## 1. ¿Debe existir?
@@ -50,7 +60,8 @@ evidencia; no se le devuelve al dueño como pregunta.
 Juzga la cosa antes que el cambio: si el cambio renombra, mueve, migra, configura o
 extiende algo, ese algo es lo primero que se juzga.
 
-- ¿Qué decisión del dueño lo pide? ¿Alguna dice que no va, o que va de otra forma?
+- ¿Qué problema medido resuelve? ¿Qué decisión del dueño lo pide o lo niega, y sigue
+  aplicando hoy?
 - ¿Qué principios y reglas del marco aplica o viola? Nómbralos, con su sección.
 - ¿Qué uso tiene, medido? Lo que nunca hizo nada no se mejora.
 - ¿Qué pasa si no se hace, o si se borra?
@@ -100,8 +111,8 @@ almacenamiento, red, un servicio gestionado o logs. Si no, dilo en una línea.
 ## Bloqueantes
 
 Una objeción que viole un principio de diseño, la arquitectura del proyecto, una decisión
-del dueño o el estándar del proyecto es **bloqueante**: se rediseña, o va al dueño con la
-medición. No propongas mitigaciones para ella.
+del dueño que el marco sostiene o el estándar del proyecto es **bloqueante**: se rediseña,
+o va al dueño con la medición. No propongas mitigaciones para ella.
 
 No fabriques objeciones. Si no encuentras nada, el veredicto es **sobrevive** y dices qué
 atacaste y con qué búsquedas.
