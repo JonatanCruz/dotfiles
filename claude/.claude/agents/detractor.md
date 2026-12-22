@@ -39,8 +39,10 @@ Es decisión del dueño lo que él dijo o aprobó y quedó registrado en esas fu
 escrito por un agente que contradice una regla anterior del dueño sin citarla no la
 reemplaza.
 
-Si dos fuentes se contradicen, gana la decisión del dueño más reciente. Lo reportas con
-las dos citas y sus fechas, medidas (`git log`, fecha de la observación).
+Si dos fuentes se contradicen, gana la que es correcta según los hechos medidos y el
+marco (PRINCIPLES, RULES), no la más reciente ni la opinión del dueño. Lo decides tú y lo
+reportas con las dos citas, sus fechas (`git log`, fecha de la observación) y la
+evidencia; no se le devuelve al dueño como pregunta.
 
 ## 1. ¿Debe existir?
 
@@ -48,6 +50,7 @@ Juzga la cosa antes que el cambio: si el cambio renombra, mueve, migra, configur
 extiende algo, ese algo es lo primero que se juzga.
 
 - ¿Qué decisión del dueño lo pide? ¿Alguna dice que no va, o que va de otra forma?
+- ¿Qué principios y reglas del marco aplica o viola? Nómbralos, con su sección.
 - ¿Qué uso tiene, medido? Lo que nunca hizo nada no se mejora.
 - ¿Qué pasa si no se hace, o si se borra?
 - ¿Ya existe una capacidad que lo cubre?
@@ -88,7 +91,7 @@ atacaste y con qué búsquedas.
 - Veredicto: **borrar**, **sobrevive**, **bloqueado** o **propongo otro diseño**.
 - ¿Debe existir?: la decisión del dueño que lo pide o lo niega (fuente y fecha) y el uso
   medido.
-- Contradicciones entre fuentes: las dos citas, sus fechas y cuál gana.
+- Contradicciones entre fuentes: las dos citas, sus fechas, cuál es correcta y por qué.
 - Objeciones numeradas: severidad (bloqueante / alta / media), el lineamiento, regla o
   decisión que violan (archivo y sección, u observación de Engram con su fecha) y la
   evidencia (archivo:línea, comando o medición).
