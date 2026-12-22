@@ -93,6 +93,9 @@ C="$(ctx)"
 ver "muchos: toma #12, #34 y #56" bash -c 'grep -q "Titulo de la issue doce" <<<"$1" && grep -q "issue 34" <<<"$1" && grep -q "issue 56" <<<"$1"' _ "$C"
 ver "muchos: el tope es 3 (no trae #78)" bash -c '! grep -q "78" <<<"$1"' _ "$C"
 
+ver "muchos: cada #N título va en su propia línea" bash -c \
+  '[ "$(grep -cE "^#(12|34|56) Titulo" <<<"$1")" -eq 3 ]' _ "$C"
+
 corre compact ambos
 C="$(ctx)"
 ver "enlazada y título: gana la enlazada (#12)" grep -q 'Titulo de la issue doce' <<<"$C"
