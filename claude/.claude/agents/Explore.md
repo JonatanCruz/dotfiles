@@ -1,7 +1,7 @@
 ---
 name: Explore
 description: Búsqueda de sólo lectura sobre muchos archivos; devuelve la conclusión, no los volcados.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob
 model: haiku
 effort: low
 ---
