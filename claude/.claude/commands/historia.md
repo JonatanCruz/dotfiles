@@ -6,7 +6,8 @@ description: "Refina UNA historia del mapa justo antes de construirla: mide lo q
 # Historia
 
 Se refina una sola historia, justo antes de construirla. Tú propones; el dueño decide. Las
-reglas del flujo están en el `CLAUDE.md` global §Git y flujo.
+reglas del flujo están en el `CLAUDE.md` global §Git y flujo. Antes del plan, lee
+`~/.claude/PRINCIPLES.md` y nombra los principios que aplica.
 
 ## Pasos
 

@@ -5,7 +5,8 @@ description: "Construye una historia aprobada con TDD: lista de tests aprobada, 
 
 # Par
 
-El agente construye; el dueño navega. Una historia a la vez.
+El agente construye; el dueño navega. Una historia a la vez. Antes de la lista de tests,
+lee `~/.claude/PRINCIPLES.md` §5 (Prácticas).
 
 ## 1. Revisión
 

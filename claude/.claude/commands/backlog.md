@@ -7,7 +7,8 @@ description: "Parte un objetivo en un mapa de historias: columna vertebral de pu
 
 Un objetivo (una funcionalidad, un frente, una migración) se mapea antes de construir nada.
 El dueño trae el objetivo y decide; tú escuchas, mapeas y partes. Las reglas del flujo
-están en el `CLAUDE.md` global §Git y flujo.
+están en el `CLAUDE.md` global §Git y flujo. Los lineamientos, en `~/.claude/PRINCIPLES.md`:
+léelo antes de proponer el mapa.
 
 ## Pasos
 

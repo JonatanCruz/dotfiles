@@ -1,6 +1,8 @@
 # Instrucciones globales
 
 Lo de un proyecto va en su CLAUDE.md. Cada regla vive en un solo lugar.
+
+**Prioridad ante un conflicto**: seguridad > alcance > funcionalidad > calidad > velocidad.
 <!-- Mecanismo propio (con-env, dueno.json): Engram #2945. Rodear un control: Engram #2335. -->
 ## Credenciales: se usan, no se filtran
 - Las de un `.env` se usan con `~/.claude/hooks/bin/con-env`:
@@ -30,12 +32,16 @@ Lo de un proyecto va en su CLAUDE.md. Cada regla vive en un solo lugar.
   salen mas correcciones": una regla de diseño o de spec se escribe desde el comportamiento
   ya comprobado en el código y en los datos, con su evidencia. "Verificado" sólo después de
   una revisión independiente y de la prueba con datos reales.
+- Causa raíz: se investiga por qué falla, no sólo el síntoma.
+- Toda afirmación se puede verificar con un test, un documento o una medición.
 - Lo que no se midió o leyó en su fuente se dice "no medido". El reporte de un agente no es
   evidencia: quien coordina corre la aceptación (tests del rojo, checks) sobre el sha final.
 <!-- Estrechar lo pedido: Engram #1488. "todo tenemos en exceso, comentarios, test, codigo": #1700, #2055. -->
 ## Alcance y cantidad
 - Lo que el dueño pide completo se entrega completo; lo que queda fuera se dice antes, con
   su razón. Un ejemplo del dueño no es una orden.
+- Se construye sólo lo pedido (YAGNI).
+- Antes de usar una librería, se confirma que el proyecto ya la tiene.
 - Código, tests y comentarios: lo mínimo que cumple el objetivo; lo que se empieza se
   termina en la misma tarea, listo para producción.
 
@@ -67,8 +73,9 @@ Lo de un proyecto va en su CLAUDE.md. Cada regla vive en un solo lugar.
   (ficha, sha, archivos, desenlaces a cubrir), con reporte de pocas líneas; se retoma un
   agente sólo para corregir algo corto sobre lo que acaba de leer.
 - Modelo y esfuerzo: los del frontmatter del agente; el encargo los sube sólo con una razón.
-- "los 30 minutos son para las tareas, no para los agentes": todo comando largo o en segundo
-  plano corre bajo `timeout`; al reportar, el agente se detiene y no deja nada corriendo.
+- Todo comando largo o en segundo plano corre bajo `timeout`, de 30 min como máximo.
+- "los 30 minutos son para las tareas, no para los agentes": el agente no lleva tope y termina
+  su trabajo; al reportar, se detiene y no deja nada corriendo.
 - El detractor revisa lo significativo (concepto nuevo, contrato entre piezas, identidad,
   dinero, costo en la nube, algo irreversible), una ronda: lo bloqueante se rediseña en ella
   o va al dueño con la medición. Es aparte del debate previo a preguntarle al dueño.

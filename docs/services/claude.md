@@ -22,8 +22,6 @@ claude/
     ├── settings.json                # Configuración global
     ├── statusline.sh                # Script de statusline personalizado
     │
-    ├── *BUSINESS_PANEL*.md          # Panel de expertos de negocios
-    │
     ├── agents/                      # Configuración de agentes especializados
     ├── commands/                    # Comandos personalizados
     └── output-styles/               # Estilos de output
