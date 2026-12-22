@@ -213,7 +213,7 @@ RESULTS="$(printf '%s\n' "$CANDIDATOS" | awk -F'|' -v sel="$(printf '%s' "$ELEGI
 # por eso se verifica antes de actuar— pero ignorarla es descartar una medición
 # que alguien ya pagó. Sobre todo cuando REFUTA algo: una hipótesis ya
 # descartada es lo más caro de volver a recorrer.
-echo "ENGRAM: mediciones previas, con su fecha. Verifica antes de afirmar o actuar sobre ellas."
+echo "ENGRAM: mediciones previas con fecha, no reglas. Verifica antes de afirmar o actuar sobre ellas."
 printf '%s\n' "$RESULTS" | while IFS='|' read -r TYPE TITLE EXCERPT DATE; do
   echo "- [$DATE·$TYPE] $TITLE — $EXCERPT…"
 done
