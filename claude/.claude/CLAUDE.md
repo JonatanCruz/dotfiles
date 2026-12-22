@@ -56,6 +56,7 @@ Lo de un proyecto va en su CLAUDE.md. Cada regla vive en un solo lugar.
 - Git es el respaldo: no se copia un archivo antes de editarlo (`.bak`, scratchpad, `-v2`,
   `viejo/`); se vuelve con `git restore` o `git stash`.
 - Un comentario dice qué hace el código y por qué, en presente; la historia va en el commit.
+  El pilar completo: `PRINCIPLES.md` §11, Control de versiones.
 - "en cada encargo se sigue la metodologia … porque te vas directo a editar y a ejecutar sin
   antes pasar por el proceso": todo encargo que cambia algo (código, docs, instrucciones,
   agentes, dotfiles) tiene issue y va por su carril de `/historia`. Una pregunta o un

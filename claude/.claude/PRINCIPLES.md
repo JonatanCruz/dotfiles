@@ -177,8 +177,8 @@ Las referencias se consultan; un desvío se registra en el ADR.
 - Identidad por carga de trabajo, sin llaves de larga vida.
 
 ### Seguridad en CI
-- Detección de secretos, dependencias vulnerables, análisis estático del código, SBOM y
-  procedencia firmada de los artefactos (SLSA).
+- Detección de secretos, dependencias vulnerables, análisis estático del código, SBOM con
+  la licencia de cada componente y procedencia firmada de los artefactos (SLSA).
 
 ### Observabilidad
 - Convenciones semánticas de OpenTelemetry para nombres de logs, métricas y trazas.
@@ -189,6 +189,107 @@ Las referencias se consultan; un desvío se registra en el ADR.
 ### Arquitectura en CI
 - Fitness functions sobre el grafo de dependencias: capas, fronteras entre contextos y
   ciclos.
+
+### Control de versiones
+- **Función**: que todo cambio se pueda leer, revisar, atribuir y revertir desde el
+  historial, sin otra copia.
+- **Qué exige**:
+  - Commits pequeños, de un solo propósito, con el porqué en el mensaje y un formato
+    convenido (Conventional Commits).
+  - Una rama por cambio, integrada a la principal por PR revisado; nada se empuja directo.
+  - Historia limpia en la rama principal: sin commits de "wip" ni "fix typo" sueltos, sin
+    reescribir lo ya publicado.
+  - Git es el respaldo: ni copias de archivos (`.bak`, `-v2`, `viejo/`) ni código
+    comentado (§5); se vuelve con `git restore`, `git revert` o `git stash`.
+  - Un `.gitignore` que excluye lo generado, lo local y lo personal, y nada que el equipo
+    necesite.
+  - Secretos fuera del repo y de su historia; uno filtrado se rota, no sólo se borra.
+  - Cada versión desplegada se marca con un tag inmutable y su release lista los cambios.
+- **Cómo se cumple**: validador del mensaje de commit, protección de la rama principal
+  (PR, revisión y checks obligatorios), detección de secretos en pre-commit y en CI, tags
+  creados por el pipeline.
+- **Referencia**: SWEBOK v4 (Software Configuration Management); Conventional Commits;
+  Twelve-Factor I (codebase); Semantic Versioning donde haya consumidores externos.
+
+### Manejo de errores
+- **Función**: que un fallo se detecte donde ocurre, no se pierda y llegue a quien lo
+  atiende con lo necesario para resolverlo.
+- **Qué exige**:
+  - Fallar rápido en las fronteras: la entrada inválida se rechaza al llegar, con un
+    mensaje que dice qué falló.
+  - Ningún error silenciado: se maneja, se propaga o se registra con su causa y su
+    contexto; un `catch` vacío es un defecto.
+  - Cada error se clasifica en reintentable (transitorio) o permanente; sólo el primero se
+    reintenta, con tope y espera creciente.
+  - El contexto registrado no lleva datos personales ni secretos.
+  - Hacia afuera, un solo formato (el de §APIs) y un mensaje que no expone el interior.
+- **Cómo se cumple**: lint que prohíbe capturas vacías o genéricas, tests de cada camino de
+  error, revisión en PR.
+- **Referencia**: SWEBOK v4 (Construction); RFC 9457; Release It! (Nygard), patrones de
+  estabilidad.
+
+### Ciclo de vida del proceso
+- **Función**: que un proceso se pueda crear, escalar, mover y detener en cualquier
+  momento sin perder trabajo ni datos.
+- **Qué exige**:
+  - Sin estado local: lo que debe sobrevivir al proceso vive en un servicio de respaldo.
+  - Arranque rápido, con el arranque en frío medido y con un tope fijado.
+  - Apagado limpio: con SIGTERM deja de aceptar trabajo, drena lo que está en curso y sale
+    antes del plazo de gracia.
+  - Lo que se interrumpe se reanuda o se reintenta sin efecto doble (idempotencia, §8).
+  - Sondas de salud que distinguen "vivo" de "listo para recibir".
+- **Cómo se cumple**: test que envía SIGTERM con trabajo en curso; medición del arranque en
+  frío en el pipeline; revisión de la configuración de despliegue.
+- **Referencia**: Twelve-Factor VI (procesos), VIII (concurrencia) y IX (disposability).
+
+### Rendimiento
+- **Función**: que el sistema responda dentro de lo comprometido con los recursos
+  previstos, y que una regresión se vea antes de producción.
+- **Qué exige**:
+  - Un presupuesto por operación crítica: latencia p95 y p99, y recursos (CPU, memoria,
+    consultas); en una UI, Core Web Vitals y peso de página.
+  - Medir antes de optimizar: el perfil o la traza señala el cuello de botella.
+  - Prueba de carga con el volumen esperado antes de llegar a producción.
+  - Una regresión contra el presupuesto falla en CI.
+- **Cómo se cumple**: benchmarks o prueba de carga en el pipeline, presupuesto de página en
+  el build, métricas de producción contra el SLO (§Observabilidad).
+- **Referencia**: SWEBOK v4 (Quality); Google SRE Book (SLO); Core Web Vitals.
+
+### Accesibilidad
+- **Función**: que toda persona, con o sin discapacidad, pueda usar cualquier UI.
+- **Qué exige**:
+  - Toda UI cumple WCAG 2.2 nivel AA.
+  - Un check automático de accesibilidad en los tests end-to-end, en CI.
+  - Antes de entregar una pantalla nueva, una prueba manual con sólo teclado y con un
+    lector de pantalla.
+- **Cómo se cumple**: el check automático falla el build ante una violación; la prueba
+  manual queda registrada en el PR.
+- **Referencia**: WCAG 2.2 (W3C); WAI-ARIA Authoring Practices.
+
+### Licencias
+- **Función**: que todo lo que se distribuye o se usa respete las licencias de sus
+  componentes.
+- **Qué exige**:
+  - Una política escrita de licencias permitidas, a revisar y prohibidas.
+  - El SBOM de §Seguridad en CI identifica la licencia de cada componente (SPDX).
+  - El código propio declara su licencia y la de cada archivo (REUSE).
+- **Cómo se cumple**: un check de CI que compara el SBOM contra la política y falla ante una
+  licencia no permitida o desconocida.
+- **Referencia**: SPDX; REUSE (FSFE); OpenChain (ISO/IEC 5230).
+
+### Incidentes y postmortem
+- **Función**: restablecer el servicio rápido y que la misma falla no se repita.
+- **Qué exige**:
+  - Una escala de severidad definida, con qué la dispara y quién responde en cada nivel.
+  - Comunicación durante el incidente: un responsable, un canal y avisos a los afectados
+    con su frecuencia.
+  - Todo incidente que alcanza la severidad fijada cierra con un postmortem sin culpables:
+    impacto, línea de tiempo, causa raíz y acciones.
+  - Cada acción tiene issue, responsable y plazo, y se le da seguimiento hasta cerrarla.
+- **Cómo se cumple**: plantilla de postmortem y runbook de respuesta versionados; revisión
+  periódica de las acciones abiertas.
+- **Referencia**: Google SRE Book (Postmortem Culture, Managing Incidents); SWEBOK v4
+  (Operations).
 
 ## Uso
 
