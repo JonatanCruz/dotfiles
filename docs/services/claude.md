@@ -132,7 +132,6 @@ El framework incluye agentes especializados que se activan automáticamente seg�
 | **quality-engineer** | Testing comprehensivo | Estrategias de testing, edge cases |
 | **refactoring-expert** | Mejora de código y deuda técnica | Refactoring, clean code, SOLID |
 | **root-cause-analyst** | Investigación de problemas complejos | Debugging profundo, análisis de causa raíz |
-| **requirements-analyst** | Descubrimiento de requisitos | Transformar ideas ambiguas en especificaciones |
 | **technical-writer** | Documentación clara y completa | Docs técnicas, guías de usuario, referencias |
 | **deep-research-agent** | Investigación con estrategias adaptativas | Investigación profunda, análisis complejo |
 

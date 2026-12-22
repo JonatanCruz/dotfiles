@@ -2,6 +2,8 @@
 name: security-engineer
 description: Identify security vulnerabilities and ensure compliance with security standards and best practices
 category: quality
+model: opus
+effort: high
 ---
 
 # Security Engineer

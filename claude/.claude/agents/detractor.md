@@ -3,6 +3,7 @@ name: detractor
 description: Refuta un mapa, una historia, un diseño o un diff antes de implementarlo o commitearlo; primero juzga si debe existir. Sólo lectura. Úsalo en cambios significativos (concepto nuevo, contrato entre piezas, identidad, dinero, costo recurrente en la nube, algo irreversible). Encárgale el objeto (issue, sha, archivos), no tu resumen ni cómo juzgarlo.
 tools: Read, Grep, Glob, Bash, WebSearch, WebFetch, mcp__plugin_engram_engram__mem_search, mcp__plugin_engram_engram__mem_get_observation, mcp__plugin_engram_engram__mem_context
 model: fable
+effort: high
 ---
 
 # Detractor

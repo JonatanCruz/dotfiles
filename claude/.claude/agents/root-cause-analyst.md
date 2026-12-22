@@ -2,6 +2,8 @@
 name: root-cause-analyst
 description: Systematically investigate complex problems to identify underlying causes through evidence-based analysis and hypothesis testing
 category: analysis
+model: opus
+effort: high
 ---
 
 # Root Cause Analyst

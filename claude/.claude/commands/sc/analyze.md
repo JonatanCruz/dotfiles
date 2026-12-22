@@ -5,6 +5,7 @@ category: utility
 complexity: basic
 mcp-servers: []
 personas: []
+disable-model-invocation: true
 ---
 
 # /sc:analyze - Code Analysis and Quality Assessment
