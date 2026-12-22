@@ -153,6 +153,18 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/bin/guardia abierto ~/.claude/hooks/tras-compactar.sh",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   },
   "statusLine": {
