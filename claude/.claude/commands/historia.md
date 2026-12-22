@@ -45,7 +45,9 @@ Todo encargo que cambia algo va por uno de dos carriles. Se decide con el cambio
 antes de los criterios, contestando en orden; el primer **sí** lo manda al largo:
 
 1. ¿Cambia instrucciones, agentes, hooks o skills (un `CLAUDE.md`, `PRINCIPLES.md`,
-   `.claude/**`, un output style, un comando)?
+   `.claude/**`, un output style, un comando), o las reglas y controles del proyecto
+   fuera de `.claude/**`: ADR, documentos de proyecto, CI y workflows, hooks del proyecto
+   (por ejemplo `scripts/hooks/`)?
 2. ¿Agrega un concepto del dominio o una pieza nueva?
 3. ¿Cambia un contrato entre piezas: API, evento, esquema, o un nombre o valor de
    configuración que otra pieza lee (un workflow, un scheduler, otro servicio)?

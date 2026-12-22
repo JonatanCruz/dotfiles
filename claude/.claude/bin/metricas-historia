@@ -11,11 +11,11 @@
 #     entre <desde> y <hasta>. `gitBranch` es la rama del cwd de quien escribe la línea:
 #     un coordinador en el checkout principal no queda en la rama de la historia; el hilo
 #     entero se acota por tiempo. Un mensaje se escribe una vez por bloque de contenido
-#     con el mismo usage: se cuenta una vez por message.id. Cada clase va por separado,
-#     sin total: la caché leída cuesta una fracción de la entrada. Sin sesión, la de
-#     CLAUDE_CODE_SESSION_ID. Una sesión sin transcripción falla: se borran a los
-#     `cleanupPeriodDays`, así que se mide al cerrar. Proyectos: CLAUDE_PROJECTS_DIR, o
-#     ~/.claude/projects.
+#     con el mismo usage: se cuenta una vez por message.id (sin él, por requestId o por
+#     uuid). Cada clase va por separado, sin total: la caché leída cuesta una fracción
+#     de la entrada. Sin sesión, la de CLAUDE_CODE_SESSION_ID. Una sesión sin
+#     transcripción falla: se borran a los `cleanupPeriodDays`, así que se mide al
+#     cerrar. Proyectos: CLAUDE_PROJECTS_DIR, o ~/.claude/projects.
 #
 #   metricas-historia deshacen [--repo <ruta>] <sha>…
 #     Por cada PR (su commit en la rama principal), si deshace trabajo previo: si revierte
@@ -73,7 +73,7 @@ tokens() {
           | select($rama == "" or .gitBranch == $rama)
           | select($desde == "" or (.timestamp // "") >= $desde)
           | select($hasta == "" or (.timestamp // "") <= $hasta) ]
-    | unique_by(.message.id // .requestId)
+    | unique_by(.message.id // .requestId // .uuid)
     | map(.message.usage) as $u
     | def s(k): ($u | map(.[k] // 0) | add // 0);
       "transcripciones: \($n) · mensajes: \($u | length)\n"

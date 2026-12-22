@@ -36,9 +36,10 @@ El ciclo depende de lo que la historia toca:
 - **Lo demás: los tests primero.** El agente de tests escribe todos los de la lista; se
   corren y **se ven fallar**, cada uno por la razón que su nombre dice. Después el
   implementador escribe el código mínimo que los pasa, y muestra el verde. Es una práctica
-  a medir, no un hecho: la evidencia contra el TDD estricto en el bucle del agente es de
-  n=2, sin conclusión de su autora (Böckeler). Se compara con los tokens y el retrabajo de
-  la revisión cada 10 historias (`/backlog`).
+  a medir, no un hecho: la evidencia contra el TDD estricto en el bucle del agente es una
+  muestra mínima, de 3 tareas pequeñas con un modelo como juez (Böckeler,
+  <https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html>). Se
+  compara con los tokens y el retrabajo de la revisión cada 10 historias (`/backlog`).
 - **Carril corto** (`/historia` §Carril): no hay lista aprobada. La red son los tests
   existentes, en verde antes y después; si el cambio altera un comportamiento, su test se
   ve fallar antes del cambio.

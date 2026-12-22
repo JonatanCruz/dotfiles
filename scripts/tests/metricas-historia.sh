@@ -64,6 +64,13 @@ esperar "tokens: varias sesiones de proyectos distintos" 0 "entrada: 8" -- \
   "$SCRIPT" tokens --rama feat/h s1 s2
 esperar "tokens: sin argumento usa la sesión en curso" 0 "entrada: 4" -- \
   env CLAUDE_CODE_SESSION_ID=s2 "$SCRIPT" tokens --rama feat/h
+# Líneas sin message.id ni requestId: cada una es un mensaje, por su uuid.
+mkdir -p "$P/-proyecto-c"
+for u in u1 u2; do
+  printf '{"type":"assistant","uuid":"%s","gitBranch":"feat/s","message":{"usage":{"input_tokens":5,"output_tokens":50}}}\n' "$u"
+done >"$P/-proyecto-c/s3.jsonl"
+esperar "tokens: sin id se distinguen por uuid, no se colapsan" 0 "entrada: 10" -- \
+  "$SCRIPT" tokens --rama feat/s s3
 esperar "tokens: sin --rama ni --desde falla, no suma toda la sesión" 1 "--rama" -- \
   "$SCRIPT" tokens s1
 esperar "tokens: una sesión sin transcripción falla, no da 0" 1 "no-existe" -- \
