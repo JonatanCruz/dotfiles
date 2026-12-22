@@ -102,9 +102,13 @@ caso 2 ".. tras un symlink del scratchpad llega a un checkout real" "$T" "rm -rf
 caso 2 "cd con .. tras un symlink y rm relativo" "$ESCRATCH" "cd enlace-a-dir/.. && rm -rf clon2"
 caso 2 "otro /tmp/claude-* no es el scratchpad de la sesión" "$T" "rm -rf $OTRO/s/x/scratchpad/clone"
 caso 0 "clon en el scratchpad, otro nombre" "$T" "rm -rf $ESCRATCH/clon2"
-# unlink sólo quita el enlace: el checkout real al que apunta no se toca.
+# unlink sólo quita el enlace (el checkout real al que apunta no se toca), pero
+# la exención vale sólo dentro del scratchpad de la sesión.
 caso 0 "unlink de un symlink a un checkout real" "$T" "unlink $ESCRATCH/enlace-al-real"
 caso 0 "unlink relativo de un symlink a un checkout real" "$ESCRATCH" "unlink enlace-al-real"
+caso 2 "unlink de /etc/localtime" "$T" "unlink /etc/localtime"
+caso 2 "sudo unlink de /etc/localtime" "$T" "sudo unlink /etc/localtime"
+caso 2 "unlink de /usr/bin/python3" "$T" "unlink /usr/bin/python3"
 
 # ── lib ausente o truncada (en una copia: renombrar la real rompería los
 #    hooks de las sesiones abiertas) ──

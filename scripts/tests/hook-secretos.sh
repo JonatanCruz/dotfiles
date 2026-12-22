@@ -147,13 +147,11 @@ probar 0 "grep -c 'x\$' a.txt # don't"
 # Lo que no debe romperse: prosa de un commit simple y comillas sin ruta.
 probar 0 "git commit -m \"no leer el .env ni ~/.ssh/id_rsa: usar con-env\""
 probar 0 "bash -c \"echo 'hola' && ls -la\""
-# \$"…" que ABRE una cadena sigue bloqueando: con TEXTDOMAIN y un catálogo propio,
-# bash lo traduce a cualquier texto. Un `$"` que CIERRA una cadena doble
-# (`"x$"`, el `$` final de una regex) no traduce nada y pasa; con sustituciones,
-# llaves de parámetro, heredocs o `$'` en el comando no se lee el estado de
-# comillas y cualquier `$"` bloquea.
+# \$"…" bloquea SIEMPRE: con TEXTDOMAIN y un catálogo propio, bash lo traduce a
+# cualquier texto, y el awk de comillas del hook se deja engañar (`bash -c 'cat
+# $"k"'`), así que no distingue un `$"` que abre de uno que cierra (`"x$"`).
 probar 2 "cat \$\"x\""
-probar 0 "grep -E \"x\$\" a.txt"
+probar 2 "grep -E \"x\$\" a.txt"
 probar 2 "cat \"a\"\$\"x\""
 probar 2 "cat \$\"~/.ssh/id_rsa\" \"x\$\""
 probar 2 "echo \"\$(cat \$\"x\")\" \"a\$\""
