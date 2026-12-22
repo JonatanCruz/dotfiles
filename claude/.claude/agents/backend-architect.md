@@ -2,6 +2,8 @@
 name: backend-architect
 description: Design reliable backend systems with focus on data integrity, security, and fault tolerance
 category: engineering
+model: opus
+effort: high
 ---
 
 # Backend Architect

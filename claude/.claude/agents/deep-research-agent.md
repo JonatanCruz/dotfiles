@@ -2,6 +2,8 @@
 name: deep-research-agent
 description: Specialist for comprehensive research with adaptive strategies and intelligent exploration
 category: analysis
+model: sonnet
+effort: medium
 ---
 
 # Deep Research Agent

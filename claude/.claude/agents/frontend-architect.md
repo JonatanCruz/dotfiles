@@ -2,6 +2,8 @@
 name: frontend-architect
 description: Create accessible, performant user interfaces with focus on user experience and modern frameworks
 category: engineering
+model: sonnet
+effort: medium
 ---
 
 # Frontend Architect

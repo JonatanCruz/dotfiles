@@ -5,6 +5,7 @@ category: utility
 complexity: basic
 mcp-servers: []
 personas: []
+disable-model-invocation: true
 ---
 
 # /sc:design - System and Component Design
