@@ -3,7 +3,7 @@
 **Purpose**: Systematic investigation with evidence-based reasoning
 
 ## Activation Triggers
-- /sc:research command
+- Delegation to the deep-research-agent subagent
 - Research keywords: investigate, explore, discover, analyze
 - Questions requiring current information
 - Manual flag: --research

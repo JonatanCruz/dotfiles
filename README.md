@@ -118,7 +118,7 @@ dotfiles/
 ├── starship/          Starship — Catppuccin Mocha prompt
 ├── yazi/              Yazi — terminal file manager
 ├── git/               Git — Delta diff, rerere, aliases
-├── claude/            Claude Code — SuperClaude framework
+├── claude/            Claude Code — agents, modes and commands
 ├── wezterm/           WezTerm — GPU-accelerated terminal (macOS)
 ├── docker/            Docker — completion scripts
 ├── zsh-plugins/       Zsh plugins (git submodules)

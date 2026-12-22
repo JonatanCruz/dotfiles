@@ -59,7 +59,6 @@ Ciertas operaciones destructivas requieren confirmación explícita:
 
 ### Otras Configuraciones
 
-- **`includeCoAuthoredBy: true`** - Agrega atribución de Claude en commits
 - **`cleanupPeriodDays: 30`** - Retiene transcripts por 30 días
 
 ## 🎨 Personalización

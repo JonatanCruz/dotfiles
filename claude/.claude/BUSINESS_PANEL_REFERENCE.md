@@ -22,9 +22,9 @@ comp advantage • value prop • GTM • TAM/CAC/LTV • KPI/ROI • MVP/PMF �
 
 ### Basic Usage
 ```bash
-/sc:business-panel @doc.pdf                    # Auto discussion mode
-/sc:business-panel @doc.md --mode debate       # Challenge ideas
-/sc:business-panel "question" --mode socratic  # Learning mode
+business-panel-experts @doc.pdf                    # Auto discussion mode
+business-panel-experts @doc.md --mode debate       # Challenge ideas
+business-panel-experts "question" --mode socratic  # Learning mode
 ```
 
 ### Expert Selection
@@ -75,14 +75,13 @@ comp advantage • value prop • GTM • TAM/CAC/LTV • KPI/ROI • MVP/PMF �
 ### Combined Commands
 ```bash
 /analyze @doc.md --business-panel              # Tech + business analysis
-/improve @doc.md --business-panel --iterative  # Business-validated improvement
 /design strategy --business-panel              # Expert-guided design
 ```
 
 ### Multi-Stage Workflow
 ```yaml
-Stage 1: /sc:business-panel @research.pdf --mode discussion
-Stage 2: /sc:business-panel @analysis.md --mode debate
+Stage 1: business-panel-experts @research.pdf --mode discussion
+Stage 2: business-panel-experts @analysis.md --mode debate
 Stage 3: /design strategy --business-panel
 ```
 

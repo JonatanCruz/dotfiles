@@ -11,7 +11,7 @@ Multi-expert business analysis mode with adaptive interaction strategies and int
 4. **Communication System**: Symbol-based efficiency with structured clarity
 
 ### Mode Activation
-- **Primary Trigger**: `/sc:business-panel` command
+- **Primary Trigger**: delegation to the `business-panel-experts` subagent
 - **Auto-Activation**: Business document analysis, strategic planning requests
 - **Context Integration**: Works with all personas and MCP servers
 
@@ -294,7 +294,7 @@ strategic_questions:
 *[Insights about strategic reasoning and framework application]*
 ```
 
-## Integration with SuperClaude Framework
+## Integration with the Framework
 
 ### Persona Coordination
 - **Primary Auto-Activation**: Analyzer (investigation), Architect (systems), Mentor (education)
