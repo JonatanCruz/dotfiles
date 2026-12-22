@@ -1,30 +1,38 @@
 #!/usr/bin/env bash
 # Los tres números del cierre de una historia (`/par` §4) y de la revisión cada 10
-# historias (`/backlog`). Cada uno sale de una fuente que no depende de quien la reporta:
-# las transcripciones, git o la sección `## Contrapeso`.
+# historias (`/backlog`). Tokens y PR que deshacen salen de las transcripciones y de git;
+# las objeciones, de la columna `Resultado` de `## Contrapeso`, que escribe el coordinador:
+# ese número depende de quien la escribe, y por eso cada descartada se lee.
 #
-#   metricas-historia tokens [<sesión>…]
+#   metricas-historia tokens (--rama <rama> | --desde <ISO> [--hasta <ISO>]) [<sesión>…]
 #     Suma el `usage` de las transcripciones de cada sesión y de sus subagentes
-#     (<proyectos>/*/<sesión>.jsonl y <proyectos>/*/<sesión>/subagents/*.jsonl). Un mensaje
-#     se escribe una vez por bloque de contenido con el mismo usage: se cuenta una vez por
-#     message.id. Sin sesión, la de CLAUDE_CODE_SESSION_ID. Una sesión sin transcripción
-#     falla: las transcripciones se borran a los `cleanupPeriodDays`, así que se mide al
-#     cerrar. Proyectos: CLAUDE_PROJECTS_DIR, o ~/.claude/projects.
+#     (<proyectos>/*/<sesión>.jsonl y <proyectos>/*/<sesión>/subagents/*.jsonl), sólo de
+#     las líneas de la historia: las de `gitBranch` igual a <rama>, o las de `timestamp`
+#     entre <desde> y <hasta>. `gitBranch` es la rama del cwd de quien escribe la línea:
+#     un coordinador en el checkout principal no queda en la rama de la historia; el hilo
+#     entero se acota por tiempo. Un mensaje se escribe una vez por bloque de contenido
+#     con el mismo usage: se cuenta una vez por message.id. Cada clase va por separado,
+#     sin total: la caché leída cuesta una fracción de la entrada. Sin sesión, la de
+#     CLAUDE_CODE_SESSION_ID. Una sesión sin transcripción falla: se borran a los
+#     `cleanupPeriodDays`, así que se mide al cerrar. Proyectos: CLAUDE_PROJECTS_DIR, o
+#     ~/.claude/projects.
 #
-#   metricas-historia deshacen --desde <ref> [--repo <ruta>] <sha>…
-#     Por cada PR (su commit en la rama principal), si deshace trabajo previo: trabajo
-#     previo es lo que entró después de <ref> (el inicio del objetivo) y antes del PR.
-#     Deshace si revierte un commit de esa ventana, o si borra o renombra un archivo que
-#     se creó en ella. Un renombre dentro de un archivo no se detecta.
+#   metricas-historia deshacen [--repo <ruta>] <sha>…
+#     Por cada PR (su commit en la rama principal), si deshace trabajo previo: si revierte
+#     un commit, o si borra o renombra un archivo. Lista los commits previos que tocaron
+#     ese archivo, sin ventana fija: el trabajo deshecho puede ser de cualquier fecha. Un
+#     renombre dentro de un archivo no se detecta.
 #
 #   metricas-historia objeciones [<archivo>…]
 #     Cuenta las filas de las tablas de `## Contrapeso` (de stdin sin archivos) por su
-#     columna `Resultado`: `aceptada` o `descartada`. Otro valor, una tabla sin esa
-#     columna o un texto sin la sección fallan.
+#     columna `Resultado`: `aceptada` o `descartada`, y lista las descartadas para
+#     leerlas. Falla si falta la sección, si una tabla no tiene la columna, si un
+#     resultado es otro, o si la sección no tiene tabla y no dice "sobrevive" o numera
+#     objeciones en prosa.
 set -euo pipefail
 
 uso() {
-  sed -n '6,24p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '7,31p' "$0" | sed 's/^# \{0,1\}//' >&2
   printf 'Uso: metricas-historia tokens|deshacen|objeciones …\n' >&2
   exit 2
 }
@@ -36,7 +44,18 @@ falla() {
 
 tokens() {
   local proyectos="${CLAUDE_PROJECTS_DIR:-$HOME/.claude/projects}" sesion f
-  local -a sesiones=("$@") archivos=()
+  local rama="" desde="" hasta=""
+  local -a sesiones=() archivos=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --rama) rama="${2:-}"; shift 2 ;;
+      --desde) desde="${2:-}"; shift 2 ;;
+      --hasta) hasta="${2:-}"; shift 2 ;;
+      *) sesiones+=("$1"); shift ;;
+    esac
+  done
+  [ -n "$rama" ] || [ -n "$desde" ] \
+    || falla "acota la historia con --rama <rama> o --desde <ISO> [--hasta <ISO>]"
   if [ "${#sesiones[@]}" -eq 0 ]; then
     [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] \
       || falla "falta la sesión: pásala como argumento o define CLAUDE_CODE_SESSION_ID"
@@ -49,60 +68,58 @@ tokens() {
     archivos+=("${propias[@]}")
     for f in "$proyectos"/*/"$sesion"/subagents/*.jsonl; do archivos+=("$f"); done
   done
-  jq -rs --arg n "${#archivos[@]}" '
-    [ .[] | select(.type == "assistant" and (.message.usage | type) == "object") ]
+  jq -rs --arg n "${#archivos[@]}" --arg rama "$rama" --arg desde "$desde" --arg hasta "$hasta" '
+    [ .[] | select(.type == "assistant" and (.message.usage | type) == "object")
+          | select($rama == "" or .gitBranch == $rama)
+          | select($desde == "" or (.timestamp // "") >= $desde)
+          | select($hasta == "" or (.timestamp // "") <= $hasta) ]
     | unique_by(.message.id // .requestId)
     | map(.message.usage) as $u
     | def s(k): ($u | map(.[k] // 0) | add // 0);
-      (s("input_tokens") + s("cache_creation_input_tokens") + s("cache_read_input_tokens")
-        + s("output_tokens")) as $total
-    | "transcripciones: \($n) · mensajes: \($u | length)\n"
-      + "entrada: \(s("input_tokens")) · caché escrita: \(s("cache_creation_input_tokens"))"
-      + " · caché leída: \(s("cache_read_input_tokens")) · salida: \(s("output_tokens"))\n"
-      + "total: \($total)"
+      "transcripciones: \($n) · mensajes: \($u | length)\n"
+      + "entrada: \(s("input_tokens"))\n"
+      + "salida: \(s("output_tokens"))\n"
+      + "caché leída: \(s("cache_read_input_tokens"))\n"
+      + "caché escrita: \(s("cache_creation_input_tokens"))"
   ' "${archivos[@]}"
 }
 
 deshacen() {
-  local desde="" repo="." sha
+  local repo="." sha
   local -a shas=()
   while [ $# -gt 0 ]; do
     case "$1" in
-      --desde) desde="${2:-}"; shift 2 ;;
       --repo) repo="${2:-}"; shift 2 ;;
       *) shas+=("$1"); shift ;;
     esac
   done
-  [ -n "$desde" ] || falla "falta --desde <ref>: el commit donde empezó el objetivo"
   [ "${#shas[@]}" -gt 0 ] || falla "faltan los sha de los PR"
-  git -C "$repo" rev-parse -q --verify "$desde^{commit}" >/dev/null || falla "no existe $desde"
   for sha in "${shas[@]}"; do
     git -C "$repo" rev-parse -q --verify "$sha^{commit}" >/dev/null || falla "no existe $sha"
   done
 
-  # En la ventana: posterior a $desde y anterior al PR.
-  en_ventana() { ! git -C "$repo" merge-base --is-ancestor "$1" "$desde"; }
-
-  local total=0 deshace motivos estado viejo nuevo origen revertido
+  local total=0 deshace motivos estado viejo nuevo revertido previos n creado
   for sha in "${shas[@]}"; do
     motivos=""
     revertido="$(git -C "$repo" log -1 --format=%B "$sha" \
       | sed -nE 's/.*This reverts commit ([0-9a-f]{7,40}).*/\1/p' | head -1)"
-    if [ -n "$revertido" ] && en_ventana "$revertido"; then
+    if [ -n "$revertido" ]; then
       motivos+="  revierte $(git -C "$repo" rev-parse --short=9 "$revertido")"$'\n'
     fi
     while IFS=$'\t' read -r estado viejo nuevo; do
       case "$estado" in D | R*) ;; *) continue ;; esac
-      origen="$(git -C "$repo" log -1 --diff-filter=A --format=%H "$sha^" -- "$viejo")"
-      if [ -z "$origen" ] || ! en_ventana "$origen"; then continue; fi
+      previos="$(git -C "$repo" log --format=%h --abbrev=9 "$sha^" -- "$viejo")"
+      n="$(printf '%s\n' "$previos" | grep -c .)"
+      creado="$(printf '%s\n' "$previos" | tail -1)"
       if [ "$estado" = D ]; then
-        motivos+="  borra $viejo (creado en ${origen:0:9})"$'\n'
+        motivos+="  borra $viejo"
       else
-        motivos+="  renombra $viejo → $nuevo (creado en ${origen:0:9})"$'\n'
+        motivos+="  renombra $viejo → $nuevo"
       fi
+      motivos+=" ($n commits previos, creado en $creado)"$'\n'
     done < <(git -C "$repo" diff --name-status -M "$sha^" "$sha")
     deshace=no
-    [ -n "$motivos" ] && deshace=sí && total=$((total + 1))
+    if [ -n "$motivos" ]; then deshace=sí; total=$((total + 1)); fi
     printf '%s %s — deshace: %s\n%s' "$(git -C "$repo" rev-parse --short=9 "$sha")" \
       "$(git -C "$repo" log -1 --format=%s "$sha")" "$deshace" "$motivos"
   done
@@ -112,12 +129,23 @@ deshacen() {
 objeciones() {
   cat -- "$@" | awk '
     function recorta(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
-    /^## / { en = ($0 ~ /^## Contrapeso[ \t]*$/); if (en) vista = 1; tabla = 0; next }
+    function cierra() {
+      if (en && !tablas && (!sobrevive || numeradas)) {
+        print "## Contrapeso sin tabla con columna Resultado: sus objeciones no se pueden contar" > "/dev/stderr"
+        mal = 1
+      }
+    }
+    /^## / {
+      cierra()
+      en = ($0 ~ /^## Contrapeso[ \t]*$/)
+      if (en) { vista = 1; tablas = 0; sobrevive = 0; numeradas = 0 }
+      tabla = 0; next
+    }
     !en { next }
     /^[ \t]*\|/ {
       n = split($0, c, "|")
       if (!tabla) {
-        tabla = 1; col = 0
+        tabla = 1; tablas++; col = 0
         for (i = 2; i < n; i++) if (tolower(recorta(c[i])) == "resultado") col = i
         if (!col) { print "tabla de ## Contrapeso sin columna Resultado: " $0 > "/dev/stderr"; mal = 1 }
         next
@@ -125,16 +153,18 @@ objeciones() {
       if ($0 ~ /^[ \t]*\|[ \t:|-]+\|[ \t]*$/ || !col) next
       r = tolower(recorta(c[col]))
       if (r ~ /^aceptada/) a++
-      else if (r ~ /^descartada/) d++
+      else if (r ~ /^descartada/) { d++; descartadas = descartadas "descartada: " $0 "\n" }
       else { print "resultado que no es aceptada ni descartada: " $0 > "/dev/stderr"; mal = 1 }
       next
     }
     { tabla = 0 }
+    tolower($0) ~ /sobrevive/ { sobrevive = 1 }
+    /^[ \t]*[0-9]+[.)][ \t]/ { numeradas = 1 }
     END {
+      cierra()
       if (!vista) { print "sin sección ## Contrapeso" > "/dev/stderr"; exit 1 }
       if (mal) exit 1
-      p = (a + d) ? sprintf("%d %%", int(100 * d / (a + d))) : "no aplica"
-      printf "aceptadas: %d · descartadas: %d · proporción de descartadas: %s\n", a, d, p
+      printf "aceptadas: %d · descartadas: %d\n%s", a, d, descartadas
     }'
 }
 

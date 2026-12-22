@@ -62,16 +62,15 @@ léelo antes de proponer el mapa.
 Cada historia cerrada tiene en su issue el comentario de `/par` §4 con tres números. Cada
 10 historias cerradas se juntan, se publica el resultado en el milestone y se decide:
 
-- **Tokens por historia**, separados por carril. El corto cuesta menos que el promedio del
-  largo; si no, el criterio de §Carril de `/historia` se corrige.
-- **PR que deshacen trabajo previo**: los de las 10 historias, y si alguno deshace a una
-  historia anterior, con `~/.claude/bin/metricas-historia deshacen --desde <sha donde
-  empezó el objetivo> <sha de cada PR>`. Se busca cerca de 0; cada uno se explica en el
-  milestone con su causa.
-- **Objeciones del detractor**, aceptadas contra descartadas, de `## Contrapeso`. Un solo
-  umbral, el de `PRINCIPLES.md` §10: si más del 10 % de las objeciones de un paso son
-  descartadas (inútiles), ese paso se corrige (el encargo del detractor o su
-  `agents/detractor.md`). No hay cuota de aceptadas: una meta de aceptación empuja a
+- **Tokens por historia**, cada clase por separado y por carril. El corto cuesta menos que
+  el promedio del largo; si no, el criterio de §Carril de `/historia` se corrige.
+- **PR que deshacen trabajo previo**: los de las 10 historias, y los que deshicieron a una
+  historia anterior, con `~/.claude/bin/metricas-historia deshacen <sha de cada PR>`. Se
+  busca cerca de 0; cada uno se explica en el milestone con su causa.
+- **Objeciones del detractor**, aceptadas contra descartadas, de `## Contrapeso`. El
+  número depende de quien escribe `Resultado`, así que no tiene umbral: cada descartada
+  se lee, y si se descartó por cómo se encargó o se juzgó, se corrige el encargo o
+  `agents/detractor.md`. No hay cuota de aceptadas: una meta de aceptación empuja a
   aceptar.
 
 ## Dónde vive

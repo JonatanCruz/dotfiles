@@ -72,9 +72,9 @@ Ejemplos:
 
 | Encargo | Decide | Carril |
 | --- | --- | --- |
-| PLATAFORMA #2101 (PR-14): renombrar el Job `portability-clip` a `portability-avisos` | 3: el nombre lo leen el roster de `deploy-staging.yml` y el Scheduler | Largo, y su "¿debe existir?" va antes del renombre: renombrar lo que después se borra es trabajo que se deshace |
-| dotfiles #105 (`CLAUDE.md`) y #106 (`agents/detractor.md`) | 1 | Largo |
-| PLATAFORMA #2100: `mysql2` de ^3.11.5 a ^3.25.0 por dos GHSA | 1-7 no: las notas cambian la llave pública en conexiones sin TLS, y los pools de runtime siempre llevan TLS; sólo cambian los helpers de prueba | Corto; la red son los tests de integración de `svc-legacy-bridge` |
+| Renombrar un job programado cuyo nombre leen el pipeline de deploy y el scheduler | 3 | Largo, y su "¿debe existir?" va antes del renombre: renombrar lo que después se borra es trabajo que se deshace |
+| Cambiar el `CLAUDE.md` global o la definición de un agente | 1 | Largo |
+| Subir una dependencia dentro de su versión mayor por un aviso de seguridad, cuando sus notas de versión sólo cambian algo que el código de producción no usa | 1-7 no | Corto; la red son los tests de integración de quien la usa |
 
 ## Reglas
 

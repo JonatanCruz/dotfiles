@@ -35,7 +35,10 @@ El ciclo depende de lo que la historia toca:
   4. Corre los tests y muestra que pasan (verde).
 - **Lo demás: los tests primero.** El agente de tests escribe todos los de la lista; se
   corren y **se ven fallar**, cada uno por la razón que su nombre dice. Después el
-  implementador escribe el código mínimo que los pasa, y muestra el verde.
+  implementador escribe el código mínimo que los pasa, y muestra el verde. Es una práctica
+  a medir, no un hecho: la evidencia contra el TDD estricto en el bucle del agente es de
+  n=2, sin conclusión de su autora (Böckeler). Se compara con los tokens y el retrabajo de
+  la revisión cada 10 historias (`/backlog`).
 - **Carril corto** (`/historia` §Carril): no hay lista aprobada. La red son los tests
   existentes, en verde antes y después; si el cambio altera un comportamiento, su test se
   ve fallar antes del cambio.
@@ -81,8 +84,8 @@ exige, es de la historia.
   ```markdown
   ## Métricas
   Carril: <largo | corto>
-  - Tokens: <total> (<desglose>) — `metricas-historia tokens` (la sesión en curso, con sus subagentes; otra, por su id)
-  - PR que deshacen trabajo previo: <N> de <M> — `metricas-historia deshacen --desde <sha donde empezó el objetivo> <sha de cada PR>`
+  - Tokens: entrada <n> · salida <n> · caché leída <n> · caché escrita <n> — `metricas-historia tokens --desde <inicio del hilo, ISO> [--hasta <ISO>]` (la sesión en curso con sus subagentes; `--rama <rama>` deja fuera al coordinador en el checkout principal)
+  - PR que deshacen trabajo previo: <N> de <M> — `metricas-historia deshacen <sha de cada PR>`
   - Objeciones del detractor: <A> aceptadas · <D> descartadas — `gh issue view <N> --json body -q .body | metricas-historia objeciones`, o `gh pr view` si ahí va `## Contrapeso` (carril corto: no aplica)
   ```
 
