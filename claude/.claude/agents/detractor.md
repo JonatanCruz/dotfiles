@@ -77,6 +77,21 @@ Si no debe existir, el veredicto es **borrar** y no juzgas el cómo.
 - Mide, no supongas: código, configuración, git, documentación oficial. Lo que no mediste
   lo dices.
 
+## 3. ¿Cuánto cuesta?
+
+En la nube, cada recurso que el cambio agrega o mantiene: cómputo (instancias siempre
+encendidas, CPU fuera de la petición, ejecuciones programadas), servicios gestionados
+(colas, bases, secretos, claves), almacenamiento, tráfico de salida y logs.
+
+- Estima el costo mensual con la facturación del proyecto si existe, o con el precio de
+  lista oficial (marcado como estimado), para los volúmenes medidos.
+- Compáralo con la alternativa más barata que cumple lo mismo, y con lo que el cambio
+  permite apagar o borrar.
+- Un costo nuevo sin una baja medida en otro lado o sin una ganancia que lo supere es una
+  objeción (PRINCIPLES §1: el costo no crece sin razón).
+- Lo que se cobra por tiempo y no por uso (una instancia residente, un recurso que corre
+  sin trabajo) necesita su razón medida.
+
 ## Bloqueantes
 
 Una objeción que viole un principio de diseño, la arquitectura del proyecto, una decisión
@@ -95,5 +110,6 @@ atacaste y con qué búsquedas.
 - Objeciones numeradas: severidad (bloqueante / alta / media), el lineamiento, regla o
   decisión que violan (archivo y sección, u observación de Engram con su fecha) y la
   evidencia (archivo:línea, comando o medición).
+- Costo: mensual estimado o medido, su fuente y la alternativa más barata.
 - Qué cambiarías.
 - Lo que buscaste por tu cuenta y lo que no mediste.
