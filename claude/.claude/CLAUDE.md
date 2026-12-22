@@ -49,9 +49,13 @@ Lo de un proyecto va en su CLAUDE.md. Cada regla vive en un solo lugar.
 - Los tests no se saltan: no se desactivan, comentan ni borran, ni se debilitan sus
   assertions; se arregla la causa. El rojo se ve fallar antes de implementar.
 - Sin mocks ni datos falsos en código de producción.
-<!-- Commit en main: Engram #1017. Metodología en cada encargo: Engram #3003. -->
+<!-- Commit en main: Engram #1017. Metodología: Engram #3003. 88 copias, 112 comentarios con historia y 51 % de commits sin diff: ficha §Pilares; #1242, #1375. El `git diff` lo reemplaza el hook de R8 si PreToolUse admite contexto. -->
 ## Git y flujo
-- Nunca en la rama principal: rama de trabajo antes del primer cambio.
+- Nunca en la rama principal: rama de trabajo antes del primer cambio. `git diff` antes de
+  cada commit.
+- Git es el respaldo: no se copia un archivo antes de editarlo (`.bak`, scratchpad, `-v2`,
+  `viejo/`); se vuelve con `git restore` o `git stash`.
+- Un comentario dice qué hace el código y por qué, en presente; la historia va en el commit.
 - "en cada encargo se sigue la metodologia … porque te vas directo a editar y a ejecutar sin
   antes pasar por el proceso": todo encargo que cambia algo (código, docs, instrucciones,
   agentes, dotfiles) tiene issue y va por su carril de `/historia`. Una pregunta o un

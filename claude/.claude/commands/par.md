@@ -63,8 +63,7 @@ exige, es de la historia.
 
 - Verifica con el dueño los criterios de verificación manual.
 - La revisión la hace un contexto nuevo, no quien escribió el código.
-- Un refactor se sugiere y se hace sólo en verde, en su propio commit, en el lugar: nunca
-  copias `-v2`, `-new`, `-enhanced`.
+- Un refactor se sugiere y se hace sólo en verde, en su propio commit.
 - Commits pequeños: funcionalidad y refactor por separado.
 - "Terminado" = todos los criterios se cumplen, el de producción incluido, con la
   evidencia (salida de comando o captura) en el PR.
