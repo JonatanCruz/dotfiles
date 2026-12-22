@@ -4,7 +4,6 @@
   "env": {},
   "syncClaudeAiPlugins": false,
   "deniedMcpServers": [
-    { "serverName": "claude.ai Figma" },
     { "serverName": "claude.ai Google Drive" },
     { "serverName": "claude.ai Gmail" },
     { "serverName": "claude.ai Google Calendar" }
