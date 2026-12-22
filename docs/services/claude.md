@@ -1,12 +1,11 @@
 # Claude Code - Framework de Desarrollo con IA
 
-Configuración global de Claude Code con agentes especializados, modos de comportamiento y MCP servers integrados.
+Configuración global de Claude Code con agentes especializados, comandos propios y MCP servers integrados.
 
 ## Características Principales
 
-- **🤖 Configuración propia**: agentes, modos de comportamiento y comandos versionados en `claude/.claude/`
+- **🤖 Configuración propia**: agentes y comandos versionados en `claude/.claude/`
 - **👥 Agentes Especializados**: 16+ agentes para tareas específicas (backend, frontend, security, etc.)
-- **🎭 Modos de Comportamiento**: 7 modos (Brainstorming, Introspection, Task Management, etc.)
 - **🔧 MCP Servers**: 8 servidores MCP integrados (Serena, Context7, Sequential, etc.)
 - **📊 Statusline Personalizado**: Indicador de contexto con íconos OS, hostname SSH, modelo Claude
 - **🎨 Catppuccin Mocha Theme**: Colores consistentes con resto del setup
@@ -18,103 +17,15 @@ Configuración global de Claude Code con agentes especializados, modos de compor
 ```
 claude/
 └── .claude/
-    ├── CLAUDE.md                    # Punto de entrada del framework
+    ├── CLAUDE.md                    # Instrucciones globales, siempre cargadas
+    ├── PRINCIPLES.md                # Lineamientos de ingeniería, se leen bajo demanda
     ├── settings.json                # Configuración global
     ├── statusline.sh                # Script de statusline personalizado
-    │
-    ├── MODE_*.md                    # 7 modos de comportamiento
-    ├── RULES.md                     # Reglas de comportamiento
-    ├── PRINCIPLES.md                # Principios de ingeniería
-    ├── FLAGS.md                     # Flags de ejecución
-    │
-    ├── BUSINESS_*.md                # Panel de expertos de negocios
-    ├── RESEARCH_CONFIG.md           # Configuración de investigación profunda
     │
     ├── agents/                      # Configuración de agentes especializados
     ├── commands/                    # Comandos personalizados
     └── output-styles/               # Estilos de output
 ```
-
-## Modos de Comportamiento
-
-El framework incluye 7 modos especializados que se activan automáticamente según el contexto:
-
-### 1. Brainstorming Mode
-**Activación**: Solicitudes vagas, palabras clave de exploración ("tal vez", "pensando en")
-
-**Propósito**: Descubrimiento colaborativo de requisitos
-
-**Características**:
-- Diálogo socrático para descubrir requisitos ocultos
-- Exploración no presuntiva guiada por el usuario
-- Generación de briefs estructurados
-- Persistencia de contexto entre sesiones
-
-### 2. Introspection Mode
-**Activación**: Solicitudes de auto-análisis, recuperación de errores, resolución de problemas complejos
-
-**Propósito**: Análisis meta-cognitivo y optimización de razonamiento
-
-**Características**:
-- Auto-examen consciente de lógica de decisión
-- Transparencia con marcadores (🤔, 🎯, ⚡, 📊, 💡)
-- Detección de patrones recurrentes
-- Validación de cumplimiento del framework
-
-### 3. Task Management Mode
-**Activación**: Operaciones con >3 pasos, alcance complejo (>2 directorios O >3 archivos)
-
-**Propósito**: Organización jerárquica de tareas con memoria persistente
-
-**Características**:
-- Jerarquía: Plan → Phase → Task → Todo
-- Memoria persistente con Serena MCP
-- Checkpoints cada 30 minutos
-- Tracking de estado y progreso
-
-### 4. Orchestration Mode
-**Activación**: Operaciones multi-herramienta, restricciones de rendimiento, paralelización
-
-**Propósito**: Selección inteligente de herramientas y routing óptimo
-
-**Características**:
-- Selección del mejor tool para cada tarea
-- Ejecución paralela por defecto
-- Delegación a agentes especializados
-- Gestión de recursos según zona (verde/amarilla/roja)
-
-### 5. Token Efficiency Mode
-**Activación**: Uso de contexto >75%, operaciones a gran escala, flag `--uc`
-
-**Propósito**: Comunicación comprimida con símbolos
-
-**Características**:
-- Reducción de 30-50% de tokens
-- Sistema de símbolos para lógica, estado, dominios técnicos
-- Abreviaciones específicas por contexto
-- Preservación ≥95% de calidad de información
-
-### 6. Deep Research Mode
-**Activación**: Agente `deep-research-agent`, keywords de investigación, información actual requerida
-
-**Propósito**: Investigación sistemática con análisis profundo
-
-**Características**:
-- Estrategias de investigación adaptativas
-- Integración con Tavily y Sequential MCP
-- Scoring de confianza y credibilidad de fuentes
-- Generación de reportes estructurados
-
-### 7. Business Panel Mode
-**Activación**: Agente `business-panel-experts`, análisis de documentos de negocio
-
-**Propósito**: Análisis multi-experto con 9 líderes de pensamiento empresarial
-
-**Características**:
-- 9 expertos: Christensen, Porter, Drucker, Godin, Kim/Mauborgne, Collins, Taleb, Meadows, Doumont
-- 3 fases: Discussion, Debate, Socratic
-- Síntesis cross-framework
-- Comunicación con símbolos de negocio
 
 ## Agentes Especializados
 
@@ -311,50 +222,6 @@ DIR_COLOR="#89b4fa"          # Blue
 GIT_COLOR="#cba6f7"          # Mauve
 ```
 
-## Flags de Ejecución
-
-El framework soporta flags para control fino de comportamiento:
-
-### Flags de Modo
-```bash
---brainstorm      # Activar modo Brainstorming
---introspect      # Activar modo Introspection
---task-manage     # Activar modo Task Management
---orchestrate     # Activar modo Orchestration
---token-efficient # Activar modo Token Efficiency
---research        # Activar modo Deep Research
-```
-
-### Flags de MCP
-```bash
---c7 / --context7      # Habilitar Context7
---seq / --sequential   # Habilitar Sequential Thinking
---serena               # Habilitar Serena
---tavily               # Habilitar Tavily
---play / --playwright  # Habilitar Playwright
---morph / --morphllm   # Habilitar Morphllm
---magic                # Habilitar Magic
---chrome / --devtools  # Habilitar Chrome DevTools
---all-mcp              # Habilitar todos los MCP
---no-mcp               # Deshabilitar todos los MCP
-```
-
-### Flags de Análisis
-```bash
---think         # Análisis estándar (~4K tokens)
---think-hard    # Análisis profundo (~10K tokens)
---ultrathink    # Análisis máximo (~32K tokens)
-```
-
-### Flags de Ejecución
-```bash
---delegate      # Delegación a sub-agentes
---concurrency   # Control de operaciones concurrentes
---loop          # Ciclos de mejora iterativa
---validate      # Validación pre-ejecución
---safe-mode     # Modo seguro con máxima validación
-```
-
 ## Comandos Personalizados
 
 Los comandos con prefijo `/sc:` que quedan:
@@ -538,12 +405,10 @@ ls ~/.claude/agents/
 | Feature | Estándar | Esta configuración |
 |---------|----------|--------------------|
 | Agentes Especializados | ❌ | ✅ 16+ agentes |
-| Modos de Comportamiento | ❌ | ✅ 7 modos |
 | MCP Servers | Manual | ✅ 8 integrados |
 | Statusline Personalizado | Básico | ✅ Catppuccin con contexto |
 | Protecciones | Básicas | ✅ Avanzadas |
 | Business Analysis | ❌ | ✅ Panel de 9 expertos |
-| Research Mode | ❌ | ✅ Deep research integrado |
 
 ## Recursos Adicionales
 

@@ -1,89 +1,23 @@
 ---
-name: design
-description: "Design system architecture, APIs, and component interfaces with comprehensive specifications"
-category: utility
-complexity: basic
-mcp-servers: []
-personas: []
+description: "Diseña la solución a un requisito del dueño a partir de lo que ya existe, sin implementar"
+argument-hint: "\"requisito\" [--type arquitectura|api|componente|datos] [--introspect] [--research]"
 disable-model-invocation: true
 ---
 
-# /sc:design - System and Component Design
+Diseña: $ARGUMENTS
 
-## Triggers
-- Architecture planning and system design requests
-- API specification and interface design needs
-- Component design and technical specification requirements
-- Database schema and data model design requests
+1. Mide antes de afirmar: código (codebase-memory, `rg`), datos, ADR, `git log` y Engram.
+   Lo que no mediste, márcalo "no medido".
+2. Parte de cómo lo resuelve hoy lo que ya funciona; lee `~/.claude/PRINCIPLES.md` y nombra
+   los principios que aplicas.
+3. No implementes.
 
-## Usage
-```
-/sc:design [target] [--type architecture|api|component|database] [--format diagram|spec|code]
-```
+- `--type`: limita el diseño a esa dimensión.
+- `--introspect`: muestra tus supuestos, lo que descartaste y por qué, y dónde puede fallar
+  tu razonamiento.
+- `--research`: contrasta con fuentes externas (WebSearch y WebFetch; `deep-research-agent`
+  si es amplio), con enlace y fecha por afirmación.
 
-## Behavioral Flow
-1. **Analyze**: Examine target requirements and existing system context
-2. **Plan**: Define design approach and structure based on type and format
-3. **Design**: Create comprehensive specifications with industry best practices
-4. **Validate**: Ensure design meets requirements and maintainability standards
-5. **Document**: Generate clear design documentation with diagrams and specifications
-
-Key behaviors:
-- Requirements-driven design approach with scalability considerations
-- Industry best practices integration for maintainable solutions
-- Multi-format output (diagrams, specifications, code) based on needs
-- Validation against existing system architecture and constraints
-
-## Tool Coordination
-- **Read**: Requirements analysis and existing system examination
-- **Grep/Glob**: Pattern analysis and system structure investigation
-- **Write**: Design documentation and specification generation
-- **Bash**: External design tool integration when needed
-
-## Key Patterns
-- **Architecture Design**: Requirements → system structure → scalability planning
-- **API Design**: Interface specification → RESTful/GraphQL patterns → documentation
-- **Component Design**: Functional requirements → interface design → implementation guidance
-- **Database Design**: Data requirements → schema design → relationship modeling
-
-## Examples
-
-### System Architecture Design
-```
-/sc:design user-management-system --type architecture --format diagram
-# Creates comprehensive system architecture with component relationships
-# Includes scalability considerations and best practices
-```
-
-### API Specification Design
-```
-/sc:design payment-api --type api --format spec
-# Generates detailed API specification with endpoints and data models
-# Follows RESTful design principles and industry standards
-```
-
-### Component Interface Design
-```
-/sc:design notification-service --type component --format code
-# Designs component interfaces with clear contracts and dependencies
-# Provides implementation guidance and integration patterns
-```
-
-### Database Schema Design
-```
-/sc:design e-commerce-db --type database --format diagram
-# Creates database schema with entity relationships and constraints
-# Includes normalization and performance considerations
-```
-
-## Boundaries
-
-**Will:**
-- Create comprehensive design specifications with industry best practices
-- Generate multiple format outputs (diagrams, specs, code) based on requirements
-- Validate designs against maintainability and scalability standards
-
-**Will Not:**
-- Generate actual implementation code (implementation is out of scope)
-- Modify existing system architecture without explicit design approval
-- Create designs that violate established architectural constraints
+Entrega las alternativas con sus trade-offs y la que recomiendas, en forma de ficha
+(requisito, lo más simple que lo cumple, de qué flujo existente parte) para `/historia` o un
+ADR. Lo significativo pasa por el detractor antes de entregarlo.
