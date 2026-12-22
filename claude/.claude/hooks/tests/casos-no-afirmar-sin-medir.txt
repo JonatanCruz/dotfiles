@@ -2,17 +2,9 @@
 #
 # ── QUÉ VIGILA ─────────────────────────────────────────────────────────────
 #
-# Comentarios que CITAN EVIDENCIA verificable: una cifra de casos, un comando
-# de prueba, una medición con exit code, o una garantía absoluta sobre el
-# propio código. No vigila el tono — vigila lo que se puede ejecutar.
-#
-# ── LA CALIBRACIÓN ES EL PUNTO ────────────────────────────────────────────
-#
-# Lo primero que se probó fue bloquear "nunca/siempre/imposible". Medido sobre
-# los propios hooks: decenas de ocurrencias LEGÍTIMAS ya existían ("un agente
-# NUNCA se auto-autoriza"). Ese gate habría dado decenas de falsos positivos el primer
-# día. Por eso la mitad de estos casos son de "calla": si el gate muerde
-# comentarios correctos, se desactiva en una hora y no sirve de nada.
+# Una fecha AAAA-MM-DD en un comentario (no la que va entre backticks o comillas).
+# Lo demás, sólo avisa o calla: las reglas de crónica, cifra, medición y garantía
+# se borraron (R3) porque no previnieron nada medido.
 #
 # NOTA DE FORMATO: este hook es de Write/Edit, no de Bash. El runner genérico
 # (`correr.sh`) manda `{tool_input:{command}}`, que este hook ignora → saldría
@@ -22,14 +14,17 @@
 #
 # Formato:  <AVISA|calla> <TAB> <ruta> <TAB> <comentario>
 
-# ── DEBE AVISAR: comentarios falsos reales ──────────────────────────────
+# ── DEBE AVISAR: una fecha en un comentario ─────────────────────────────
 
-AVISA	/x/.claude/hooks/a.sh	#   42 casos en exit 2 · 15 usos legítimos (42 casos en total)
-AVISA	/x/.claude/hooks/a.sh	#   ./tests/run-suite.sh ./hook.sh casos.txt → 42/42, sin desvíos
-AVISA	/x/.claude/hooks/a.sh	# Medido: PATH vacío → exit 0, queda ciego
-AVISA	/x/.claude/hooks/a.sh	# La mezcla es estructuralmente imposible por construcción.
-AVISA	/x/a.ts	// 33 casos, 0 fallan
 AVISA	/x/.claude/hooks/a.sh	# Verificado el 2025-03-14: tofu apply → exit 2
+
+# ── DEBE CALLAR: lo que las reglas borradas (R3) cazaban ──────────────────
+
+calla	/x/.claude/hooks/a.sh	#   42 casos en exit 2 · 15 usos legítimos (42 casos en total)
+calla	/x/.claude/hooks/a.sh	#   ./tests/run-suite.sh ./hook.sh casos.txt → 42/42, sin desvíos
+calla	/x/.claude/hooks/a.sh	# Medido: PATH vacío → exit 0, queda ciego
+calla	/x/.claude/hooks/a.sh	# La mezcla es estructuralmente imposible por construcción.
+calla	/x/a.ts	// 33 casos, 0 fallan
 
 # ── DEBE CALLAR: comentarios legítimos que YA existen en estos hooks ──────
 #
@@ -112,7 +107,7 @@ AVISA	/r/mig/0011_drop.sql	# Antes esto se hacía a mano. Se corrigió el 2026-0
 # Archivos de trabajo fuera de un repo: no hay git log al que mandar la historia.
 calla	/tmp/claude-1000/x/scratchpad/medir.py	# antes que los demás se corre el conteo
 calla	/var/tmp/notas.sh	# Antes se hacía con un for; ahora con xargs
-AVISA	/home/u/repo/src/medir.py	# Antes se hacía con un for; ahora con xargs
+calla	/home/u/repo/src/medir.py	# Antes se hacía con un for; ahora con xargs
 
 # ── R3: la regla de crónica se borra; sólo queda la fecha ─────────────────
 #
