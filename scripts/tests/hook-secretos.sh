@@ -100,7 +100,14 @@ probar 2 "echo 'a\$' \$'\\x2e\\x73\\x73\\x68/id_rsa'"
 probar 2 "bash -c 'cat \$'\\''\\x2e\\x73\\x73\\x68/id_rsa'\\'''"
 probar 2 "cat ~/\$'\\056ssh'/id_rsa"
 probar 2 "cat ~/\$'\\u002essh'/id_rsa"
-probar 2 "IFS=\$'\\n' read -r a"
+# `$'\n'` y `$'\t'` enteros sólo escriben un salto o un tabulador: R4 los deja
+# pasar (esta línea exigía bloquear `IFS=$'\n' read -r a`, que lee stdin). Lo que
+# sigue bloqueando es el archivo secreto que se lea o el escape que haya al lado.
+probar 0 "IFS=\$'\\n' read -r a"
+probar 2 "IFS=\$'\\n' read -r a < .env"
+probar 2 "IFS=\$'\\n' read -r a < ~/.aws/credentials"
+probar 2 "IFS=\$'\\n' cat \$'\\x2eenv'"
+probar 2 "printf '%s' \$'\\t' \"x\" \$'\\x2e\\x65nv'"
 # Literal, sin barras: lo detecta la búsqueda de rutas.
 probar 2 "cat ~/\$'.ss'h/id_rsa"
 probar 2 "cat ~/\$'.ssh/id_rsa'"
@@ -193,6 +200,16 @@ probar 0 $'cat > /tmp/x/r3.md <<\'EOF\'\nEl hook no-filtrar-secretos-lectura.sh 
 probar 0 $'cat > /tmp/x/r3.md <<\'EOF\'\n# R3\nVer no-filtrar-secretos-lectura.sh y casos-no-filtrar-secretos.txt.\nEOF\necho hecho'
 probar 0 $'python3 - <<\'PY\'\nimport json, pathlib\np = pathlib.Path.home() / ".claude/settings.json"\nd = json.loads(p.read_text())\nprint({k: len(v) for k, v in d.items()})\nPY'
 
+# Lo que queda tras el terminador se evalúa como cualquier comando; el cuerpo no.
+probar 2 $'cat > /tmp/x/r3.md <<\'EOF\'\ntexto\nEOF\ncat .env'
+probar 2 $'cat > /tmp/x/r3.md <<\'EOF\'\ntexto\nEOF\nbash <<X\ncat .env\nX'
+probar 2 $'cat > /tmp/x/r3.md <<\'EOF\'\ntexto\nEOF\n$(cat .env)'
+probar 2 $'cat > /tmp/x/a.md <<\'EOF\'\na\nEOF\ncat > /tmp/x/b.md <<\'EOF\'\nb\nEOF\ncat ~/.aws/credentials'
+probar 0 $'cat > /tmp/x/a.md <<\'EOF\'\na .env\nEOF\ncat > /tmp/x/b.md <<\'EOF\'\nb ~/.ssh/id_rsa\nEOF'
+# Un python que abre un secreto, o un bash con llaves, sigue bloqueando.
+probar 2 $'python3 - <<\'PY\'\nprint({"a": 1}, open("/home/x/.env").read())\nPY'
+probar 2 $'bash <<\'X\'\ncat ~/.s{s,}h/id_rsa\nX'
+
 # ── R4: los 4 bypass de #2686 siguen bloqueando ─────────────────────────────
 # 1. Un heredoc dirigido a un intérprete NO es inerte.
 probar 2 $'python3 - <<\'PY\'\nprint(open(\'.env\').read())\nPY'
@@ -210,6 +227,20 @@ probar 2 'jq . <~/.aws/credentials'
 probar 2 "jq '.key' < ~/.aws/credentials"
 probar 2 'yq ~/.aws/credentials'
 probar 2 'yq .env'
+
+# ── R4: el rm con llaves del scratchpad se ancla al directorio ya resuelto ──
+# Un symlink dentro del scratchpad que sale de él, o un scratchpad que es un
+# symlink, no abren la exención.
+SCR_R4="/tmp/claude-$UID/s/r4-llaves-$$/scratchpad"
+FUERA_R4="$(mktemp -d)"
+limpiar_r4() { rm -rf "/tmp/claude-$UID/s/r4-llaves-$$" "/tmp/claude-$UID/s/r4-llaves2-$$" "$FUERA_R4"; }
+trap limpiar_r4 EXIT
+mkdir -p "$SCR_R4" "/tmp/claude-$UID/s/r4-llaves2-$$"
+ln -s "$FUERA_R4" "$SCR_R4/enlace"
+ln -s "$FUERA_R4" "/tmp/claude-$UID/s/r4-llaves2-$$/scratchpad"
+probar 0 "rm -f $SCR_R4/{a,b}.txt"
+probar 2 "rm -f $SCR_R4/enlace/{a,b}.txt"
+probar 2 "rm -f /tmp/claude-$UID/s/r4-llaves2-$$/scratchpad/{a,b}.txt"
 
 # ── Secretos de proyecto (portados de la rama de gates) ─────────────────────
 probar 2 'cat secrets/prod.key'
@@ -241,7 +272,7 @@ grep -qx '_CFG_DUENO_UID=0' "$LIB_REAL" && ok=$((ok + 1)) \
 # Las pruebas usan copias de lib/ que leen un archivo temporal: si el dueño
 # instala el suyo, el resultado no cambia.
 D="$(mktemp -d)"
-trap 'rm -rf "$D"' EXIT
+trap 'rm -rf "$D"; limpiar_r4' EXIT
 chmod 755 "$D"
 copia() { # <nombre> <uid exigido> → copia del hook que lee $D/etc/claude-hooks/dueno.json
   mkdir -p "$D/$1"

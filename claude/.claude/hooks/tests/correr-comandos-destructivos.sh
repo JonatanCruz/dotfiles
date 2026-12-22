@@ -86,6 +86,22 @@ caso 0 "clon en el scratchpad, ruta relativa desde el scratchpad" "$ESCRATCH" "r
 caso 2 "clon con .git en la sesión pero fuera del scratchpad" "$T" "rm -rf $SESION/fuera/clone"
 caso 2 "checkout real alcanzado con .. desde el scratchpad" "$T" "rm -rf $ESCRATCH/../../../../../$T/real"
 caso 2 "checkout real por ruta absoluta" "$T" "rm -rf $T/real"
+# La exención es la ruta exacta /tmp/claude-<uid>/s/<id>/scratchpad/, con los
+# enlaces resueltos: ni un symlink del scratchpad a un checkout real, ni un `..`
+# tras un symlink, ni el /tmp/claude-* de otro usuario la abren.
+OTRO="/tmp/claude-$((UID + 1000))-r4-$$"
+trap 'rm -rf "$T" "/tmp/claude-$UID/s/r4-prueba-$$" "$OTRO"' EXIT
+nuevo_repo "$ESCRATCH/clon2"
+nuevo_repo "$T/dir/clon2"
+nuevo_repo "$OTRO/s/x/scratchpad/clone"
+ln -s "$T/real" "$ESCRATCH/enlace-al-real"
+ln -s "$T/dir" "$ESCRATCH/enlace-a-dir"
+caso 2 "symlink del scratchpad que apunta a un checkout real" "$T" "rm -rf $ESCRATCH/enlace-al-real"
+caso 2 "symlink del scratchpad, ruta relativa" "$ESCRATCH" "rm -rf enlace-al-real"
+caso 2 ".. tras un symlink del scratchpad llega a un checkout real" "$T" "rm -rf $ESCRATCH/enlace-a-dir/../clon2"
+caso 2 "cd con .. tras un symlink y rm relativo" "$ESCRATCH" "cd enlace-a-dir/.. && rm -rf clon2"
+caso 2 "otro /tmp/claude-* no es el scratchpad de la sesión" "$T" "rm -rf $OTRO/s/x/scratchpad/clone"
+caso 0 "clon en el scratchpad, otro nombre" "$T" "rm -rf $ESCRATCH/clon2"
 
 # ── lib ausente o truncada (en una copia: renombrar la real rompería los
 #    hooks de las sesiones abiertas) ──
