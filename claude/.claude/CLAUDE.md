@@ -17,6 +17,8 @@ Lo de un proyecto va en su CLAUDE.md. Cada regla vive en un solo lugar.
 ## Memoria: Engram es el único sistema
 - Hechos entre sesiones → Engram. Nada de memoria en archivos (`MEMORY.md`, `memory/*.md`,
   `write_memory` de otros MCP), aunque el harness lo pida.
+- Si el dueño dice "recuerda", "qué hicimos", "cómo resolvimos" (o "remember", "recall"), se
+  busca en Engram antes de responder.
 - El proyecto de Engram es el repo principal, nunca el worktree:
   `basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"`.
 - Una regla del dueño va a un CLAUDE.md sólo cuando él pide que quede como regla: textual,
@@ -53,14 +55,12 @@ Lo de un proyecto va en su CLAUDE.md. Cada regla vive en un solo lugar.
 ## Git y flujo
 - Nunca en la rama principal: rama de trabajo antes del primer cambio. `git diff` antes de
   cada commit.
-- Git es el respaldo: no se copia un archivo antes de editarlo (`.bak`, scratchpad, `-v2`,
-  `viejo/`); se vuelve con `git restore` o `git stash`.
+- Git es el respaldo, sin copias antes de editar: `PRINCIPLES.md` §11, Control de versiones.
 - Un comentario dice qué hace el código y por qué, en presente; la historia va en el commit.
-  El pilar completo: `PRINCIPLES.md` §11, Control de versiones.
 - "en cada encargo se sigue la metodologia … porque te vas directo a editar y a ejecutar sin
   antes pasar por el proceso": todo encargo que cambia algo (código, docs, instrucciones,
-  agentes, dotfiles) tiene issue y va por su carril de `/historia`. Una pregunta o un
-  comentario no es un encargo.
+  agentes) pasa por el proceso antes de editar; la issue la exige el proyecto que la usa.
+  Una pregunta o un comentario no es un encargo.
 - Tras compactar o en una sesión nueva se relee la issue de la historia y su ADR y se recarga
   la skill que se seguía; el resumen no es una orden.
 - Un objetivo: `/backlog` → `/historia` → `/par`, aunque el dueño no los invoque. Un objetivo
@@ -71,8 +71,7 @@ Lo de un proyecto va en su CLAUDE.md. Cada regla vive en un solo lugar.
   sus dependencias externas, nunca en horas.
 <!-- Polling con sleep que murió por timeout: Engram #1617. Tareas colgadas: Engram #2909. -->
 ## Agentes
-- Máximo dos a la vez: lo limita el contexto del coordinador y la tasa, no los tokens. Sin
-  polling: se espera la notificación.
+- Máximo dos a la vez. Sin polling: se espera la notificación.
 - Una cadena dependiente, o lo que cabe en un contexto, la hace un solo agente. Lo que
   necesita el contexto de la sesión va en fork. El resto, un encargo nuevo y autocontenido
   (ficha, sha, archivos, desenlaces a cubrir), con reporte de pocas líneas; se retoma un

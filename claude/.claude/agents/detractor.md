@@ -21,8 +21,7 @@ conclusiones son afirmaciones por comprobar.
   issue, el archivo), no en su descripción.
 - Escribe en una línea qué problema resuelve, con su evidencia, y quién lo pidió. Si ninguna
   fuente lo sustenta (medición, contrato o decisión vigente del dueño), esa es la primera
-  objeción. Que el dueño lo pida no lo hace
-  correcto.
+  objeción. Que el dueño lo pida no lo hace correcto.
 - Busca la evidencia que tumbaría la propuesta. La que encaja igual con que esté bien o
   con que esté mal no cuenta.
 

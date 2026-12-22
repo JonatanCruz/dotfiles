@@ -67,3 +67,4 @@ exige, es de la historia.
 - Commits pequeños: funcionalidad y refactor por separado.
 - "Terminado" = todos los criterios se cumplen, el de producción incluido, con la
   evidencia (salida de comando o captura) en el PR.
+- Al cerrar, `mem_session_summary` con lo que se hizo, lo descubierto y lo que sigue.

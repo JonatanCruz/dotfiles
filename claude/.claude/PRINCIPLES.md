@@ -177,8 +177,8 @@ Las referencias se consultan; un desvío se registra en el ADR.
 - Identidad por carga de trabajo, sin llaves de larga vida.
 
 ### Seguridad en CI
-- Detección de secretos, dependencias vulnerables, análisis estático del código, SBOM con
-  la licencia de cada componente y procedencia firmada de los artefactos (SLSA).
+- Detección de secretos, dependencias vulnerables, análisis estático del código, SBOM (SPDX)
+  con la licencia de cada componente y procedencia firmada de los artefactos (SLSA).
 
 ### Observabilidad
 - Convenciones semánticas de OpenTelemetry para nombres de logs, métricas y trazas.
@@ -221,7 +221,6 @@ Las referencias se consultan; un desvío se registra en el ADR.
     contexto; un `catch` vacío es un defecto.
   - Cada error se clasifica en reintentable (transitorio) o permanente; sólo el primero se
     reintenta, con tope y espera creciente.
-  - El contexto registrado no lleva datos personales ni secretos.
   - Hacia afuera, un solo formato (el de §APIs) y un mensaje que no expone el interior.
 - **Cómo se cumple**: lint que prohíbe capturas vacías o genéricas, tests de cada camino de
   error, revisión en PR.
@@ -270,12 +269,12 @@ Las referencias se consultan; un desvío se registra en el ADR.
 - **Función**: que todo lo que se distribuye o se usa respete las licencias de sus
   componentes.
 - **Qué exige**:
-  - Una política escrita de licencias permitidas, a revisar y prohibidas.
-  - El SBOM de §Seguridad en CI identifica la licencia de cada componente (SPDX).
-  - El código propio declara su licencia y la de cada archivo (REUSE).
-- **Cómo se cumple**: un check de CI que compara el SBOM contra la política y falla ante una
-  licencia no permitida o desconocida.
-- **Referencia**: SPDX; REUSE (FSFE); OpenChain (ISO/IEC 5230).
+  - Una política escrita de licencias permitidas, a revisar y prohibidas. Una licencia "a
+    revisar" la decide el dueño del proyecto; mientras tanto el check falla, hasta que la
+    excepción queda registrada en el ADR.
+- **Cómo se cumple**: un check de CI que compara el SBOM de §Seguridad en CI contra la
+  política y falla ante una licencia no permitida o desconocida.
+- **Referencia**: SPDX; OpenChain (ISO/IEC 5230).
 
 ### Incidentes y postmortem
 - **Función**: restablecer el servicio rápido y que la misma falla no se repita.
