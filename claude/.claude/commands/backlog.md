@@ -30,7 +30,13 @@ léelo antes de proponer el mapa.
 7. **Cortes.** El primero es el **esqueleto**: el caso más delgado que cruza toda la
    columna vertebral hasta producción, con la infraestructura que necesita. Los demás
    agregan profundidad. Cada corte nombra el resultado que entrega; el último es el cierre.
-8. **Propón el mapa.** El dueño lo ajusta y lo aprueba.
+8. **¿Debe existir?** Toda tarjeta que renombra, mueve, migra o mejora algo que existe
+   lleva el uso medido de ese algo (llamadas, ejecuciones, consumidores), con el comando
+   que lo mide. No la juzgas tú: la juzga un detractor con un encargo nuevo, y le das el
+   objeto (la ruta y el sha de ese algo y el uso medido con su comando), no la tarjeta
+   ("renombrar X") ni tu resumen. Si dice borrar, la tarjeta no entra; entra, si el dueño
+   la ordena, la de borrarlo.
+9. **Propón el mapa.** El dueño lo ajusta y lo aprueba.
 
 ## Reglas
 
@@ -50,6 +56,23 @@ léelo antes de proponer el mapa.
   entero del mapa, sin letras. Si una historia se parte, la original se cierra con un enlace
   a las nuevas.
 - **Condición de fin del objetivo**, en una línea y verificable.
+
+## Revisión del proceso, cada 10 historias
+
+Cada historia cerrada tiene en su issue el comentario de `/par` §4 con tres números. Cada
+10 historias cerradas se juntan, se publica el resultado en el milestone y se decide:
+
+- **Tokens por historia**, separados por carril. El corto cuesta menos que el promedio del
+  largo; si no, el criterio de §Carril de `/historia` se corrige.
+- **PR que deshacen trabajo previo**: los de las 10 historias, y si alguno deshace a una
+  historia anterior, con `~/.claude/bin/metricas-historia deshacen --desde <sha donde
+  empezó el objetivo> <sha de cada PR>`. Se busca cerca de 0; cada uno se explica en el
+  milestone con su causa.
+- **Objeciones del detractor**, aceptadas contra descartadas, de `## Contrapeso`. Un solo
+  umbral, el de `PRINCIPLES.md` §10: si más del 10 % de las objeciones de un paso son
+  descartadas (inútiles), ese paso se corrige (el encargo del detractor o su
+  `agents/detractor.md`). No hay cuota de aceptadas: una meta de aceptación empuja a
+  aceptar.
 
 ## Dónde vive
 

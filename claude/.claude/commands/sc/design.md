@@ -20,4 +20,4 @@ Diseña: $ARGUMENTS
 
 Entrega las alternativas con sus trade-offs y la que recomiendas, en forma de ficha
 (requisito, lo más simple que lo cumple, de qué flujo existente parte) para `/historia` o un
-ADR. Lo significativo pasa por el detractor antes de entregarlo.
+ADR. Lo del carril largo (`/historia` §Carril) pasa por el detractor antes de entregarlo.

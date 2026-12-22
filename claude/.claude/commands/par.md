@@ -1,6 +1,6 @@
 ---
 name: par
-description: "Construye una historia aprobada con TDD: lista de tests aprobada, un test rojo → código mínimo → verde, y se detiene en condiciones fijas."
+description: "Construye una historia aprobada con los tests primero: lista aprobada, un test rojo a la vez en dinero, parsers e invariantes, todos vistos fallar antes de implementar en lo demás; se detiene en condiciones fijas y cierra con tres métricas."
 ---
 
 # Par
@@ -25,13 +25,20 @@ lee `~/.claude/PRINCIPLES.md` §5 (Prácticas).
 
 ## 3. Ciclo
 
-Un paso = un test de la lista:
+El ciclo depende de lo que la historia toca:
 
-1. El agente de tests escribe el test.
-2. Se corre y **se ve fallar** (rojo).
-3. El implementador escribe el **código mínimo** que lo hace pasar. Nada que el test no
-   exija.
-4. Corre los tests y muestra que pasan (verde).
+- **Dinero, parsers y reglas invariantes: TDD estricto.** Un paso = un test de la lista:
+  1. El agente de tests escribe el test.
+  2. Se corre y **se ve fallar** (rojo).
+  3. El implementador escribe el **código mínimo** que lo hace pasar. Nada que el test no
+     exija.
+  4. Corre los tests y muestra que pasan (verde).
+- **Lo demás: los tests primero.** El agente de tests escribe todos los de la lista; se
+  corren y **se ven fallar**, cada uno por la razón que su nombre dice. Después el
+  implementador escribe el código mínimo que los pasa, y muestra el verde.
+- **Carril corto** (`/historia` §Carril): no hay lista aprobada. La red son los tests
+  existentes, en verde antes y después; si el cambio altera un comportamiento, su test se
+  ve fallar antes del cambio.
 
 Avanza la lista sin pedir permiso en cada test. Al terminar la historia, o al detenerte,
 reporta desde el tracker:
@@ -67,4 +74,17 @@ exige, es de la historia.
 - Commits pequeños: funcionalidad y refactor por separado.
 - "Terminado" = todos los criterios se cumplen, el de producción incluido, con la
   evidencia (salida de comando o captura) en el PR.
-- Al cerrar, `mem_session_summary` con lo que se hizo, lo descubierto y lo que sigue.
+- Al cerrar, un comentario en la issue con los tres números, cada uno con el comando que
+  lo produjo (`~/.claude/bin/metricas-historia`). Los tokens salen de las transcripciones,
+  no de `/usage`, y se miden antes de que se borren (`cleanupPeriodDays`):
+
+  ```markdown
+  ## Métricas
+  Carril: <largo | corto>
+  - Tokens: <total> (<desglose>) — `metricas-historia tokens` (la sesión en curso, con sus subagentes; otra, por su id)
+  - PR que deshacen trabajo previo: <N> de <M> — `metricas-historia deshacen --desde <sha donde empezó el objetivo> <sha de cada PR>`
+  - Objeciones del detractor: <A> aceptadas · <D> descartadas — `gh issue view <N> --json body -q .body | metricas-historia objeciones`, o `gh pr view` si ahí va `## Contrapeso` (carril corto: no aplica)
+  ```
+
+- Después, `mem_session_summary` con lo que se hizo, lo descubierto y lo que sigue, y se le
+  dice al dueño que haga `/clear`: un hilo por historia. El modelo no puede hacerlo.

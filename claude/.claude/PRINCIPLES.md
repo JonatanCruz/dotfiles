@@ -1,7 +1,7 @@
 # Lineamientos de ingeniería
 
-Se juzga contra todas las secciones, no contra una. Vocabulario y definiciones:
-<https://deviq.com>.
+Cada pieza responde a un requisito, un riesgo medido o una amenaza modelada.
+Vocabulario y definiciones: <https://deviq.com>.
 
 **Directiva central**: evidencia antes que supuestos · código antes que documentos ·
 eficiencia antes que verbosidad. Que algo funcione no prueba que esté bien hecho.
