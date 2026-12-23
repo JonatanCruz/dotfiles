@@ -21,8 +21,10 @@ Lo de un proyecto va en su CLAUDE.md. Cada regla vive en un solo lugar.
   busca en Engram antes de responder.
 - El proyecto de Engram es el repo principal, nunca el worktree:
   `basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"`.
-- Una regla del dueño va a un CLAUDE.md sólo cuando él pide que quede como regla: textual,
-  en el del proyecto (rama `docs/` + PR) o en éste si es global.
+- Una regla del dueño se afina y él la confirma. Va a un solo lugar: la que vale en cualquier
+  proyecto, a `PRINCIPLES.md` (diseño) o a éste (forma de trabajo), sin nombrar proyecto,
+  empresa ni persona; la de un proyecto, a su ADR con su test o a su `CLAUDE.md`. Antes se
+  corrige la que exista. Engram guarda su cita y dónde quedó.
 <!-- Preguntas que el debate resolvía: Engram #2857, #2943, #1484. Opciones inventadas: #1092, #1612. -->
 ## Antes de preguntar al dueño
 - "debatelo siempre antes de preguntarme": mide, lee la fuente de verdad y lleva la decisión
@@ -41,7 +43,8 @@ Lo de un proyecto va en su CLAUDE.md. Cada regla vive en un solo lugar.
 <!-- Estrechar lo pedido: Engram #1488. "todo tenemos en exceso, comentarios, test, codigo": #1700, #2055. -->
 ## Alcance y cantidad
 - Lo que el dueño pide completo se entrega completo; lo que queda fuera se dice antes, con
-  su razón. Un ejemplo del dueño no es una orden.
+  su razón. Un ejemplo del dueño no es una orden ni el
+  límite de su regla.
 - Se construye sólo lo pedido (YAGNI).
 - Antes de usar una librería, se confirma que el proyecto ya la tiene.
 - Código, tests y comentarios: lo mínimo que cumple el objetivo; lo que se empieza se
