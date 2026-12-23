@@ -26,9 +26,9 @@ eficiencia antes que verbosidad. Que algo funcione no prueba que esté bien hech
 - DRY / Once and Only Once, KISS, YAGNI.
 - Make Illegal States Unrepresentable, Parse Don't Validate.
 - Principle of Least Astonishment.
-- Desacoplamiento: una pieza no conoce lo que hay detrás de su puerto ni quién la
-  consume; sumar un consumidor o cambiar un proveedor no la modifica. Nada se acopla a un
-  proyecto, una tecnología o un concepto ajeno a su responsabilidad.
+- Desacoplamiento: nada se acopla a un proyecto, una tecnología o un concepto ajeno a su
+  responsabilidad. Se comprueba al diseñar: se describe cómo la usaría un segundo
+  consumidor distinto; si exige cambiar la pieza, el diseño está mal.
 
 ### Nada se acopla y nada se rehace
 
@@ -40,6 +40,8 @@ eficiencia antes que verbosidad. Que algo funcione no prueba que esté bien hech
 - El mecanismo, la regla que lo gobierna y el dato van separados.
 - Una capacidad que ya existe se usa; no se rehace. La que otro producto podrá necesitar
   nace como pieza propia, no dentro del primero que la usó.
+- Cada regla de negocio vive sólo en la pieza que es su dueña. Lo compartido es apoyo
+  técnico y contratos: no decide nada del negocio.
 - El detractor ataca estos ejes antes de implementar, y la auditoría al cerrar.
 
 ## 3. Diseño del dominio (DDD)
@@ -111,6 +113,8 @@ Fast Beats Right · Broken Windows · The Last 10% Trap.
 - Mínimo privilegio; defensa en profundidad con capas independientes.
 - Modelo de amenazas en todo lo que cruza una frontera de confianza.
 - Identidad y secretos los da la plataforma, no el código.
+- El abuso se limita por la identidad de quien origina el uso, no por la del intermediario
+  que lo transmite.
 - Dependencias fijadas y verificadas; lo de terceros no es confiable.
 
 ## 8. Evolución
@@ -147,7 +151,10 @@ Las referencias se consultan; un desvío se registra en el ADR.
 - Contrato versionado (OpenAPI para HTTP, AsyncAPI para mensajes) y comparado en CI contra
   la versión anterior: un cambio que rompe a un consumidor falla, salvo con versión mayor
   o tras su deprecación.
-- Errores en un solo formato (RFC 9457), con un `type` estable por causa.
+- Errores y negativas en un solo formato, con `reason`: un valor estable por causa, de una
+  lista cerrada que define quien responde; con varias causas, uno por cada una. El texto
+  para la persona lo pone quien se lo muestra; el detalle técnico y el texto de un tercero
+  van al log.
 - Una sola convención de versionado, paginación, filtros y ordenamiento, elegida en el ADR
   (referencias: Google AIP, Zalando RESTful API Guidelines).
 - Las operaciones no idempotentes que se reintentan aceptan una llave de idempotencia.
@@ -161,6 +168,8 @@ Las referencias se consultan; un desvío se registra en el ADR.
 
 ### Datos
 - Cada contexto es dueño de sus datos; nadie lee ni escribe las tablas de otro.
+- Ningún dato se modifica a mano en su almacén: toda operación que se necesita sobre ellos
+  tiene su interfaz, con permiso y registro de quién la hizo.
 - Migraciones versionadas, compatibles con la versión anterior del código y revisadas en
   CI por un linter de migraciones.
 - Restricciones en la base (llaves, únicos, checks) además de la validación en código.
@@ -215,16 +224,16 @@ Las referencias se consultan; un desvío se registra en el ADR.
 - **Función**: que un fallo se detecte donde ocurre, no se pierda y llegue a quien lo
   atiende con lo necesario para resolverlo.
 - **Qué exige**:
-  - Fallar rápido en las fronteras: la entrada inválida se rechaza al llegar, con un
-    mensaje que dice qué falló.
+  - Fallar rápido en las fronteras: la entrada inválida se rechaza al llegar, diciendo
+    qué falló.
   - Ningún error silenciado: se maneja, se propaga o se registra con su causa y su
     contexto; un `catch` vacío es un defecto.
   - Cada error se clasifica en reintentable (transitorio) o permanente; sólo el primero se
     reintenta, con tope y espera creciente.
-  - Hacia afuera, un solo formato (el de §APIs) y un mensaje que no expone el interior.
+  - Hacia afuera, un solo formato (el de §APIs), sin exponer el interior.
 - **Cómo se cumple**: lint que prohíbe capturas vacías o genéricas, tests de cada camino de
   error, revisión en PR.
-- **Referencia**: SWEBOK v4 (Construction); RFC 9457; Release It! (Nygard), patrones de
+- **Referencia**: SWEBOK v4 (Construction); Release It! (Nygard), patrones de
   estabilidad.
 
 ### Ciclo de vida del proceso

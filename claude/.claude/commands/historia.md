@@ -7,7 +7,7 @@ description: "Refina UNA historia del mapa justo antes de construirla: mide lo q
 
 Se refina una sola historia, justo antes de construirla. Tú propones; el dueño decide. Las
 reglas del flujo están en el `CLAUDE.md` global §Git y flujo. Antes del plan, lee
-`~/.claude/PRINCIPLES.md` y nombra los principios que aplica.
+`~/.claude/PRINCIPLES.md`.
 
 ## Pasos
 
@@ -37,7 +37,8 @@ reglas del flujo están en el `CLAUDE.md` global §Git y flujo. Antes del plan, 
    veredicto va en `## Contrapeso` con una fila por objeción y su resultado: `aceptada`
    (cambió algo o abrió una propuesta) o `descartada` (no se sostuvo con la evidencia).
    De esa columna sale el tercer número del cierre (`/par` §4).
-10. **Espera la aprobación del dueño.**
+10. **Muéstrale la ficha al dueño, con `## Reglas y lineamientos`, y espera su aprobación.**
+    Él decide el negocio; lo técnico llega decidido.
 
 ## Carril
 
@@ -94,8 +95,13 @@ Carril: <largo | corto> — <la pregunta que lo decidió, o "1-7 no">
 Como <actor>, quiero <acción>, para <beneficio>.
 <en un objetivo técnico: el flujo y su comportamiento nuevo en producción, sin actor>
 
-## Reglas de negocio
-- <regla> — fuente: <contrato §, ADR, Engram #N>; código: <archivo:línea>
+## Reglas y lineamientos
+| Regla | Fuente | Qué falla si se rompe | Hoy |
+| --- | --- | --- | --- |
+| <regla> | <ADR, contrato §, PRINCIPLES §> | <test, check o criterio; o "sin vigilar"> | <archivo:línea, o "nuevo"> |
+
+<una fila por cada "sí" del carril, cada regla de negocio y el ADR que se implementa, juzgado
+contra las reglas de hoy; la regla que sólo está en Engram va antes a su lugar>
 
 ## Criterios de aceptación
 - [ ] Dado <contexto>, cuando <acción>, entonces <resultado>.
