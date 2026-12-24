@@ -501,10 +501,16 @@ check_deleted_cwd() {
     output=$("$reaper" </dev/null 2>/dev/null || true)
     output=$(sed -E 's/\x1b\[[0-9;]*m//g' <<<"$output")
 
-    if grep -qE 'Found [0-9]+ process' <<<"$output"; then
+    # The summary is the line that starts with the script's own marker; a row
+    # cannot start a line with it, since the script prints control bytes as "?".
+    # The PIDs are those of the "• PID n" rows right below that line.
+    local summary_re='^[[:space:]]*⚠[[:space:]]+Found [0-9]+ process'
+    if grep -qE "$summary_re" <<<"$output"; then
         local summary pids
-        summary=$(grep -m1 -E 'Found [0-9]+ process' <<<"$output" | sed -E 's/^[^F]*//; s/:$//')
-        pids=$(sed -n '/Found [0-9]* process/,$p' <<<"$output" | sed -nE 's/^ *• PID ([0-9]+) .*/\1/p' | paste -sd' ' -)
+        summary=$(grep -m1 -E "$summary_re" <<<"$output" | sed -E 's/^[[:space:]]*⚠[[:space:]]+//; s/:$//')
+        pids=$(awk -v re="$summary_re" '
+            found { if (match($0, /^[[:space:]]*• PID [0-9]+ /)) { split($0, f, " "); print f[3]; next } exit }
+            $0 ~ re { found = 1 }' <<<"$output" | paste -sd' ' -)
         check_warn "$summary — PIDs $pids — run: scripts/reap-deleted-cwd.sh --kill"
     elif [[ "$output" == *"Processes to reap: none"* ]]; then
         check_pass "Deleted-cwd processes to reap: none"

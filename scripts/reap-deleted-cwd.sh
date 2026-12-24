@@ -13,12 +13,18 @@
 #   - Only processes of the current user. A directory is deleted when its link
 #     count is 0, never by the " (deleted)" text: a live folder can carry it.
 #   - Processes are grouped in trees: a deleted-cwd process with no deleted-cwd
-#     ancestor, plus all its descendants. A whole tree is listed as skipped,
-#     with its reason, and never signalled when any process in it leads its
-#     process group on a live terminal, works in a live folder, works in a
-#     deleted folder whose path exists again ("recreada") or outside the scope,
-#     or belongs to another user.
-#   - The script's own ancestors and helpers are neither listed nor signalled.
+#     ancestor, plus all its descendants. Every deleted-cwd process of the user
+#     is grouped, whatever the scope and including the script's own ancestors,
+#     so a protected ancestor never splits its tree. A whole tree is listed as
+#     skipped, with its reason, and never signalled when any process in it is
+#     this script, one of its ancestors or helpers, leads its process group on
+#     a live terminal, works in a live folder, works in a deleted folder whose
+#     path exists again ("recreada") or outside the scope, or belongs to
+#     another user.
+#   - A tree is shown only when some member, not the script nor one of its
+#     ancestors or helpers, works in a deleted folder inside the scope: trees
+#     wholly outside the scope or made only of the script's own processes are
+#     not listed at all.
 #   - A tree member that still exists but whose stat, cwd or command line
 #     cannot be read keeps its whole tree (fail closed); one that exited is
 #     ignored.
@@ -180,14 +186,16 @@ self_related() {
 # ==============================================================================
 
 declare -a ORDER=() ROOTS=()
-declare -A DIR=() PARENT=() CMD=() START=() KEEP=() MEMBERS=() CLAIMED=()
+declare -A DIR=() PARENT=() CMD=() START=() KEEP=() MEMBERS=() CLAIMED=() SHOWN=()
 
 # Inspects PID as a member of a tree: sets M_DIR, M_CMD, M_PPID and M_START,
-# and M_REASON when the member keeps its whole tree alive. Fails if it is gone
-# or could not be read.
+# M_REASON when the member keeps its whole tree alive, and M_SHOWS=true when it
+# works in a deleted folder inside the scope and is not one of the script's own
+# processes (it makes its tree visible). Fails if it is gone or could not be
+# read.
 inspect_member() {
     local pid="$1" links
-    M_DIR="" M_CMD="" M_PPID="" M_START="" M_REASON=""
+    M_DIR="" M_CMD="" M_PPID="" M_START="" M_REASON="" M_SHOWS=false
     proc_alive "$pid" || return 1
     M_START="$P_START" M_PPID="$P_PPID"
     M_CMD="$(proc_cmd "$pid")" || return 1
@@ -209,6 +217,7 @@ inspect_member() {
         return 0
     fi
     M_DIR="${M_DIR% (deleted)}"
+    in_scope "$M_DIR" && M_SHOWS=true
     if [[ -d "$M_DIR" ]]; then
         M_REASON="PID $pid works in a deleted folder whose path exists again (recreada): $M_DIR"
     elif ! in_scope "$M_DIR"; then
@@ -252,8 +261,6 @@ scan() {
         [[ -O "/proc/$pid" ]] || continue
         dir="$(readlink "/proc/$pid/cwd" 2>/dev/null)" || continue
         dir="${dir% (deleted)}"
-        in_scope "$dir" || continue
-        self_related "$pid" && continue
         read_stat "$pid" || continue
         DIR[$pid]="$dir"
         PARENT[$pid]="$P_PPID"
@@ -273,12 +280,13 @@ scan() {
         $root && ROOTS+=("$pid")
     done
 
-    local reason
+    local reason shown
     local -a members=()
     for root in "${ROOTS[@]}"; do
         [[ -z "${CLAIMED[$root]+set}" ]] || continue
         members=()
         reason=""
+        shown=false
         while read -r pid; do
             [[ -z "${CLAIMED[$pid]+set}" ]] || continue
             inspect_tree_member "$pid" || continue
@@ -289,11 +297,13 @@ scan() {
             CMD[$pid]="$M_CMD"
             START[$pid]="$M_START"
             [[ -z "$reason" ]] && reason="$M_REASON"
+            $M_SHOWS && shown=true
         done < <(proc_tree_pids "$root")
         # The root exited while being inspected: nothing left to reap there.
         [[ "${members[0]:-}" == "$root" ]] || continue
         MEMBERS[$root]="${members[*]}"
         KEEP[$root]="$reason"
+        $shown && SHOWN[$root]=1
     done
 }
 
@@ -399,7 +409,7 @@ main() {
     local -a kept=() heads=() targets=() members=()
     local pid head
     for head in "${ROOTS[@]}"; do
-        [[ -n "${MEMBERS[$head]+set}" ]] || continue
+        [[ -n "${SHOWN[$head]+set}" ]] || continue
         if [[ -n "${KEEP[$head]}" ]]; then kept+=("$head"); else heads+=("$head"); fi
     done
 
