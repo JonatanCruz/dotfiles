@@ -27,21 +27,26 @@
 #     reason, and never signalled when any process in it is this script, one
 #     of its ancestors or helpers, leads its process group on a terminal
 #     (tty_nr, field 7 of /proc/PID/stat, not 0: ps only names it), listens on
-#     a socket, works in a live folder, works in a deleted folder whose path
-#     exists again ("recreada") or outside the scope, or belongs to another
-#     user. Listening means a unix socket with flags 00010000, a TCP/TCP6
-#     socket in state 0A, or a bound UDP/UDP6 socket (state 07, local port
-#     not 0), read from the unix, tcp, tcp6, udp and udp6 tables of the
-#     member's own /proc/PID/net (its network namespace, each namespace read
-#     once) and matched to the "socket:[inode]" links of /proc/PID/fd. The
-#     tables are read on each scan and again before each signal.
+#     a socket, holds a socket from another network namespace, works in a live
+#     folder, works in a deleted folder whose path exists again ("recreada")
+#     or outside the scope, or belongs to another user. Each "socket:[inode]"
+#     link of /proc/PID/fd is looked up in the unix, tcp, tcp6, udp, udp6,
+#     udplite, udplite6, raw, raw6, packet and netlink tables of the member's
+#     own /proc/PID/net (its network namespace), in every state; a table the
+#     kernel lacks is skipped. Listening means a unix socket with flags
+#     00010000, a TCP/TCP6 socket in state 0A, or a bound UDP/UDP6/UDP-Lite
+#     socket (state 07, local port not 0). A socket in none of those tables
+#     was created in another namespace and inherited (or is of a family they
+#     do not list): whether it listens cannot be told, so it keeps the tree.
+#     Each namespace is read once per scan and once more per re-evaluation
+#     before a signal.
 #   - A tree is shown only when some member, not the script nor one of its
 #     ancestors or helpers, works in a deleted folder inside the scope: trees
 #     wholly outside the scope or made only of the script's own processes are
 #     not listed at all.
 #   - A tree member that still exists but whose stat, cwd, command line, fd
-#     table or socket tables cannot be read keeps its whole tree (fail
-#     closed); one that exited is ignored.
+#     table, network namespace or an existing socket table cannot be read
+#     keeps its whole tree (fail closed); one that exited is ignored.
 #   - Commands and folders are printed with every control byte (newline,
 #     carriage return, ESC...) replaced by "?": one row per process, always.
 #   - --kill needs stdin and stdout on a terminal. After the listing it asks
@@ -192,45 +197,63 @@ terminal_leader_reason() {
     fi
 }
 
-# Inodes of listening sockets (LISTEN) and the network namespaces whose tables
-# are already in it (NETNS_READ). gather_listening empties both: each scan and
-# each re-evaluation before a signal reads every namespace again, once.
-declare -A LISTEN=() NETNS_READ=()
+# Sockets of every network namespace already read (SOCKS["NS INODE"]: L when
+# it listens or is a bound UDP socket, K otherwise) and those namespaces
+# (NETNS_READ). gather_listening empties both: each scan and each re-evaluation
+# before a signal reads every namespace again, once.
+declare -A SOCKS=() NETNS_READ=()
 gather_listening() {
-    LISTEN=()
+    SOCKS=()
     NETNS_READ=()
 }
 
-# Adds to LISTEN the listening sockets of the network namespace of PID, read
-# from its own /proc/PID/net (a member can live in another namespace than the
-# script): unix sockets with flags 00010000 (__SO_ACCEPTCON), TCP/TCP6 sockets
-# in state 0A (LISTEN) and bound UDP/UDP6 sockets (state 07 with a local port
-# other than 0). Each namespace, named by /proc/PID/ns/net, is read once.
-# Fails if the namespace or one of its tables cannot be read.
-load_listening() {
-    local pid="$1" ns table file inodes inode
+# Adds to SOCKS every socket of the network namespace of PID, in any state,
+# read from its own /proc/PID/net (a member can live in another namespace than
+# the script): the unix, tcp, tcp6, udp, udp6, udplite, udplite6, raw, raw6,
+# packet and netlink tables. Listening (L) are unix sockets with flags 00010000
+# (__SO_ACCEPTCON), TCP/TCP6 sockets in state 0A (LISTEN) and bound UDP/UDP6/
+# UDP-Lite sockets (state 07 with a local port other than 0). A table the
+# kernel lacks is skipped. Each namespace, named by /proc/PID/ns/net, is read
+# once; S_NS gets its name. Fails if the namespace or an existing table cannot
+# be read, or if PID changed namespace meanwhile.
+load_sockets() {
+    local pid="$1" ns table out state inode
+    local -a files=()
     ns="$(readlink "/proc/$pid/ns/net" 2>/dev/null)" || return 1
+    S_NS="$ns"
     [[ -z "${NETNS_READ[$ns]+set}" ]] || return 0
-    for table in unix tcp tcp6 udp udp6; do
-        file="/proc/$pid/net/$table"
-        # tcp6 and udp6 are absent when the kernel has no IPv6.
-        [[ "$table" == *6 && ! -e "$file" ]] && continue
-        inodes="$(awk -v table="$table" '
-            table == "unix" { if ($4 == "00010000") print $7; next }
-            table ~ /^tcp/  { if ($4 == "0A") print $10; next }
-            $4 == "07" && $2 !~ /:0000$/ { print $10 }' "$file" 2>/dev/null)" || return 1
-        for inode in $inodes; do LISTEN[$inode]=1; done
+    for table in unix tcp tcp6 udp udp6 udplite udplite6 raw raw6 packet netlink; do
+        [[ -e "/proc/$pid/net/$table" ]] && files+=("/proc/$pid/net/$table")
     done
+    # No table at all means /proc/PID is gone: awk must not read stdin instead.
+    [[ ${#files[@]} -gt 0 ]] || return 1
+    # The first line of each table is its header. The inode is column 7 in
+    # unix, 9 in packet and 10 in the others.
+    out="$(awk '
+        FNR == 1        { t = FILENAME; sub(/.*\//, "", t); next }
+        t == "unix"     { print ($4 == "00010000" ? "L" : "K"), $7; next }
+        t == "packet"   { print "K", $9; next }
+        t ~ /^tcp/      { print ($4 == "0A" ? "L" : "K"), $10; next }
+        t ~ /^udp/      { print ($4 == "07" && $2 !~ /:0000$/ ? "L" : "K"), $10; next }
+                        { print "K", $10 }' "${files[@]}" 2>/dev/null)" || return 1
+    [[ "$(readlink "/proc/$pid/ns/net" 2>/dev/null)" == "$ns" ]] || return 1
+    while read -r state inode; do
+        [[ -n "$inode" ]] && SOCKS["$ns $inode"]="$state"
+    done <<< "$out"
     NETNS_READ[$ns]=1
 }
 
-# Prints why PID must be kept for listening on a socket, or nothing. Fails when
-# its socket tables or fd table cannot be read, so the caller retries and then
-# keeps the tree.
-listen_reason() {
-    local pid="$1" names fd out link
+# Sets S_REASON to why PID must be kept for its sockets, or empties it: one of
+# its "socket:[inode]" links listens, or appears in no table of its own network
+# namespace (it was created in another one and inherited, so whether it listens
+# cannot be told). Runs in the caller's shell so the namespaces it reads stay
+# in SOCKS for the rest of the pass. Fails when its socket tables or fd table
+# cannot be read, so the caller retries and then keeps the tree.
+socket_reason() {
+    local pid="$1" names fd out link state foreign=""
     local -a fds=() links=()
-    load_listening "$pid" || return 1
+    S_REASON=""
+    load_sockets "$pid" || return 1
     # ls reads the directory for real: an fd table that cannot be read fails
     # here instead of looking empty, as an unmatched glob would. An empty one
     # yields no names and no fds.
@@ -252,11 +275,16 @@ listen_reason() {
     fi
     for link in "${links[@]}"; do
         [[ "$link" =~ ^socket:\[([0-9]+)\]$ ]] || continue
-        if [[ -n "${LISTEN[${BASH_REMATCH[1]}]+set}" ]]; then
-            echo "PID $pid listens on a socket (inode ${BASH_REMATCH[1]})"
+        state="${SOCKS["$S_NS ${BASH_REMATCH[1]}"]:-}"
+        if [[ "$state" == L ]]; then
+            S_REASON="PID $pid listens on a socket (inode ${BASH_REMATCH[1]})"
             return 0
         fi
+        [[ -n "$state" || -n "$foreign" ]] || foreign="${BASH_REMATCH[1]}"
     done
+    [[ -z "$foreign" ]] ||
+        S_REASON="PID $pid holds a socket from another network namespace (inode $foreign)"
+    return 0
 }
 
 # ==============================================================================
@@ -338,7 +366,8 @@ inspect_member() {
         [[ -z "$M_REASON" ]] || M_REASON="PID $pid $M_REASON"
     fi
     if [[ -z "$M_REASON" ]]; then
-        M_REASON="$(listen_reason "$pid")" || return 1
+        socket_reason "$pid" || return 1
+        M_REASON="$S_REASON"
     fi
     return 0
 }
