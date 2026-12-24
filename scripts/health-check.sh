@@ -483,6 +483,39 @@ check_stale_claude() {
 }
 
 # ==============================================================================
+# DELETED-CWD PROCESSES
+# ==============================================================================
+
+check_deleted_cwd() {
+    print_section "Deleted-cwd processes"
+
+    local reaper="$DOTFILES_DIR/scripts/reap-deleted-cwd.sh"
+
+    if [ ! -x "$reaper" ]; then
+        check_warn "reap-deleted-cwd.sh not found (skipping)"
+        return
+    fi
+
+    # List mode only: health-check diagnoses, it never runs --kill.
+    local output
+    output=$("$reaper" </dev/null 2>/dev/null || true)
+    output=$(sed -E 's/\x1b\[[0-9;]*m//g' <<<"$output")
+
+    if grep -qE 'Found [0-9]+ process' <<<"$output"; then
+        local summary pids
+        summary=$(grep -m1 -E 'Found [0-9]+ process' <<<"$output" | sed -E 's/^[^F]*//; s/:$//')
+        pids=$(sed -n '/Found [0-9]* process/,$p' <<<"$output" | sed -nE 's/^ *• PID ([0-9]+) .*/\1/p' | paste -sd' ' -)
+        check_warn "$summary — PIDs $pids — run: scripts/reap-deleted-cwd.sh --kill"
+    elif [[ "$output" == *"Processes to reap: none"* ]]; then
+        check_pass "Deleted-cwd processes to reap: none"
+    elif [[ "$output" == *"needs Linux /proc"* ]]; then
+        echo -e "  ${BLUE}ℹ${NC}  Deleted-cwd detection needs Linux /proc; skipped on $OS"
+    else
+        check_warn "Could not determine deleted-cwd state"
+    fi
+}
+
+# ==============================================================================
 # SUMMARY
 # ==============================================================================
 
@@ -529,6 +562,7 @@ main() {
     check_submodules
     check_secret_perms
     check_stale_claude
+    check_deleted_cwd
 
     print_summary
 }
