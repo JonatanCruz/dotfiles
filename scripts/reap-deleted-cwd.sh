@@ -12,27 +12,36 @@
 #   - Refuses to run as root.
 #   - Only processes of the current user. A directory is deleted when its link
 #     count is 0, never by the " (deleted)" text: a live folder can carry it.
-#   - Processes are grouped in trees: a deleted-cwd process with no deleted-cwd
-#     ancestor, plus all its descendants. Every deleted-cwd process of the user
-#     is grouped, whatever the scope and including the script's own ancestors,
-#     so a protected ancestor never splits its tree. A whole tree is listed as
-#     skipped, with its reason, and never signalled when any process in it is
-#     this script, one of its ancestors or helpers, leads its process group on
-#     a terminal (tty_nr, field 7 of /proc/PID/stat, not 0: ps only names it),
-#     listens on a socket (a unix socket with flags 00010000 in /proc/net/unix,
-#     or TCP/TCP6 in state 0A in /proc/net/tcp and /proc/net/tcp6, matched to
-#     the "socket:[inode]" links of /proc/PID/fd), works in a live folder,
-#     works in a deleted folder whose path exists again ("recreada") or
-#     outside the scope, or belongs to another user. The listening inodes are
-#     read once per run and again before each signal; if a socket table
-#     cannot be read, every tree is kept.
+#   - A process is the user's when its real uid (the "Uid:" line of
+#     /proc/PID/status, readable even when it is not dumpable) is the user's.
+#   - Processes are grouped in trees: a grouped process with no grouped
+#     ancestor, plus all its descendants. Grouped are the user's processes in
+#     a deleted folder and the unreadable ones that are not dumpable (their
+#     /proc/PID is not the user's or their fd table cannot be read): their
+#     folder may be deleted, so they head or join a tree and keep it. One
+#     unreadable only through capabilities (/proc/PID is the user's and its fd
+#     table reads, like systemd --user) is not grouped: as a subreaper it
+#     would adopt every orphan and keep them all. Grouping ignores the
+#     scope and includes the script's own ancestors, so a protected ancestor
+#     never splits its tree. A whole tree is listed as skipped, with its
+#     reason, and never signalled when any process in it is this script, one
+#     of its ancestors or helpers, leads its process group on a terminal
+#     (tty_nr, field 7 of /proc/PID/stat, not 0: ps only names it), listens on
+#     a socket, works in a live folder, works in a deleted folder whose path
+#     exists again ("recreada") or outside the scope, or belongs to another
+#     user. Listening means a unix socket with flags 00010000, a TCP/TCP6
+#     socket in state 0A, or a bound UDP/UDP6 socket (state 07, local port
+#     not 0), read from the unix, tcp, tcp6, udp and udp6 tables of the
+#     member's own /proc/PID/net (its network namespace, each namespace read
+#     once) and matched to the "socket:[inode]" links of /proc/PID/fd. The
+#     tables are read on each scan and again before each signal.
 #   - A tree is shown only when some member, not the script nor one of its
 #     ancestors or helpers, works in a deleted folder inside the scope: trees
 #     wholly outside the scope or made only of the script's own processes are
 #     not listed at all.
-#   - A tree member that still exists but whose stat, cwd, command line or
-#     fd table cannot be read keeps its whole tree (fail closed); one that
-#     exited is ignored.
+#   - A tree member that still exists but whose stat, cwd, command line, fd
+#     table or socket tables cannot be read keeps its whole tree (fail
+#     closed); one that exited is ignored.
 #   - Commands and folders are printed with every control byte (newline,
 #     carriage return, ESC...) replaced by "?": one row per process, always.
 #   - --kill needs stdin and stdout on a terminal. After the listing it asks
@@ -116,8 +125,9 @@ fi
 # /proc READERS
 # ==============================================================================
 
-# Reads /proc/PID/stat into P_STATE, P_PPID, P_PGRP, P_TTY (tty_nr, 0 = none)
-# and P_START (start time, field 22). Fails if the process is gone.
+# Reads /proc/PID/stat into P_STATE, P_PPID, P_PGRP, P_TTY (tty_nr, 0 = none),
+# P_FLAGS (field 9) and P_START (start time, field 22). Fails if the process
+# is gone.
 read_stat() {
     local line
     local -a f=()
@@ -125,12 +135,25 @@ read_stat() {
     # The command name sits between the first "(" and the last ")" and may hold
     # spaces or parentheses itself; f[0] is field 3.
     read -r -a f <<< "${line##*) }"
-    P_STATE="${f[0]:-}" P_PPID="${f[1]:-}" P_PGRP="${f[2]:-}" P_TTY="${f[4]:-}" P_START="${f[19]:-}"
+    P_STATE="${f[0]:-}" P_PPID="${f[1]:-}" P_PGRP="${f[2]:-}" P_TTY="${f[4]:-}" P_FLAGS="${f[6]:-0}" P_START="${f[19]:-}"
     [[ -n "$P_START" ]]
 }
 
 proc_alive() {
     read_stat "$1" && [[ "$P_STATE" != Z ]]
+}
+
+# Reads into P_RUID the real uid of PID: first field of the "Uid:" line of
+# /proc/PID/status, readable even when the process is not dumpable or runs
+# with privileges the script lacks. Fails if the process is gone.
+read_ruid() {
+    local key rest
+    P_RUID=""
+    while read -r key P_RUID rest; do
+        [[ "$key" == Uid: ]] && return 0
+    done 2>/dev/null < "/proc/$1/status"
+    P_RUID=""
+    return 1
 }
 
 # Command line of PID, shortened; fails if the process is gone.
@@ -169,37 +192,45 @@ terminal_leader_reason() {
     fi
 }
 
-# Inodes of the listening sockets of this network namespace: unix sockets with
-# flags 00010000 (__SO_ACCEPTCON) and TCP/TCP6 sockets in state 0A (LISTEN).
-# A table that cannot be read sets LISTEN_ERROR, which keeps every tree.
-declare -A LISTEN=()
-LISTEN_ERROR=""
+# Inodes of listening sockets (LISTEN) and the network namespaces whose tables
+# are already in it (NETNS_READ). gather_listening empties both: each scan and
+# each re-evaluation before a signal reads every namespace again, once.
+declare -A LISTEN=() NETNS_READ=()
 gather_listening() {
-    local file inodes inode
     LISTEN=()
-    LISTEN_ERROR=""
-    for file in /proc/net/unix /proc/net/tcp /proc/net/tcp6; do
-        # tcp6 is absent when the kernel has no IPv6.
-        [[ "$file" == */tcp6 && ! -e "$file" ]] && continue
-        if ! inodes="$(awk -v table="${file##*/}" '
-                table == "unix" { if ($4 == "00010000") print $7; next }
-                $4 == "0A" { print $10 }' "$file" 2>/dev/null)"; then
-            LISTEN_ERROR="the socket table $file could not be read"
-            continue
-        fi
+    NETNS_READ=()
+}
+
+# Adds to LISTEN the listening sockets of the network namespace of PID, read
+# from its own /proc/PID/net (a member can live in another namespace than the
+# script): unix sockets with flags 00010000 (__SO_ACCEPTCON), TCP/TCP6 sockets
+# in state 0A (LISTEN) and bound UDP/UDP6 sockets (state 07 with a local port
+# other than 0). Each namespace, named by /proc/PID/ns/net, is read once.
+# Fails if the namespace or one of its tables cannot be read.
+load_listening() {
+    local pid="$1" ns table file inodes inode
+    ns="$(readlink "/proc/$pid/ns/net" 2>/dev/null)" || return 1
+    [[ -z "${NETNS_READ[$ns]+set}" ]] || return 0
+    for table in unix tcp tcp6 udp udp6; do
+        file="/proc/$pid/net/$table"
+        # tcp6 and udp6 are absent when the kernel has no IPv6.
+        [[ "$table" == *6 && ! -e "$file" ]] && continue
+        inodes="$(awk -v table="$table" '
+            table == "unix" { if ($4 == "00010000") print $7; next }
+            table ~ /^tcp/  { if ($4 == "0A") print $10; next }
+            $4 == "07" && $2 !~ /:0000$/ { print $10 }' "$file" 2>/dev/null)" || return 1
         for inode in $inodes; do LISTEN[$inode]=1; done
     done
+    NETNS_READ[$ns]=1
 }
 
 # Prints why PID must be kept for listening on a socket, or nothing. Fails when
-# its fd table cannot be read, so the caller retries and then keeps the tree.
+# its socket tables or fd table cannot be read, so the caller retries and then
+# keeps the tree.
 listen_reason() {
     local pid="$1" names fd out link
     local -a fds=() links=()
-    if [[ -n "$LISTEN_ERROR" ]]; then
-        echo "PID $pid may listen on a socket: $LISTEN_ERROR"
-        return 0
-    fi
+    load_listening "$pid" || return 1
     # ls reads the directory for real: an fd table that cannot be read fails
     # here instead of looking empty, as an unmatched glob would. An empty one
     # yields no names and no fds.
@@ -275,15 +306,22 @@ inspect_member() {
         M_REASON="PID $pid is this script or one of its ancestors"
         return 0
     fi
-    if [[ ! -O "/proc/$pid" ]]; then
-        [[ -e "/proc/$pid" ]] || return 1
+    read_ruid "$pid" || return 1
+    if [[ "$P_RUID" != "$UID" ]]; then
         M_REASON="PID $pid belongs to another user"
         return 0
     fi
-    # Our own process always lets us read its cwd, unless it is exiting and has
-    # already released it: that one is treated as gone.
-    links="$(stat -L -c %h "/proc/$pid/cwd" 2>/dev/null)" || return 1
-    M_DIR="$(readlink "/proc/$pid/cwd" 2>/dev/null)" || return 1
+    # A process of ours hides its cwd when it is not dumpable or holds
+    # privileges the script lacks: alive and not exiting (PF_EXITING, 0x4 in
+    # the flags), it keeps its tree at once. One exiting may already have
+    # released its cwd: the caller retries and ignores it once gone.
+    if ! links="$(stat -L -c %h "/proc/$pid/cwd" 2>/dev/null)" ||
+       ! M_DIR="$(readlink "/proc/$pid/cwd" 2>/dev/null)"; then
+        proc_alive "$pid" && (( (P_FLAGS & 4) == 0 )) || return 1
+        M_DIR=""
+        M_REASON="PID $pid is yours but its folder is unreadable (not dumpable or privileged): tree kept"
+        return 0
+    fi
     if [[ "$links" != 0 ]]; then
         M_REASON="PID $pid works in live folder $M_DIR"
         return 0
@@ -323,28 +361,49 @@ inspect_tree_member() {
         pid_gone "$pid" && return 1
         (( try < 10 )) && sleep 0.01
     done
-    M_REASON="PID $pid exists but its /proc entries are unreadable"
+    M_REASON="PID $pid exists but its /proc entries are unreadable: tree kept"
     return 0
 }
 
 scan() {
-    local links path pid dir anc root
+    local links path pid dir anc root ruid _
+    local -a mine=()
+    local -A cwd_links=()
     gather_listening
-    while read -r links path; do
-        [[ "$links" == 0 ]] || continue
+    # Processes of ours by real uid (the "Uid:" line of /proc/PID/status, which
+    # stays readable when the process is not dumpable); others stay out.
+    while read -r path ruid _; do
+        [[ "$ruid" == "$UID" ]] || continue
         pid="${path#/proc/}"
-        pid="${pid%/cwd}"
-        [[ -O "/proc/$pid" ]] || continue
-        dir="$(readlink "/proc/$pid/cwd" 2>/dev/null)" || continue
-        dir="${dir% (deleted)}"
-        read_stat "$pid" || continue
+        mine+=("${pid%%/*}")
+    done < <(grep -H '^Uid:' /proc/[0-9]*/status 2>/dev/null)
+    while read -r links path; do
+        pid="${path#/proc/}"
+        cwd_links[${pid%/cwd}]="$links"
+    done < <(stat -L -c '%h %n' /proc/[0-9]*/cwd 2>/dev/null)
+    # Grouped: those in a deleted folder, and the unreadable ones that are not
+    # dumpable (/proc/PID not ours, or its fd table unreadable): their folder
+    # may be deleted too, so they head or join a tree and keep it.
+    for pid in "${mine[@]}"; do
+        links="${cwd_links[$pid]:-}"
+        if [[ "$links" == 0 ]]; then
+            dir="$(readlink "/proc/$pid/cwd" 2>/dev/null)" || continue
+            dir="${dir% (deleted)}"
+        # One unreadable only through capabilities (systemd --user) stays out:
+        # as a subreaper it would adopt every orphan and keep them all.
+        elif [[ ! -r "/proc/$pid/fd" || ( -z "$links" && ! -O "/proc/$pid" ) ]]; then
+            dir="(unreadable)"
+        else
+            continue
+        fi
+        proc_alive "$pid" || continue
         DIR[$pid]="$dir"
         PARENT[$pid]="$P_PPID"
         ORDER+=("$pid")
-    done < <(stat -L -c '%h %n' /proc/[0-9]*/cwd 2>/dev/null)
+    done
 
-    # A root has no deleted-cwd ancestor at any depth: a live process between
-    # two deleted-cwd ones does not split them into separate trees.
+    # A root has no grouped ancestor at any depth: a live process between two
+    # grouped ones does not split them into separate trees.
     for pid in "${ORDER[@]}"; do
         root=true
         anc="${PARENT[$pid]}"
