@@ -345,6 +345,10 @@ jobs:
       - name: Tests of the story metrics script
         run: bash scripts/tests/metricas-historia.sh
 
+      # Procesos con la carpeta borrada: listado, cierre y su sección en health-check.
+      - name: Tests of the deleted-cwd reaper
+        run: bash scripts/tests/reap-deleted-cwd.sh
+
       # Casos versionados de cada hook (tests/casos-*.txt y los runners propios
       # de los hooks de Write/Edit). CLAUDE_MEMORY_DIR necesita la forma
       # .../projects/<x>/memory: block-harness-memory sólo reconoce esa forma.
