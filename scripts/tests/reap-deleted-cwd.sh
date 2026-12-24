@@ -885,5 +885,43 @@ afirmar "aparece omitido con un motivo que dice socket" grep -qi 'socket' <<<"$S
 afirmar "no le envía SIGTERM" no grep -q 'SIGTERM' <<<"$SALIDA"
 fin_caso "un miembro con un socket UDP ligado conserva el árbol con motivo de socket"
 
+# ── 30. un socket en escucha heredado de otro espacio de red conserva el árbol ──
+A="$(nuevo_alcance)"
+if ! command -v bwrap >/dev/null 2>&1 || ! bwrap --dev-bind / / --unshare-net -- true 2>/dev/null; then
+  errores+=("precondición del test: no hay bwrap ni unshare -rn utilizable sin root para crear otro espacio de red")
+else
+  printf '%s\n' 'import os, socket, sys
+fd = int(sys.argv[1])
+s = socket.socket(fileno=fd)
+d = os.path.dirname(sys.argv[2])
+open(d + "/srv.pid", "w").write(str(os.getpid()))
+open(sys.argv[2], "w").write("listo")
+s.accept()' >"$A/accept.py"
+  lanzar_python "$A" 'import os, socket, subprocess, sys, time
+d = os.path.dirname(sys.argv[1])
+s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+s.bind(("127.0.0.1", 0))
+s.listen()
+fd = s.fileno()
+os.set_inheritable(fd, True)
+subprocess.Popen(["bwrap", "--dev-bind", "/", "/", "--unshare-net", "--", "python3", "-I", d + "/accept.py", str(fd), d + "/listo2"], pass_fds=[fd])
+s.close()
+while not os.path.exists(d + "/listo2"):
+    time.sleep(0.05)
+open(d + "/py.pid", "w").write(str(os.getpid()))
+open(sys.argv[1], "w").write("listo")
+time.sleep(120)'
+  SRV="$(cat "$A/srv.pid" 2>/dev/null)"
+  afirmar "precondición del test: hay un servidor dentro de bwrap" test -n "$SRV"
+  afirmar "precondición del test: el servidor tiene la carpeta borrada" hasta cwd_es "$SRV" "$CARPETA (deleted)"
+  afirmar "precondición del test: está en otro espacio de red" no test "$(readlink "/proc/$SRV/ns/net")" = "$(readlink /proc/$$/ns/net)"
+  correr_tty y --scope "$A" --kill
+  sleep 0.5
+  afirmar "el servidor sigue vivo tras --kill" vivo "$SRV"
+  afirmar "aparece omitido con un motivo que dice socket" grep -qi 'socket' <<<"$SALIDA"
+  afirmar "no le envía SIGTERM" no grep -q 'SIGTERM' <<<"$SALIDA"
+fi
+fin_caso "un socket TCP en escucha heredado a otro espacio de red conserva el árbol tras --kill confirmado"
+
 printf '\n%s ok, %s mal\n' "$ok" "$mal"
 [ "$mal" = 0 ]
