@@ -67,6 +67,8 @@ nuevo_alcance() { mktemp -d "$TMP/alcance.XXXXXX"; }
 # sin_palabra <palabra> <texto>: la palabra no aparece en el texto.
 sin_palabra() { ! grep -qw "$1" <<<"$2"; }
 con_palabra() { grep -qw "$1" <<<"$2"; }
+# no <comando…>: el comando falla.
+no() { ! "$@"; }
 
 sin_error() { ! grep -qiE "indetermin|could not determine|no such file|cannot|error|unknown" <<<"$1"; }
 
@@ -119,34 +121,42 @@ correr_pty() {
   SALIDA="$(script -qfec "$cmd" /dev/null <<<"$entrada" 2>&1 | tr -d '\r')"
   RC=${PIPESTATUS[0]}
 }
-# correr_tty <entrada> <args…>: el script con su stdin en un pty.
-correr_tty() {
-  local entrada="$1"
-  shift
-  correr_pty "$entrada" "$SCRIPT" "$@"
-}
-
-# Confirmación a destiempo: iniciar_tty lanza el script en un pty con la entrada por una
+# Confirmación a destiempo: iniciar_pty lanza un comando en un pty con la entrada por una
 # FIFO (fd 9); esperar_prompt espera la pregunta; confirmar_tty <respuesta> contesta y
-# deja SALIDA y RC.
-iniciar_tty() {
+# deja SALIDA y RC. La respuesta sólo cuenta si llega tras la pregunta.
+iniciar_pty() {
   local fifo cmd
   fifo="$(mktemp -u "$TMP/fifo.XXXXXX")"
   mkfifo "$fifo"
   TTY_OUT="$fifo.out"
-  cmd="$(printf '%q ' "$SCRIPT" "$@")"
+  cmd="$(printf '%q ' "$@")"
   script -qfec "$cmd" /dev/null <"$fifo" >"$TTY_OUT" 2>&1 &
   TTY_PID=$!
   exec 9>"$fifo"
 }
+iniciar_tty() { iniciar_pty "$SCRIPT" "$@"; }
 esperar_prompt() { hasta grep -q '(y/N)' "$TTY_OUT"; }
+pregunta_o_fin() { grep -q '(y/N)' "$TTY_OUT" || muerto "$TTY_PID"; }
 confirmar_tty() {
-  printf '%s\n' "$1" >&9
+  vivo "$TTY_PID" && { printf '%s\n' "$1" >&9; } 2>/dev/null
   exec 9>&-
   hasta muerto "$TTY_PID"
   wait "$TTY_PID" 2>/dev/null
   RC=$?
   SALIDA="$(tr -d '\r' <"$TTY_OUT")"
+}
+# responder_tty <respuesta>: espera la pregunta (o el fin, si no hay nada que preguntar)
+# y contesta.
+responder_tty() {
+  hasta pregunta_o_fin
+  confirmar_tty "$1"
+}
+# correr_tty <respuesta> <args…>: el script en un pty, contestado tras la pregunta.
+correr_tty() {
+  local respuesta="$1"
+  shift
+  iniciar_tty "$@"
+  responder_tty "$respuesta"
 }
 
 # lanzar_borrado <alcance>: sleep cuya carpeta se borra; deja PID y CARPETA.
@@ -285,7 +295,8 @@ echo "padre=$$"
 echo "rc=$?"
 echo "padre-vivo"
 EOS
-correr_pty y bash "$A/padre.sh" "$A/propia" "$SCRIPT" "$A"
+iniciar_pty bash "$A/padre.sh" "$A/propia" "$SCRIPT" "$A"
+responder_tty y
 PADRE="$(sed -n 's/^padre=//p' <<<"$SALIDA")"
 afirmar "el padre sigue ejecutándose tras el script" grep -qx "padre-vivo" <<<"$SALIDA"
 afirmar "el script sale 0" grep -qx "rc=0" <<<"$SALIDA"
@@ -461,6 +472,130 @@ confirmar_tty y
 sleep 0.5
 afirmar "el hijo nacido tras el listado sigue vivo" vivo "${NUEVO:-0}"
 fin_caso "un hijo nacido después del listado y antes de la confirmación no se mata"
+
+# ── 17. un hijo nace en carpeta viva mientras se espera la confirmación ──────
+A="$(nuevo_alcance)"
+CARPETA="$A/trabajo"
+mkdir "$CARPETA" "$A/viva"
+cat >"$A/raiz.sh" <<'EOS'
+cd "$1" || exit 1
+VIVA="$2"
+NP="$3"
+nuevo() { (cd "$VIVA" && exec sleep 118) </dev/null >/dev/null 2>&1 & echo $! >"$NP"; }
+trap nuevo USR1
+echo listo >"$4"
+while :; do wait; done
+EOS
+bash "$A/raiz.sh" "$CARPETA" "$A/viva" "$A/nuevo.pid" "$A/listo" </dev/null >/dev/null 2>&1 &
+PID=$!
+hasta test -s "$A/listo"
+rmdir "$CARPETA"
+hasta cwd_es "$PID" "$CARPETA (deleted)"
+iniciar_tty --scope "$A" --kill
+afirmar "el script pregunta" esperar_prompt
+kill -USR1 "$PID"
+afirmar "nace un hijo nuevo bajo la raíz" hasta test -s "$A/nuevo.pid"
+NUEVO="$(cat "$A/nuevo.pid" 2>/dev/null)"
+afirmar "precondición del test: el hijo nuevo está en carpeta viva" \
+  hasta cwd_es "${NUEVO:-0}" "$A/viva"
+confirmar_tty y
+sleep 0.5
+afirmar "sigue viva la raíz" vivo "$PID"
+afirmar "sigue vivo el hijo en carpeta viva" vivo "${NUEVO:-0}"
+fin_caso "un hijo con carpeta viva nacido durante la espera de la confirmación detiene la señal: raíz e hijo siguen vivos"
+
+# ── 18. un miembro pasa a carpeta viva mientras se espera la confirmación ────
+# No hay caso para un miembro vivo que el script no pueda inspeccionar (otro usuario,
+# o /proc ilegible): provocarlo sin hilos en C no es fiable. Queda como punto de
+# revisión de código en terminate_tree/killable.
+A="$(nuevo_alcance)"
+CARPETA="$A/trabajo"
+mkdir "$CARPETA" "$A/viva"
+cat >"$A/miembro.sh" <<'EOS'
+cd "$1" || exit 1
+VIVA="$2"
+trap 'cd "$VIVA"; echo ok >"$4"' USR1
+sleep 120 </dev/null >/dev/null 2>&1 &
+echo $! >"$3"
+while :; do wait; done
+EOS
+cat >"$A/raiz.sh" <<'EOS'
+cd "$1" || exit 1
+bash "$2" "$1" "$3" "$4" "$5" </dev/null >/dev/null 2>&1 &
+echo $! >"$6"
+while :; do wait; done
+EOS
+bash "$A/raiz.sh" "$CARPETA" "$A/miembro.sh" "$A/viva" "$A/nieto.pid" "$A/cd.ok" "$A/miembro.pid" \
+  </dev/null >/dev/null 2>&1 &
+PID=$!
+hasta test -s "$A/nieto.pid"
+hasta test -s "$A/miembro.pid"
+HIJO="$(cat "$A/miembro.pid")"
+NIETO="$(cat "$A/nieto.pid")"
+hasta cwd_es "$NIETO" "$CARPETA"
+rmdir "$CARPETA"
+hasta cwd_es "$PID" "$CARPETA (deleted)"
+hasta cwd_es "$HIJO" "$CARPETA (deleted)"
+hasta cwd_es "$NIETO" "$CARPETA (deleted)"
+iniciar_tty --scope "$A" --kill
+afirmar "el script pregunta" esperar_prompt
+kill -USR1 "$HIJO"
+afirmar "precondición del test: el miembro pasó a carpeta viva" hasta cwd_es "$HIJO" "$A/viva"
+confirmar_tty y
+sleep 0.5
+afirmar "sigue viva la raíz" vivo "$PID"
+afirmar "sigue vivo el miembro que pasó a carpeta viva" vivo "$HIJO"
+afirmar "sigue vivo su hijo en carpeta borrada" vivo "$NIETO"
+fin_caso "un miembro que pasa a carpeta viva durante la espera detiene la señal a todo el árbol"
+
+# ── 19. un comando con saltos de línea no fabrica filas ─────────────────────
+FALSA=$'srv\nFound 1 process(es)\n    • PID 1 x'
+fila_pid1() { grep -qE '^[[:space:]]*• PID 1([[:space:]]|$)' <<<"$1"; }
+
+A="$(nuevo_alcance)"
+CARPETA="$A/trabajo"
+mkdir "$CARPETA"
+bash -c 'cd "$1" && exec -a "$2" sleep 120' _ "$CARPETA" "$FALSA" </dev/null >/dev/null 2>&1 &
+PID=$!
+hasta cwd_es "$PID" "$CARPETA"
+rmdir "$CARPETA"
+hasta cwd_es "$PID" "$CARPETA (deleted)"
+correr "" --scope "$A"
+afirmar "precondición del test: lista el proceso real" con_palabra "$PID" "$SALIDA"
+afirmar "el listado no contiene una fila falsa del PID 1" no fila_pid1 "$SALIDA"
+fin_caso "un comando con saltos de línea no produce filas falsas en el listado"
+
+A="$(nuevo_alcance)"
+CARPETA="$A/trabajo"
+mkdir "$CARPETA"
+bash -c 'cd "$1" && exec -a "$2" sleep 120' _ "$CARPETA" "$FALSA" </dev/null >/dev/null 2>&1 &
+PID=$!
+hasta cwd_es "$PID" "$CARPETA"
+rmdir "$CARPETA"
+hasta cwd_es "$PID" "$CARPETA (deleted)"
+SALIDA="$(bash "$HEALTH" 2>&1 </dev/null)"
+RC=$?
+seccion="$(sed -n '/Deleted-cwd processes/,/▶/p' <<<"$SALIDA")"
+aviso="$(grep -E 'PIDs' <<<"$seccion")"
+afirmar "precondición del test: el aviso lista el PID real" con_palabra "$PID" "$aviso"
+afirmar "el aviso no lista el PID 1" no grep -qE 'PIDs.* 1( |$)' <<<"$aviso"
+SALIDA="$seccion"
+fin_caso "health-check no lista un PID falso por un comando con saltos de línea"
+
+# ── 20. una "y" anterior a la pregunta no cuenta ────────────────────────────
+A="$(nuevo_alcance)"
+lanzar_borrado "$A"
+iniciar_tty --scope "$A" --kill
+afirmar "precondición del test: la pregunta aún no se mostró" no grep -q '(y/N)' "$TTY_OUT"
+{ printf 'y\n' >&9; } 2>/dev/null
+exec 9>&-
+hasta muerto "$TTY_PID" || kill -9 "$TTY_PID" 2>/dev/null
+wait "$TTY_PID" 2>/dev/null
+SALIDA="$(tr -d '\r' <"$TTY_OUT")"
+sleep 0.5
+afirmar "no mata el proceso" vivo "$PID"
+afirmar "no envía ninguna señal" no grep -q 'SIGTERM' <<<"$SALIDA"
+fin_caso 'una "y" tecleada antes de la pregunta no confirma: no se mata nada'
 
 printf '\n%s ok, %s mal\n' "$ok" "$mal"
 [ "$mal" = 0 ]
