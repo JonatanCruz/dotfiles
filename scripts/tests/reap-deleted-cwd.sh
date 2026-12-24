@@ -687,7 +687,8 @@ fin_caso "health-check no toma por resumen un texto forjado en una fila de un á
 # preguntas_hechas: cuántas veces se mostró "(y/N)" en la salida del pty.
 preguntas_hechas() { grep -o '(y/N)' "$TTY_OUT" | wc -l; }
 # esperar_pregunta <n>: sondea a que se hayan mostrado n preguntas.
-esperar_pregunta() { hasta test "$(preguntas_hechas)" -ge "$1"; }
+pregunta_n() { test "$(preguntas_hechas)" -ge "$1"; }
+esperar_pregunta() { hasta pregunta_n "$1"; }
 # primero_listado <pid> <pid>: imprime el que aparece antes en la salida del pty.
 primero_listado() {
   local a b
