@@ -19,11 +19,18 @@
 #     deleted folder whose path exists again ("recreada") or outside the scope,
 #     or belongs to another user.
 #   - The script's own ancestors and helpers are neither listed nor signalled.
+#   - A tree member that still exists but whose stat, cwd or command line
+#     cannot be read keeps its whole tree (fail closed); one that exited is
+#     ignored.
+#   - Commands and folders are printed with every control byte (newline,
+#     carriage return, ESC...) replaced by "?": one row per process, always.
 #   - --kill needs stdin and stdout on a terminal and asks for confirmation
-#     there. It then sends SIGTERM only to the processes it listed, by PID, and
-#     only if each still has the start time seen when listing, a deleted cwd in
-#     scope, and is not the script's. Processes born after the listing are
-#     never signalled.
+#     there; anything typed before the question is discarded. Right before
+#     signalling it walks each listed tree again, as it is at that moment, and
+#     keeps the whole tree if its head is gone or changed, or if any current
+#     member has a reason to be kept. Otherwise it sends SIGTERM only to the
+#     processes it listed that are still in that tree with the start time seen
+#     when listing. Processes born after the listing are never signalled.
 #   - With nothing to reap it prints "none" and exits 0. Exits 1 on bad
 #     arguments, as root, on --kill without a terminal, or when a signalled
 #     process survives SIGTERM.
@@ -123,19 +130,14 @@ proc_cmd() {
     printf '%s\n' "$cmd"
 }
 
-in_scope() {
-    [[ -z "$SCOPE" || "$1" == "$SCOPE_PREFIX" || "$1" == "$SCOPE_PREFIX"/* ]]
+# Prints $1 with every control byte (newline, carriage return, ESC...) replaced
+# by "?": a command or folder name can neither forge rows nor drive the terminal.
+printable() {
+    printf '%s\n' "${1//[[:cntrl:]]/?}"
 }
 
-# Prints the cwd of PID, without the kernel's " (deleted)" suffix, when the
-# process belongs to this user and that folder is deleted (link count 0).
-deleted_cwd() {
-    local links dir
-    [[ -O "/proc/$1" ]] || return 1
-    links="$(stat -L -c %h "/proc/$1/cwd" 2>/dev/null)" || return 1
-    [[ "$links" == 0 ]] || return 1
-    dir="$(readlink "/proc/$1/cwd" 2>/dev/null)" || return 1
-    printf '%s\n' "${dir% (deleted)}"
+in_scope() {
+    [[ -z "$SCOPE" || "$1" == "$SCOPE_PREFIX" || "$1" == "$SCOPE_PREFIX"/* ]]
 }
 
 # Prints why PID must be kept, or nothing: it leads its process group on a
@@ -180,13 +182,14 @@ self_related() {
 declare -a ORDER=() ROOTS=()
 declare -A DIR=() PARENT=() CMD=() START=() KEEP=() MEMBERS=() CLAIMED=()
 
-# Inspects PID as a member of a tree: sets M_DIR, M_CMD and M_START, and
-# M_REASON when the member keeps its whole tree alive. Fails if it is gone.
+# Inspects PID as a member of a tree: sets M_DIR, M_CMD, M_PPID and M_START,
+# and M_REASON when the member keeps its whole tree alive. Fails if it is gone
+# or could not be read.
 inspect_member() {
     local pid="$1" links
-    M_DIR="" M_CMD="" M_START="" M_REASON=""
+    M_DIR="" M_CMD="" M_PPID="" M_START="" M_REASON=""
     proc_alive "$pid" || return 1
-    M_START="$P_START"
+    M_START="$P_START" M_PPID="$P_PPID"
     M_CMD="$(proc_cmd "$pid")" || return 1
     if self_related "$pid"; then
         M_REASON="PID $pid is this script or one of its ancestors"
@@ -215,6 +218,28 @@ inspect_member() {
         M_REASON="$(terminal_leader_reason "$pid")"
         [[ -z "$M_REASON" ]] || M_REASON="PID $pid $M_REASON"
     fi
+    return 0
+}
+
+# The process exited: its PID is free or it is a zombie.
+pid_gone() {
+    if read_stat "$1"; then
+        [[ "$P_STATE" == [ZX] ]]
+    else
+        [[ ! -e "/proc/$1" ]]
+    fi
+}
+
+# inspect_member, failing closed: fails only when PID exited. A process that
+# still exists but stays unreadable gets a reason that keeps its tree.
+inspect_tree_member() {
+    local pid="$1" try
+    for try in 1 2 3 4 5 6 7 8 9 10; do
+        inspect_member "$pid" && return 0
+        pid_gone "$pid" && return 1
+        (( try < 10 )) && sleep 0.01
+    done
+    M_REASON="PID $pid exists but its /proc entries are unreadable"
     return 0
 }
 
@@ -256,11 +281,11 @@ scan() {
         reason=""
         while read -r pid; do
             [[ -z "${CLAIMED[$pid]+set}" ]] || continue
-            inspect_member "$pid" || continue
+            inspect_tree_member "$pid" || continue
             CLAIMED[$pid]=1
             members+=("$pid")
             [[ -n "$M_DIR" ]] && DIR[$pid]="$M_DIR"
-            PARENT[$pid]="$P_PPID"
+            [[ -n "$M_PPID" ]] && PARENT[$pid]="$M_PPID"
             CMD[$pid]="$M_CMD"
             START[$pid]="$M_START"
             [[ -z "$reason" ]] && reason="$M_REASON"
@@ -277,49 +302,65 @@ scan() {
 # ==============================================================================
 
 SIGNALLED=()
+SIGNALLED_MB=0
+RECHECK_REASON=""
+declare -A NOW_START=()
 
 # Same process as listed: alive and with the start time recorded then.
 same_process() {
     proc_alive "$1" && [[ "$P_START" == "${START[$1]}" ]]
 }
 
-# A listed process this run may still signal: deleted cwd in scope whose path
-# was not recreated, not ours, not a leader on a live terminal.
-killable() {
-    local dir
-    dir="$(deleted_cwd "$1")" || return 1
-    [[ ! -d "$dir" ]] || return 1
-    in_scope "$dir" || return 1
-    self_related "$1" && return 1
-    read_stat "$1" || return 1
-    [[ -z "$(terminal_leader_reason "$1")" ]]
+# Walks the tree headed by $1 again, as it is now. Sets RECHECK_REASON when the
+# whole tree must be kept: its head is gone or is another process, or a current
+# member, listed or not, has a reason to be kept. Otherwise fills NOW_START
+# with the start time of every current member.
+recheck_tree() {
+    local head="$1" pid
+    RECHECK_REASON=""
+    NOW_START=()
+    if ! same_process "$head"; then
+        RECHECK_REASON="its head exited or is now another process"
+        return
+    fi
+    while read -r pid; do
+        inspect_tree_member "$pid" || continue
+        if [[ -n "$M_REASON" ]]; then
+            RECHECK_REASON="$M_REASON"
+            return
+        fi
+        NOW_START[$pid]="$M_START"
+    done < <(proc_tree_pids "$head")
+    [[ "${NOW_START[$head]:-}" == "${START[$head]}" ]] ||
+        RECHECK_REASON="its head exited or is now another process"
 }
 
-# SIGTERM to each process listed in the tree headed by $1, head first. The tree
-# is not recomputed: a process born after the listing is never signalled.
+# SIGTERM to each process listed in the tree headed by $1, head first, once
+# recheck_tree finds nothing to keep. Only listed processes still in the tree
+# with their listed start time are signalled: one born after the listing never.
 terminate_tree() {
     local head="$1" pid
-    local -a pids=()
+    local -a pids=() go=()
+    recheck_tree "$head"
+    if [[ -n "$RECHECK_REASON" ]]; then
+        print_info "Keeping the tree of PID $head — $(printable "$RECHECK_REASON")"
+        return
+    fi
     read -r -a pids <<< "${MEMBERS[$head]}"
     for pid in "${pids[@]}"; do
-        if ! proc_alive "$pid"; then
-            print_info "PID $pid already exited"
-            continue
-        fi
-        if [[ "$P_START" != "${START[$pid]}" ]]; then
+        if [[ -z "${NOW_START[$pid]+set}" ]]; then
+            print_info "PID $pid already exited or left the tree — not signalled"
+        elif [[ "${NOW_START[$pid]}" != "${START[$pid]}" ]]; then
             print_info "Keeping PID $pid — it is now another process (start time changed)"
-            continue
+        else
+            go+=("$pid")
         fi
-        if ! killable "$pid"; then
-            if [[ "$pid" == "$head" ]]; then
-                print_info "Keeping the tree of PID $head — its head is no longer a deleted-cwd process in scope"
-                return
-            fi
-            print_info "Keeping PID $pid — no longer a deleted-cwd process in scope"
-            continue
-        fi
+    done
+    [[ ${#go[@]} -gt 0 ]] || return
+    SIGNALLED_MB=$(( SIGNALLED_MB + $(pids_rss_mb "${go[@]}") ))
+    for pid in "${go[@]}"; do
         if kill -TERM "$pid" 2>/dev/null; then
-            print_success "SIGTERM → PID $pid · ${CMD[$pid]}"
+            print_success "SIGTERM → PID $pid · $(printable "${CMD[$pid]}")"
             SIGNALLED+=("$pid")
         else
             print_info "PID $pid already exited"
@@ -333,7 +374,7 @@ terminate_tree() {
 
 print_row() {
     local indent="$1" pid="$2"
-    echo "${indent}• PID $pid · PPID ${PARENT[$pid]} · RSS $(pids_rss_mb "$pid") MB · ${DIR[$pid]} · ${CMD[$pid]}"
+    echo "${indent}• PID $pid · PPID ${PARENT[$pid]} · RSS $(pids_rss_mb "$pid") MB · $(printable "${DIR[$pid]}") · $(printable "${CMD[$pid]}")"
 }
 
 main() {
@@ -345,7 +386,7 @@ main() {
     fi
 
     print_header "REAP DELETED-CWD PROCESSES"
-    [[ -n "$SCOPE" ]] && print_info "Scope: ${SCOPE}"
+    [[ -n "$SCOPE" ]] && print_info "Scope: $(printable "$SCOPE")"
     if $DO_KILL; then
         print_warning "Mode: ${BOLD}KILL${NC} — asks before terminating"
     else
@@ -366,7 +407,7 @@ main() {
         print_info "Skipping ${BOLD}${#kept[@]}${NC} tree(s) in use:"
         for head in "${kept[@]}"; do
             read -r -a members <<< "${MEMBERS[$head]}"
-            echo "    • PID $head · PPID ${PARENT[$head]} · ${DIR[$head]} · ${CMD[$head]} · ${KEEP[$head]} (${#members[@]} process(es) kept)"
+            echo "    • PID $head · PPID ${PARENT[$head]} · $(printable "${DIR[$head]}") · $(printable "${CMD[$head]}") · $(printable "${KEEP[$head]}") (${#members[@]} process(es) kept)"
         done
         echo
     fi
@@ -400,6 +441,12 @@ main() {
 
     echo
     local answer=""
+    # Only an answer typed after the question counts: drain what is already
+    # queued on the terminal first. read -n switches the tty to non-canonical
+    # mode, so an unfinished line is drained too (read -t 0 alone only sees
+    # complete lines); the timeout ends the loop once the queue is empty, and
+    # EOF ends it as well. Pure bash: no tcflush helper or extra dependency.
+    while read -r -t 0.05 -n 10000 _; do :; done
     printf 'Terminate the %s process(es) above? (y/N): ' "${#targets[@]}"
     read -r answer
     echo
@@ -426,7 +473,7 @@ main() {
     done
 
     echo
-    print_success "Sent SIGTERM to ${#SIGNALLED[@]} process(es), ~${total_mb} MB."
+    print_success "Sent SIGTERM to ${#SIGNALLED[@]} process(es), ~${SIGNALLED_MB} MB."
     if [[ ${#survivors[@]} -gt 0 ]]; then
         print_warning "Still alive after SIGTERM: PID ${survivors[*]} — re-run, or kill -9 them by hand."
         exit 1
