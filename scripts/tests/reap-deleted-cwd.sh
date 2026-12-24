@@ -597,5 +597,91 @@ afirmar "no mata el proceso" vivo "$PID"
 afirmar "no envía ninguna señal" no grep -q 'SIGTERM' <<<"$SALIDA"
 fin_caso 'una "y" tecleada antes de la pregunta no confirma: no se mata nada'
 
+# ── 21. corrido desde dentro de un árbol protegido no lo parte ──────────────
+# El bash es líder de grupo con terminal y su carpeta está borrada; el `sleep` en segundo
+# plano comparte su carpeta. El script corre desde ese bash (su ancestro): el árbol bash +
+# sleep está protegido, y que la raíz sea ancestro no libera al hijo.
+A="$(nuevo_alcance)"
+mkdir "$A/lider"
+cat >"$A/lider.sh" <<'EOS'
+cd "$1" && rmdir "$1"
+echo "lider=$$ $(sed 's/.*) //' /proc/$$/stat | awk '{print $3, $5}')"
+(trap '' HUP; exec sleep 300) </dev/null >/dev/null 2>&1 &
+echo $! >"$3"
+sleep 0.2
+"$2" --scope "$4" --kill 2>&1
+echo "rc=$?"
+EOS
+iniciar_pty bash "$A/lider.sh" "$A/lider" "$SCRIPT" "$A/hijo.pid" "$A"
+responder_tty y
+read -r LIDER pgrp tty < <(sed -n 's/^lider=//p' <<<"$SALIDA")
+HIJO="$(cat "$A/hijo.pid" 2>/dev/null)"
+afirmar "precondición del test: el bash es líder de grupo con terminal" \
+  test "${pgrp:-x}" = "${LIDER:-y}" -a "${tty:-0}" != 0
+afirmar "precondición del test: el script corrió desde el bash" grep -qx "rc=0" <<<"$SALIDA"
+afirmar "precondición del test: hay un hijo" test -n "$HIJO"
+afirmar "el árbol aparece como omitido" grep -qiE 'skip|omit' <<<"$SALIDA"
+afirmar "no envía SIGTERM al hijo" no grep -q "SIGTERM" <<<"$SALIDA"
+sleep 0.5
+afirmar "sigue vivo el hijo del árbol protegido" vivo "${HIJO:-0}"
+fin_caso "corrido desde dentro de un árbol protegido no lo parte: el hijo sigue vivo y el árbol aparece omitido"
+
+# ── 22. --scope no debilita la protección del árbol ─────────────────────────
+# La raíz (líder de grupo con terminal) está en $A/a, fuera de --scope $A/a/b; su hijo, en
+# $A/a/b (dentro). Que la raíz quede fuera del alcance no libera al hijo.
+A="$(nuevo_alcance)"
+mkdir -p "$A/a/b"
+cat >"$A/lider.sh" <<'EOS'
+cd "$1" || exit 1
+echo $$ >"$3"
+bash -c 'cd b && exec sleep 300' </dev/null >/dev/null 2>&1 &
+echo $! >"$2"
+while :; do wait; done
+EOS
+{ sleep 150 | script -qfc "$(printf '%q ' bash "$A/lider.sh" "$A/a" "$A/hijo.pid" "$A/lider.pid")" /dev/null; } >/dev/null 2>&1 &
+hasta test -s "$A/hijo.pid"
+hasta test -s "$A/lider.pid"
+PID="$(cat "$A/lider.pid")"
+HIJO="$(cat "$A/hijo.pid")"
+hasta cwd_es "$HIJO" "$A/a/b"
+rm -rf "$A/a"
+hasta cwd_es "$PID" "$A/a (deleted)"
+hasta cwd_es "$HIJO" "$A/a/b (deleted)"
+read -r pgrp tty < <(sed 's/.*) //' "/proc/$PID/stat" | awk '{print $3, $5}')
+afirmar "precondición del test: la raíz es líder de grupo con terminal" \
+  test "$pgrp" = "$PID" -a "${tty:-0}" != 0
+afirmar "precondición del test: el hijo es hijo de la raíz" \
+  test "$(awk '{print $4}' "/proc/$HIJO/stat" 2>/dev/null)" = "$PID"
+correr_tty y --scope "$A/a/b" --kill
+listado="$(sed -n '/Found [0-9]* process/,$p' <<<"$SALIDA")"
+afirmar "el hijo no aparece entre los procesos a cerrar" no grep -qE "• PID $HIJO([[:space:]]|\$)" <<<"$listado"
+afirmar "no envía SIGTERM al hijo" no grep -q "SIGTERM" <<<"$SALIDA"
+sleep 0.5
+afirmar "sigue vivo el hijo" vivo "$HIJO"
+afirmar "sigue viva la raíz" vivo "$PID"
+fin_caso "--scope no debilita la protección: el hijo dentro del alcance de un árbol protegido que queda fuera no se lista a cerrar ni se mata"
+
+# ── 23. health-check no toma por resumen un texto forjado en una fila ───────
+A="$(nuevo_alcance)"
+CARPETA="$A/trabajo"
+mkdir "$CARPETA"
+FORJADO='x Found 7 process(es) y'
+{ sleep 150 | script -qfc "$(printf '%q ' bash -c 'cd "$1" && exec -a "$2" sleep 300' _ "$CARPETA" "$FORJADO")" /dev/null; } >/dev/null 2>&1 &
+hasta pid_en "$CARPETA"
+PID="$(pid_en "$CARPETA")"
+rmdir "$CARPETA"
+hasta cwd_es "$PID" "$CARPETA (deleted)"
+read -r pgrp tty < <(sed 's/.*) //' "/proc/$PID/stat" | awk '{print $3, $5}')
+afirmar "precondición del test: el proceso es líder de grupo con terminal" \
+  test "$pgrp" = "$PID" -a "${tty:-0}" != 0
+SALIDA="$(bash "$HEALTH" 2>&1 </dev/null)"
+RC=$?
+seccion="$(sed -n '/Deleted-cwd processes/,/▶/p' <<<"$SALIDA")"
+afirmar "precondición del test: existe la sección" grep -q "Deleted-cwd processes" <<<"$seccion"
+afirmar "no toma el texto forjado por resumen" no grep -q "Found 7" <<<"$seccion"
+afirmar "el PID protegido no aparece en un aviso" sin_palabra "$PID" "$(grep -E 'PIDs' <<<"$seccion")"
+SALIDA="$seccion"
+fin_caso "health-check no toma por resumen un texto forjado en una fila de un árbol omitido"
+
 printf '\n%s ok, %s mal\n' "$ok" "$mal"
 [ "$mal" = 0 ]
