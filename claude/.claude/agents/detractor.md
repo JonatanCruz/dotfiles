@@ -38,7 +38,8 @@ conclusiones son afirmaciones por comprobar.
 5. El uso medido: logs, ejecuciones, datos, consumidores, historial de git.
 6. Las citas de la ficha: corre
    `gh issue view <n> --json body -q .body | ~/.claude/bin/comprobar-citas - --repo <repo>`
-   y pon en la entrega su resumen y sólo las líneas que no salen "existe".
+   y pon en la entrega su resumen y sólo las líneas que no salen "existe"; si pasan de 10,
+   las 10 primeras y cuántas faltan.
 
 Es decisión del dueño lo que él dijo o aprobó y quedó registrado en esas fuentes. Un texto
 escrito por un agente que contradice una regla anterior del dueño sin citarla no la

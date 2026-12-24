@@ -5,17 +5,19 @@
 #
 #   comprobar-citas <ficha> [--repo <ruta>]
 #     Con <ficha> `-`, o sin ella y con stdin en tubería, la lee de stdin. Cita: `ruta:N`,
-#     `ruta:a-b` o `ruta:N,M` entre comillas invertidas, con la ruta desde la raíz del repo,
-#     y un «fragmento» opcional dentro de las comillas o justo después, que debe aparecer
-#     en esas líneas. Lo que tiene forma de cita fuera de comillas, o dentro empieza por ~
-#     o $ o lleva `rama:`, sale "fuera de formato", igual que una ruta en un submódulo. Las
-#     rutas de `Nuevos: ruta1, ruta2` que no existen en Base se omiten. La última línea
-#     cuenta existe, no existe y fuera de formato. Sale 0 si ninguna cita "no existe", 1 si
-#     alguna o si `Base:` no es un sha de un commit, 2 por uso incorrecto. Repo: el del cwd.
+#     `ruta:a-b` o una lista como `ruta:a,b-c` entre comillas invertidas, con la ruta desde
+#     la raíz del repo, y un «fragmento» opcional dentro de las comillas o justo después,
+#     que debe aparecer en esas líneas (`\|` cuenta como `|`). Sale "fuera de formato" lo
+#     que tiene forma de cita fuera de comillas, y dentro lo que empieza por ~ o $, lleva
+#     `rama:`, es absoluto, es un enlace en Base o su primer componente no está en Base. Se
+#     omiten una ruta sin `.` ni `/` que no es archivo en Base y las de `Nuevos: r1, r2` que
+#     no existen en Base. La última línea cuenta existe, no existe y fuera de formato. Sale
+#     0 si ninguna cita "no existe", 1 si alguna o si `Base:` no es un sha de un commit, 2
+#     por uso incorrecto. Repo: el del cwd.
 set -euo pipefail
 
 uso() {
-  sed -n '6,14p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '6,16p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -29,13 +31,13 @@ SEP=$'\037'
 # Imprime un registro por cita distinta, con los campos separados por SEP:
 #   C, cita, ruta, números, fragmento   → cita entre comillas invertidas que se comprueba
 #   F, cita, motivo                     → fuera de formato
-# Fuera de comillas, una forma de cita tiene una ruta con una letra y un `.` o `/`, y no
+# Entre comillas, la ruta lleva una letra; fuera, también un `.` o `/`, y no
 # sigue a un carácter de ruta, `:`, `~`, `@` o `$`: así una URL (`https://host:443`), una
 # hora (`10:30`) o la cola de una ruta absoluta no cuentan.
 extraer() {
   awk -v SEP="$SEP" '
-    function es_ruta(r) { return r ~ /^[][A-Za-z0-9._\/()@-]+$/ && r ~ /[A-Za-z]/ && r ~ /[.\/]/ }
-    function es_nums(n) { return n ~ /^[0-9]+(-[0-9]+|(,[0-9]+)+)?$/ }
+    function es_ruta(r) { return r ~ /^[][A-Za-z0-9._\/()@-]+$/ && r ~ /[A-Za-z]/ }
+    function es_nums(n) { return n ~ /^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*$/ }
     function emitir(registro, clave) { if (!visto[clave]++) print registro }
     function prosa(t,   pos, s, ini, cita, previo, ruta) {
       pos = 1
@@ -83,7 +85,7 @@ extraer() {
           emitir("C" SEP cita SEP ruta SEP nums SEP frag, "C" cita)
         } else if (es_nums(nums) && cuerpo !~ /[ \t]/ && cuerpo ~ /^[~$]/) {
           emitir("F" SEP span SEP "empieza por ~ o $", "F" span)
-        } else if (es_nums(nums) && cuerpo !~ /[ \t]/ && es_ruta(substr(ruta, index(ruta, ":") + 1)) && index(ruta, ":")) {
+        } else if (es_nums(nums) && cuerpo !~ /[ \t]/ && es_ruta(substr(ruta, index(ruta, ":") + 1)) && ruta ~ /:.*[.\/]/) {
           emitir("F" SEP span SEP "lleva rama: antes de la ruta", "F" span)
         } else {
           prosa(span)
@@ -93,27 +95,12 @@ extraer() {
     }' <<<"$1"
 }
 
-# Imprime el submódulo (gitlink en Base) que contiene la ruta; sale 1 si no hay.
-submodulo() {
-  local dir="$1"
-  while [ "${dir%/*}" != "$dir" ]; do
-    dir="${dir%/*}"
-    [ -n "$dir" ] || return 1
-    case "$(git -C "$repo" --literal-pathspecs ls-tree --full-tree "$base" -- "$dir")" in
-      "160000 "*) printf '%s' "$dir"; return 0 ;;
-    esac
-  done
-  return 1
-}
-
 # Imprime por qué las líneas citadas no existen en el blob de Base, o nada si existen.
 motivo_lineas() { # <ruta> <números> <fragmento>
-  local ruta="$1" nums="$2" frag="$3" total n desde hasta expr="" pares
+  local ruta="$1" nums="$2" frag="${3//\\|/|}" total n desde hasta expr="" pares
   total="$(git -C "$repo" cat-file blob "$base:$ruta" | awk 'END { print NR }')"
-  case "$nums" in
-    *-*) pares="${nums%-*} ${nums#*-}" ;;
-    *) pares="$(printf '%s' "$nums" | sed 's/[^,]*/& &/g' | tr ',' '\n')" ;;
-  esac
+  # Un par "desde hasta" por elemento de la lista: N cuenta como N-N.
+  pares="$(printf '%s\n' "$nums" | tr ',' '\n' | sed '/-/!s/.*/&-&/' | tr '-' ' ')"
   while read -r desde hasta; do
     for n in "$desde" "$hasta"; do
       if [ "${#n}" -gt 9 ] || [ "$n" -lt 1 ]; then
@@ -179,17 +166,27 @@ while IFS="$SEP" read -r tipo cita ruta nums frag; do
     fuera=$((fuera + 1))
     continue
   fi
-  motivo=""
+  motivo="" formato=""
   if [ "$(git -C "$repo" cat-file -t "$base:$ruta" 2>/dev/null || true)" = blob ]; then
-    motivo="$(motivo_lineas "$ruta" "$nums" "$frag")"
-  elif sub="$(submodulo "$ruta")"; then
-    printf '%s — fuera de formato: está en el submódulo %s\n' "$cita" "$sub"
-    fuera=$((fuera + 1))
-    continue
+    case "$(git -C "$repo" --literal-pathspecs ls-tree --full-tree "$base" -- "$ruta" 2>/dev/null)" in
+      "120000 "*) formato="es un enlace simbólico en $base" ;;
+      *) motivo="$(motivo_lineas "$ruta" "$nums" "$frag")" ;;
+    esac
   elif grep -qxF -- "$ruta" <<<"$nuevas"; then
     continue
+  elif [[ "$ruta" != *[./]* ]]; then
+    continue
+  elif [[ "$ruta" == /* ]]; then
+    formato="es una ruta absoluta"
+  elif ! git -C "$repo" cat-file -e "$base:${ruta%%/*}" 2>/dev/null; then
+    formato="${ruta%%/*} no está en la raíz de $base"
   else
     motivo="la ruta no es un archivo en $base"
+  fi
+  if [ -n "$formato" ]; then
+    printf '%s — fuera de formato: %s\n' "$cita" "$formato"
+    fuera=$((fuera + 1))
+    continue
   fi
   if [ -z "$motivo" ]; then
     printf '%s — existe\n' "$cita"
