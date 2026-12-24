@@ -125,5 +125,6 @@ contra las reglas de hoy; la regla que sólo está en Engram va antes a su lugar
 - <opcional>
 ```
 
-Una cita es `ruta:línea` o `ruta:a-b`, con la ruta desde la raíz del repo y un «fragmento»
-opcional justo después, que aparece en esas líneas del sha de `Base:`.
+Una cita es `ruta:línea`, `ruta:a-b` o `ruta:a,b`, entre comillas invertidas, con la ruta
+desde la raíz del repo y un «fragmento» opcional justo después, que aparece en esas líneas
+del sha de `Base:`.
