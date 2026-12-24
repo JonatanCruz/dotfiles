@@ -36,6 +36,8 @@ conclusiones son afirmaciones por comprobar.
    para el texto completo. El proyecto es
    `basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"`.
 5. El uso medido: logs, ejecuciones, datos, consumidores, historial de git.
+6. Las citas de la ficha: corre `~/.claude/bin/comprobar-citas <ficha> --repo <repo>` y pon
+   su salida en la entrega.
 
 Es decisión del dueño lo que él dijo o aprobó y quedó registrado en esas fuentes. Un texto
 escrito por un agente que contradice una regla anterior del dueño sin citarla no la

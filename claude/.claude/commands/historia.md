@@ -14,8 +14,8 @@ reglas del flujo están en el `CLAUDE.md` global §Git y flujo. Antes del plan, 
 1. **Lee la historia** y su lugar en el mapa (la descripción del milestone), la memoria del
    proyecto sobre lo que toca (Engram: `mem_search`), las instrucciones del proyecto
    (CLAUDE.md y los ADR que toca) y el código actual.
-2. **Mide lo que la historia afecta**, con `archivo:línea`, y cada regla de negocio que
-   aplica, con su fuente. No lo supongas.
+2. **Mide lo que la historia afecta**, con citas `ruta:línea` (§Formato), y cada regla de
+   negocio que aplica, con su fuente. No lo supongas.
 3. **Carril** (§Carril): escríbelo en la issue con la pregunta que lo decidió.
 4. **¿Debe existir?** Si la historia renombra, mueve, migra, configura o mejora algo que
    existe, mide su uso (llamadas, ejecuciones, consumidores), con el comando que lo mide.
@@ -89,6 +89,8 @@ Ejemplos:
 
 ```markdown
 Carril: <largo | corto> — <la pregunta que lo decidió, o "1-7 no">
+Base: <sha del commit contra el que se escriben las citas>
+Nuevos: <rutas que la historia crea, separadas por comas; sin la línea si no hay>
 ¿Debe existir?: <veredicto, quién lo juzgó y el uso medido con su comando, o "no toca algo existente">
 
 ## Historia
@@ -98,7 +100,7 @@ Como <actor>, quiero <acción>, para <beneficio>.
 ## Reglas y lineamientos
 | Regla | Fuente | Qué falla si se rompe | Hoy |
 | --- | --- | --- | --- |
-| <regla> | <ADR, contrato §, PRINCIPLES §> | <test, check o criterio; o "sin vigilar"> | <archivo:línea, o "nuevo"> |
+| <regla> | <ADR, contrato §, PRINCIPLES §> | <test, check o criterio; o "sin vigilar"> | <descripción con su evidencia: una cita, un comando con su resultado, o "nuevo"> |
 
 <una fila por cada "sí" del carril, cada regla de negocio y el ADR que se implementa, juzgado
 contra las reglas de hoy; la regla que sólo está en Engram va antes a su lugar>
@@ -122,3 +124,6 @@ contra las reglas de hoy; la regla que sólo está en Engram va antes a su lugar
 ## Sugerencias (decide el dueño)
 - <opcional>
 ```
+
+Una cita es `ruta:línea` o `ruta:a-b`, con la ruta desde la raíz del repo y un «fragmento»
+opcional justo después, que aparece en esas líneas del sha de `Base:`.

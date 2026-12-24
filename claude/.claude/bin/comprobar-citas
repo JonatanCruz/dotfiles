@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Comprueba que cada cita de una ficha existe en el sha de su línea `Base: <sha>`. Lee el
+# sha con git, nunca el disco: lo que la ficha cita es el código sobre el que se escribió.
+# Dice "existe" o "no existe"; que la cita sea cierta lo juzga quien la lee.
+#
+#   comprobar-citas <ficha> [--repo <ruta>]
+#     Cita: `ruta:línea` o `ruta:a-b`, con la ruta desde la raíz del repo, y un «fragmento»
+#     opcional justo después, que debe aparecer dentro de esas líneas. Una línea por cita
+#     distinta, con la cita tal cual y su veredicto. Las rutas de la línea opcional
+#     `Nuevos: ruta1, ruta2` no existen aún y se omiten. Sale 0 si todas existen, 1 si
+#     alguna no o si la ficha no tiene `Base:`, 2 por uso incorrecto. Repo: el del cwd.
+set -euo pipefail
+
+uso() {
+  sed -n '6,11p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+falla() {
+  printf 'comprobar-citas: %s\n' "$*" >&2
+  exit 1
+}
+
+# Imprime `cita<TAB>ruta<TAB>desde<TAB>hasta<TAB>fragmento` por cada cita distinta.
+# Una ruta tiene una letra y un `.` o `/`, y no sigue a un carácter de ruta, `:`, `~`,
+# `@` o `$`: así una URL (`https://host:443`), una hora (`10:30`) o la cola de una ruta
+# absoluta no cuentan como cita.
+extraer() {
+  awk '
+    {
+      pos = 1
+      while (pos <= length($0)) {
+        s = substr($0, pos)
+        if (!match(s, /[A-Za-z0-9._\/-]+:[0-9]+(-[0-9]+)?/)) break
+        ini = pos + RSTART - 1
+        fin = ini + RLENGTH
+        previo = (ini > 1) ? substr($0, ini - 1, 1) : ""
+        if (previo ~ /[A-Za-z0-9._\/~:@$-]/) { pos = ini + 1; continue }
+        cita = substr($0, ini, RLENGTH)
+        pos = fin
+        ruta = cita
+        sub(/:[0-9]+(-[0-9]+)?$/, "", ruta)
+        if (ruta !~ /[A-Za-z]/ || ruta !~ /[.\/]/) continue
+        lineas = substr(cita, length(ruta) + 2)
+        desde = lineas; hasta = lineas
+        if (index(lineas, "-")) { desde = substr(lineas, 1, index(lineas, "-") - 1); hasta = substr(lineas, index(lineas, "-") + 1) }
+        frag = ""
+        resto = substr($0, fin)
+        if (index(resto, "«") == 1) {
+          cierre = index(resto, "»")
+          if (cierre) {
+            frag = substr(resto, length("«") + 1, cierre - length("«") - 1)
+            cita = cita substr(resto, 1, cierre + length("»") - 1)
+            pos = fin + cierre + length("»") - 1
+          }
+        }
+        if (!visto[cita]++) print cita "\t" ruta "\t" desde "\t" hasta "\t" frag
+      }
+    }' "$1"
+}
+
+ficha="" repo="."
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --repo) [ $# -ge 2 ] || uso; repo="$2"; shift 2 ;;
+    -h | --help) uso ;;
+    -*) uso ;;
+    *) [ -z "$ficha" ] || uso; ficha="$1"; shift ;;
+  esac
+done
+[ -n "$ficha" ] || uso
+[ -r "$ficha" ] || falla "no se puede leer la ficha $ficha"
+
+base="$(sed -n 's/^Base:[[:space:]]*//p' "$ficha" | head -n 1 | tr -d '`' | awk '{ print $1 }')"
+[ -n "$base" ] || falla "la ficha no tiene la línea \`Base: <sha>\` con el sha de sus citas"
+git -C "$repo" rev-parse -q --verify "$base^{commit}" >/dev/null \
+  || falla "Base: $base no es un commit de $repo"
+
+# Una ruta nueva por línea, sin comillas invertidas ni espacios alrededor.
+nuevas="$(sed -n 's/^Nuevos:[[:space:]]*//p' "$ficha" | head -n 1 | tr -d '`' | tr ',' '\n' \
+  | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
+
+fallan=0 citas=0
+while IFS=$'\t' read -r cita ruta desde hasta frag; do
+  ! grep -qxF -- "$ruta" <<<"$nuevas" || continue
+  citas=$((citas + 1))
+  motivo=""
+  if [ "$(git -C "$repo" cat-file -t "$base:$ruta" 2>/dev/null)" != blob ]; then
+    motivo="la ruta no está en $base"
+  elif [ "$desde" -lt 1 ] || [ "$hasta" -lt "$desde" ]; then
+    motivo="rango inválido"
+  else
+    # La x final conserva las líneas vacías del final, que $( ) quitaría.
+    contenido="$(git -C "$repo" show "$base:$ruta"; printf x)"
+    contenido="${contenido%x}"
+    total="$(printf '%s' "$contenido" | awk 'END { print NR }')"
+    if [ "$hasta" -gt "$total" ]; then
+      motivo="el archivo tiene $total líneas en $base"
+    elif [ -n "$frag" ] && ! grep -qF -- "$frag" < <(printf '%s' "$contenido" | sed -n "${desde},${hasta}p"); then
+      motivo="el fragmento no está en esas líneas"
+    fi
+  fi
+  if [ -z "$motivo" ]; then
+    printf '%s — existe\n' "$cita"
+  else
+    printf '%s — no existe: %s\n' "$cita" "$motivo"
+    fallan=$((fallan + 1))
+  fi
+done < <(extraer "$ficha")
+
+[ "$citas" -gt 0 ] || printf 'sin citas que comprobar\n'
+[ "$fallan" -eq 0 ]
