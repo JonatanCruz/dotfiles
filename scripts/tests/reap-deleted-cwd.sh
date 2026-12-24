@@ -799,5 +799,91 @@ sleep 0.5
 afirmar "sigue vivo el primero: Enter vacío no lo mata" vivo "$PRIMERO"
 fin_caso 'con dos árboles, Enter vacío al primero y "y" al segundo: muere sólo el segundo'
 
+# ── ayudas de los casos 27-29 ───────────────────────────────────────────────
+# lanzar_python <alcance> <cuerpo.py> [bwrap]: python3 sin terminal con la carpeta
+# borrada que ejecuta el cuerpo (recibe argv[1] = archivo "listo"); con "bwrap", dentro de
+# otro espacio de red. Deja PID (el python), CARPETA y A/py.pid; falla si no se pudo.
+lanzar_python() {
+  local a="$1" cuerpo="$2" envoltura="${3:-}"
+  CARPETA="$a/trabajo"
+  mkdir -p "$CARPETA"
+  printf '%s\n' "$cuerpo" >"$a/srv.py"
+  if [ "$envoltura" = bwrap ]; then
+    command -v bwrap >/dev/null 2>&1 || return 1
+    setsid bash -c 'cd "$1" && exec bwrap --dev-bind / / --unshare-net -- python3 -I "$2" "$3"' _ "$CARPETA" "$a/srv.py" "$a/listo" </dev/null >/dev/null 2>&1 &
+  else
+    setsid bash -c 'cd "$1" && exec python3 -I "$2" "$3"' _ "$CARPETA" "$a/srv.py" "$a/listo" </dev/null >/dev/null 2>&1 &
+  fi
+  hasta test -e "$a/listo" || return 1
+  PID="$(cat "$a/py.pid" 2>/dev/null)"
+  [ -n "$PID" ] || return 1
+  rmdir "$CARPETA"
+}
+
+# ── 27. un miembro que escucha en un socket de otro espacio de red conserva el árbol ──
+A="$(nuevo_alcance)"
+if ! command -v bwrap >/dev/null 2>&1 || ! bwrap --dev-bind / / --unshare-net -- true 2>/dev/null; then
+  errores+=("precondición del test: no hay bwrap ni unshare -rn utilizable sin root para crear otro espacio de red")
+else
+  lanzar_python "$A" 'import os, socket, sys, time
+s = socket.socket(socket.AF_UNIX)
+s.bind(os.path.dirname(sys.argv[1]) + "/sock")
+s.listen()
+open(os.path.dirname(sys.argv[1]) + "/py.pid", "w").write(str(os.getpid()))
+open(sys.argv[1], "w").write("listo")
+time.sleep(120)' bwrap
+  afirmar "precondición del test: el servidor sigue con su carpeta borrada" hasta cwd_es "$PID" "$CARPETA (deleted)"
+  afirmar "precondición del test: está en otro espacio de red" no test "$(readlink "/proc/$PID/ns/net")" = "$(readlink /proc/$$/ns/net)"
+  correr_tty y --scope "$A" --kill
+  sleep 0.5
+  afirmar "sigue vivo tras --kill" vivo "$PID"
+  afirmar "aparece omitido con un motivo que dice socket" grep -qi 'socket' <<<"$SALIDA"
+  afirmar "no le envía SIGTERM" no grep -q 'SIGTERM' <<<"$SALIDA"
+fi
+fin_caso "un miembro que escucha en un socket dentro de otro espacio de red conserva el árbol tras --kill confirmado"
+
+# ── 28. un padre propio no volcable no impide conservar el árbol ────────────
+A="$(nuevo_alcance)"
+lanzar_python "$A" 'import ctypes, os, subprocess, sys, time
+ctypes.CDLL(None).prctl(4, 0)
+h = subprocess.Popen(["sleep", "300"])
+d = os.path.dirname(sys.argv[1])
+open(d + "/hijo.pid", "w").write(str(h.pid))
+open(d + "/py.pid", "w").write(str(os.getpid()))
+open(sys.argv[1], "w").write("listo")
+time.sleep(300)'
+PADRE="$PID"
+HIJO="$(cat "$A/hijo.pid" 2>/dev/null)"
+afirmar "precondición del test: hay padre e hijo" test -n "$PADRE" -a -n "$HIJO"
+afirmar "precondición del test: el hijo tiene la carpeta borrada" hasta cwd_es "$HIJO" "$CARPETA (deleted)"
+sin_acceso_cwd() { ! readlink "/proc/$1/cwd" >/dev/null 2>&1; }
+afirmar "precondición del test: el padre no es volcable (su cwd no se puede leer)" sin_acceso_cwd "$PADRE"
+correr_tty y --scope "$A" --kill
+sleep 0.5
+afirmar "no ofrece cerrar al hijo" no grep -qE "• PID $HIJO( |$)" <<<"$SALIDA"
+afirmar "el hijo sigue vivo tras --kill" vivo "$HIJO"
+afirmar "el padre sigue vivo tras --kill" vivo "$PADRE"
+# limpiar no lo alcanza (su cwd no es legible): se cierra aquí
+kill -9 "$PADRE" 2>/dev/null
+afirmar "el árbol aparece omitido" grep -qE "omit|kept|conserv" <<<"$SALIDA"
+fin_caso "un padre propio no volcable conserva el árbol: el hijo no se ofrece y sigue vivo tras --kill confirmado"
+
+# ── 29. un miembro con un socket UDP ligado conserva el árbol ───────────────
+A="$(nuevo_alcance)"
+afirmar "precondición del test: hay python3" command -v python3
+lanzar_python "$A" 'import os, socket, sys, time
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.bind(("127.0.0.1", 0))
+open(os.path.dirname(sys.argv[1]) + "/py.pid", "w").write(str(os.getpid()))
+open(sys.argv[1], "w").write("listo")
+time.sleep(120)'
+afirmar "precondición del test: tiene un UDP ligado" grep -q '127.0.0.1\|0100007F' "/proc/$PID/net/udp"
+correr_tty y --scope "$A" --kill
+sleep 0.5
+afirmar "sigue vivo tras --kill" vivo "$PID"
+afirmar "aparece omitido con un motivo que dice socket" grep -qi 'socket' <<<"$SALIDA"
+afirmar "no le envía SIGTERM" no grep -q 'SIGTERM' <<<"$SALIDA"
+fin_caso "un miembro con un socket UDP ligado conserva el árbol con motivo de socket"
+
 printf '\n%s ok, %s mal\n' "$ok" "$mal"
 [ "$mal" = 0 ]
