@@ -683,5 +683,120 @@ afirmar "el PID protegido no aparece en un aviso" sin_palabra "$PID" "$(grep -E 
 SALIDA="$seccion"
 fin_caso "health-check no toma por resumen un texto forjado en una fila de un árbol omitido"
 
+# ── ayudas de los casos 24-26 ───────────────────────────────────────────────
+# preguntas_hechas: cuántas veces se mostró "(y/N)" en la salida del pty.
+preguntas_hechas() { grep -o '(y/N)' "$TTY_OUT" | wc -l; }
+# esperar_pregunta <n>: sondea a que se hayan mostrado n preguntas.
+esperar_pregunta() { hasta test "$(preguntas_hechas)" -ge "$1"; }
+# primero_listado <pid> <pid>: imprime el que aparece antes en la salida del pty.
+primero_listado() {
+  local a b
+  a="$(tr -d '\r' <"$TTY_OUT" | grep -bowm1 "$1" | cut -d: -f1)"
+  b="$(tr -d '\r' <"$TTY_OUT" | grep -bowm1 "$2" | cut -d: -f1)"
+  if [ -n "$a" ] && { [ -z "$b" ] || [ "$a" -le "$b" ]; }; then echo "$1"; else echo "$2"; fi
+}
+# lanzar_huerfano <carpeta>: sleep sin terminal (setsid) cuya carpeta se borra; deja PID.
+lanzar_huerfano() {
+  mkdir -p "$1"
+  setsid bash -c 'cd "$1" && exec sleep 120' _ "$1" </dev/null >/dev/null 2>&1 &
+  PID=$!
+  hasta cwd_es "$PID" "$1"
+  rmdir "$1"
+  hasta cwd_es "$PID" "$1 (deleted)"
+}
+# lanzar_servidor <alcance> unix|tcp: proceso sin terminal con la carpeta borrada que
+# escucha en un socket; deja PID y CARPETA. Falla si no hay con qué escuchar.
+lanzar_servidor() {
+  local a="$1" tipo="$2" sock="$1/sock"
+  CARPETA="$a/trabajo"
+  mkdir -p "$CARPETA"
+  if [ "$tipo" = tcp ]; then
+    command -v python3 >/dev/null 2>&1 || return 1
+    printf '%s\n' 'import socket, sys, time' 's = socket.socket()' 's.bind(("127.0.0.1", 0))' 's.listen()' \
+      'open(sys.argv[1], "w").write("listo")' 'time.sleep(120)' >"$a/srv.py"
+    setsid bash -c 'cd "$1" && exec python3 -I "$2" "$3"' _ "$CARPETA" "$a/srv.py" "$a/listo" </dev/null >/dev/null 2>&1 &
+  elif command -v python3 >/dev/null 2>&1; then
+    printf '%s\n' 'import socket, sys, time' 's = socket.socket(socket.AF_UNIX)' 's.bind(sys.argv[1])' 's.listen()' \
+      'open(sys.argv[2], "w").write("listo")' 'time.sleep(120)' >"$a/srv.py"
+    setsid bash -c 'cd "$1" && exec python3 -I "$2" "$3" "$4"' _ "$CARPETA" "$a/srv.py" "$sock" "$a/listo" </dev/null >/dev/null 2>&1 &
+  elif command -v socat >/dev/null 2>&1; then
+    setsid bash -c 'cd "$1" && exec socat "UNIX-LISTEN:$2" -' _ "$CARPETA" "$sock" </dev/null >/dev/null 2>&1 &
+    : >"$a/listo"
+  elif grep -q -- -U <<<"$(nc -h 2>&1)"; then
+    setsid bash -c 'cd "$1" && exec nc -lU "$2"' _ "$CARPETA" "$sock" </dev/null >/dev/null 2>&1 &
+    : >"$a/listo"
+  else
+    return 1
+  fi
+  PID=$!
+  hasta test -e "$a/listo" || return 1
+  [ "$tipo" = tcp ] || hasta test -S "$sock" || return 1
+  hasta cwd_es "$PID" "$CARPETA" || return 1
+  rmdir "$CARPETA"
+  hasta cwd_es "$PID" "$CARPETA (deleted)"
+}
+# sin_terminal <pid>: tty_nr = 0.
+sin_terminal() { [ "$(sed 's/.*) //' "/proc/$1/stat" | awk '{print $5}')" = 0 ]; }
+
+# ── 24. un árbol con un miembro que escucha en un socket unix se conserva ───
+A="$(nuevo_alcance)"
+afirmar "precondición del test: hay con qué escuchar en un socket unix" lanzar_servidor "$A" unix
+afirmar "precondición del test: el servidor no tiene terminal" sin_terminal "$PID"
+correr_tty y --scope "$A" --kill
+sleep 0.5
+afirmar "sigue vivo tras --kill" vivo "$PID"
+afirmar "aparece omitido con un motivo que dice socket o listen" grep -qiE 'socket|listen' <<<"$SALIDA"
+afirmar "no le envía SIGTERM" no grep -q 'SIGTERM' <<<"$SALIDA"
+fin_caso "un árbol con un miembro que escucha en un socket unix se omite con su motivo y sigue vivo tras --kill"
+
+# ── 25. lo mismo con un socket TCP en 127.0.0.1 ─────────────────────────────
+A="$(nuevo_alcance)"
+afirmar "precondición del test: hay python3 para escuchar en TCP" lanzar_servidor "$A" tcp
+afirmar "precondición del test: el servidor no tiene terminal" sin_terminal "$PID"
+afirmar "precondición del test: escucha en TCP" grep -q ' 0A ' "/proc/$PID/net/tcp"
+correr_tty y --scope "$A" --kill
+sleep 0.5
+afirmar "sigue vivo tras --kill" vivo "$PID"
+afirmar "aparece omitido con un motivo que dice socket o listen" grep -qiE 'socket|listen' <<<"$SALIDA"
+afirmar "no le envía SIGTERM" no grep -q 'SIGTERM' <<<"$SALIDA"
+fin_caso "un árbol con un miembro que escucha en un socket TCP de 127.0.0.1 se omite con su motivo y sigue vivo tras --kill"
+
+# ── 26. cada árbol se confirma por separado, con N por defecto ──────────────
+# Dos árboles huérfanos (sin terminal, carpetas borradas distintas, sin sockets); deja
+# P1, P2, PRIMERO y SEGUNDO (el orden en que el script los lista) y el script esperando.
+dos_huerfanos() {
+  A="$(nuevo_alcance)"
+  lanzar_huerfano "$A/uno"
+  P1="$PID"
+  lanzar_huerfano "$A/dos"
+  P2="$PID"
+  afirmar "precondición del test: el primero no tiene terminal" sin_terminal "$P1"
+  afirmar "precondición del test: el segundo no tiene terminal" sin_terminal "$P2"
+  iniciar_tty --scope "$A" --kill
+  afirmar "el script pregunta" esperar_prompt
+  PRIMERO="$(primero_listado "$P1" "$P2")"
+  if [ "$PRIMERO" = "$P1" ]; then SEGUNDO="$P2"; else SEGUNDO="$P1"; fi
+}
+
+dos_huerfanos
+{ printf 'y\n' >&9; } 2>/dev/null
+afirmar "pregunta por separado por el segundo árbol" esperar_pregunta 2
+confirmar_tty n
+afirmar "sale 0" test "$RC" = 0
+afirmar "muere el primero, confirmado con y" hasta muerto "$PRIMERO"
+sleep 0.5
+afirmar "sigue vivo el segundo, rechazado con n" vivo "$SEGUNDO"
+fin_caso 'con dos árboles, "y" al primero y "n" al segundo: muere sólo el primero'
+
+dos_huerfanos
+{ printf '\n' >&9; } 2>/dev/null
+afirmar "pregunta por separado por el segundo árbol" esperar_pregunta 2
+confirmar_tty y
+afirmar "sale 0" test "$RC" = 0
+afirmar "muere el segundo, confirmado con y" hasta muerto "$SEGUNDO"
+sleep 0.5
+afirmar "sigue vivo el primero: Enter vacío no lo mata" vivo "$PRIMERO"
+fin_caso 'con dos árboles, Enter vacío al primero y "y" al segundo: muere sólo el segundo'
+
 printf '\n%s ok, %s mal\n' "$ok" "$mal"
 [ "$mal" = 0 ]
