@@ -391,6 +391,35 @@ F="$(ficha sin-cierre 'Ver `src/lib/uno.txt:2«beta`.')"
 esperar_linea "32: un fragmento sin » sale fuera de formato" "src/lib/uno.txt:2" "fuera de formato" -- correr "$F"
 esperar_rc "32: y no hace fallar" 0 -- correr "$F"
 
+# ── 33. una cita fuera de formato sale una vez y se cuenta ──────────────────
+F="$(ficha formato 'Ver `/etc/hosts:1`, `otro/dir/x.txt:1` y `src/lib/enlace.txt:1`.')"
+esperar_veces "33: una ruta absoluta sale en una sola línea" "/etc/hosts:1" 1 -- correr "$F"
+esperar_veces "33: un primer componente ajeno a la raíz sale en una sola línea" "otro/dir/x.txt:1" 1 -- correr "$F"
+esperar_veces "33: un enlace simbólico sale en una sola línea" "src/lib/enlace.txt:1" 1 -- correr "$F"
+esperar_veces "33: el resumen cuenta 0 existe y 3 fuera de formato" "0 existe, 0 no existe, 3 fuera de formato" 1 -- correr "$F"
+
+# ── 34. un span sin : no hereda la cita anterior ────────────────────────────
+F="$(ficha herencia 'Ver `src/lib/uno.txt:1` y `texto`.')"
+esperar_veces "34: la cita anterior sale una sola vez" "src/lib/uno.txt:1" 1 -- correr "$F"
+esperar_sin_citas "34: el span sin : no produce cita" "texto" -- correr "$F"
+
+# ── 35. una cita en prosa antes de un span ──────────────────────────────────
+F="$(ficha prosa-span 'Ver src/lib/uno.txt:3 y luego `src/lib/uno.txt:1`.')"
+esperar_linea "35: la cita en prosa sale fuera de formato" "src/lib/uno.txt:3" "fuera de formato" -- correr "$F"
+esperar_cita "35: y la del span sale existe" "src/lib/uno.txt:1" "existe" -- correr "$F"
+
+# ── 36. Base: ausente o demasiado corta ─────────────────────────────────────
+F="$TMP/sin-base.md"
+printf 'Ver `src/lib/uno.txt:3`.\n' >"$F"
+esperar_rc "36: una ficha sin Base: sale con error" error -- correr "$F"
+esperar_texto "36: dice que falta la línea Base" "no tiene la línea \`Base:" -- correr "$F"
+esperar_sin "36: y no la confunde con otro error de formato" "caracteres" -- correr "$F"
+F="$TMP/base-corta.md"
+printf 'Base: abc\n\nVer `src/lib/uno.txt:3`.\n' >"$F"
+esperar_rc "36: Base: abc sale con error" error -- correr "$F"
+esperar_texto "36: Base: abc dice Base" "Base: abc" -- correr "$F"
+esperar_texto "36: y que no tiene entre 7 y 40 caracteres" "entre 7 y 40" -- correr "$F"
+
 # ── resumen ─────────────────────────────────────────────────────────────────
 printf '%s ok, %s fallan\n' "$ok" "$mal"
 [ "$mal" = 0 ]
