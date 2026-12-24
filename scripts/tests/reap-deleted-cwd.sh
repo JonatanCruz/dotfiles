@@ -19,10 +19,14 @@ RC=0
 PID=""
 HIJO=""
 CARPETA=""
+TMUX_ALCANCES=()
+TTY_PID=""
+TTY_OUT=""
 
 limpiar() {
   disown -a 2>/dev/null
   local d c
+  for d in "${TMUX_ALCANCES[@]}"; do tmux_en "$d" kill-server 2>/dev/null; done
   for d in /proc/[0-9]*; do
     c="$(readlink "$d/cwd" 2>/dev/null)" || continue
     case "$c" in "$TMP"/*) kill -9 "${d#/proc/}" 2>/dev/null ;; esac
@@ -64,6 +68,15 @@ nuevo_alcance() { mktemp -d "$TMP/alcance.XXXXXX"; }
 sin_palabra() { ! grep -qw "$1" <<<"$2"; }
 con_palabra() { grep -qw "$1" <<<"$2"; }
 
+sin_error() { ! grep -qiE "indetermin|could not determine|no such file|cannot|error|unknown" <<<"$1"; }
+
+# tmux_en <alcance> <args…>: tmux con socket propio dentro del alcance, fuera de otro tmux.
+tmux_en() {
+  local d="$1"
+  shift
+  env -u TMUX TERM=xterm TMUX_TMPDIR="$d" tmux -L reap -f /dev/null "$@"
+}
+
 # afirmar <descripción> <comando…>
 afirmar() {
   local desc="$1"
@@ -95,6 +108,45 @@ correr() {
     SALIDA="$("$SCRIPT" "$@" 2>&1 </dev/null)"
   fi
   RC=$?
+}
+
+# correr_pty <entrada> <comando…>: como correr, pero el comando ve stdin como terminal
+# (pty); la entrada se teclea en ella. Quita los \r del pty.
+correr_pty() {
+  local entrada="$1" cmd
+  shift
+  cmd="$(printf '%q ' "$@")"
+  SALIDA="$(script -qfec "$cmd" /dev/null <<<"$entrada" 2>&1 | tr -d '\r')"
+  RC=${PIPESTATUS[0]}
+}
+# correr_tty <entrada> <args…>: el script con su stdin en un pty.
+correr_tty() {
+  local entrada="$1"
+  shift
+  correr_pty "$entrada" "$SCRIPT" "$@"
+}
+
+# Confirmación a destiempo: iniciar_tty lanza el script en un pty con la entrada por una
+# FIFO (fd 9); esperar_prompt espera la pregunta; confirmar_tty <respuesta> contesta y
+# deja SALIDA y RC.
+iniciar_tty() {
+  local fifo cmd
+  fifo="$(mktemp -u "$TMP/fifo.XXXXXX")"
+  mkfifo "$fifo"
+  TTY_OUT="$fifo.out"
+  cmd="$(printf '%q ' "$SCRIPT" "$@")"
+  script -qfec "$cmd" /dev/null <"$fifo" >"$TTY_OUT" 2>&1 &
+  TTY_PID=$!
+  exec 9>"$fifo"
+}
+esperar_prompt() { hasta grep -q '(y/N)' "$TTY_OUT"; }
+confirmar_tty() {
+  printf '%s\n' "$1" >&9
+  exec 9>&-
+  hasta muerto "$TTY_PID"
+  wait "$TTY_PID" 2>/dev/null
+  RC=$?
+  SALIDA="$(tr -d '\r' <"$TTY_OUT")"
 }
 
 # lanzar_borrado <alcance>: sleep cuya carpeta se borra; deja PID y CARPETA.
@@ -165,7 +217,7 @@ fin_caso 'no lista un proceso en una carpeta viva llamada "x (deleted)"'
 # ── 4. --kill con "y": mueren el proceso y su hijo ──────────────────────────
 A="$(nuevo_alcance)"
 lanzar_padre_hijo "$A"
-correr y --scope "$A" --kill
+correr_tty y --scope "$A" --kill
 afirmar "sale 0" test "$RC" = 0
 afirmar "muere el proceso" hasta muerto "$PID"
 afirmar "muere el hijo" hasta muerto "$HIJO"
@@ -174,7 +226,7 @@ fin_caso 'con --kill y "y", mueren el proceso y su hijo'
 # ── 5. --kill con "n": no muere nada ────────────────────────────────────────
 A="$(nuevo_alcance)"
 lanzar_padre_hijo "$A"
-correr n --scope "$A" --kill
+correr_tty n --scope "$A" --kill
 afirmar "sale 0" test "$RC" = 0
 sleep 0.5
 afirmar "sigue vivo el proceso" vivo "$PID"
@@ -194,14 +246,14 @@ hasta cwd_es "$PID" "$CARPETA (deleted)"
 read -r pgrp tty < <(sed 's/.*) //' "/proc/$PID/stat" | awk '{print $3, $5}')
 afirmar "precondición del test: el proceso es líder de grupo con terminal" \
   test "$pgrp" = "$PID" -a "${tty:-0}" != 0
-correr y --scope "$A" --kill
+correr_tty y --scope "$A" --kill
 afirmar "sale 0" test "$RC" = 0
 afirmar "aparece (como omitido) con su PID" con_palabra "$PID" "$SALIDA"
 sleep 0.5
 afirmar "sigue vivo tras --kill" vivo "$PID"
 fin_caso "un líder de grupo con terminal viva en carpeta borrada aparece como omitido y sigue vivo tras --kill"
 
-# ── 7. hijo en carpeta viva sobrevive a su padre ────────────────────────────
+# ── 7. árbol con un hijo en carpeta viva: se omite entero ────────────────────────────
 A="$(nuevo_alcance)"
 mkdir "$A/trabajo" "$A/viva"
 bash -c 'cd "$1" && { (cd "$2" && exec sleep 120) </dev/null >/dev/null 2>&1 & echo $! >"$3"; wait; }' \
@@ -212,26 +264,28 @@ HIJO="$(cat "$A/hijo.pid")"
 hasta cwd_es "$HIJO" "$A/viva"
 rmdir "$A/trabajo"
 hasta cwd_es "$PID" "$A/trabajo (deleted)"
-correr y --scope "$A" --kill
+correr_tty y --scope "$A" --kill
 afirmar "sale 0" test "$RC" = 0
-afirmar "muere el padre de la carpeta borrada" hasta muerto "$PID"
+afirmar "el árbol aparece con el PID del padre" con_palabra "$PID" "$SALIDA"
+afirmar "el árbol aparece como omitido" grep -qiE 'skip|omit' <<<"$SALIDA"
 sleep 0.5
-afirmar "el hijo en carpeta viva sigue vivo" vivo "$HIJO"
-fin_caso "un hijo con la carpeta viva sigue vivo aunque se cierre su padre de la carpeta borrada"
+afirmar "sigue vivo el padre de la carpeta borrada" vivo "$PID"
+afirmar "sigue vivo el hijo en carpeta viva" vivo "$HIJO"
+fin_caso "un árbol con un hijo en carpeta viva se omite entero: padre e hijo siguen vivos tras --kill"
 
 # ── 8. el script no se lista ni mata a sí mismo ni a su padre ───────────────
 A="$(nuevo_alcance)"
 lanzar_borrado "$A"
 VICTIMA="$PID"
 mkdir "$A/propia"
-SALIDA="$(printf 'y\n' | bash -c '
-  cd "$1" && rmdir "$1"
-  echo "padre=$$"
-  "$2" --scope "$3" --kill 2>&1
-  echo "rc=$?"
-  echo "padre-vivo"
-' _ "$A/propia" "$SCRIPT" "$A" 2>&1)"
-RC=$?
+cat >"$A/padre.sh" <<'EOS'
+cd "$1" && rmdir "$1"
+echo "padre=$$"
+"$2" --scope "$3" --kill 2>&1
+echo "rc=$?"
+echo "padre-vivo"
+EOS
+correr_pty y bash "$A/padre.sh" "$A/propia" "$SCRIPT" "$A"
 PADRE="$(sed -n 's/^padre=//p' <<<"$SALIDA")"
 afirmar "el padre sigue ejecutándose tras el script" grep -qx "padre-vivo" <<<"$SALIDA"
 afirmar "el script sale 0" grep -qx "rc=0" <<<"$SALIDA"
@@ -247,7 +301,6 @@ PID=$!
 hasta cwd_es "$PID" "$A/trabajo"
 rmdir "$A/trabajo"
 hasta cwd_es "$PID" "$A/trabajo (deleted)"
-sin_error() { ! grep -qiE "indetermin|could not determine|no such file|cannot|error|unknown" <<<"$1"; }
 for _ in $(seq 15); do
   correr "" --scope "$A"
   afirmar "sale 0" test "$RC" = 0
@@ -255,7 +308,7 @@ for _ in $(seq 15); do
   [ "${#errores[@]}" = 0 ] || break
 done
 if [ "${#errores[@]}" = 0 ]; then
-  correr n --scope "$A" --kill
+  correr_tty n --scope "$A" --kill
   afirmar 'con --kill y "n" también sale 0' test "$RC" = 0
   afirmar 'con --kill y "n" sin error de estado' sin_error "$SALIDA"
 fi
@@ -272,6 +325,142 @@ afirmar "la sección incluye el PID del proceso" con_palabra "$PID" "$seccion"
 afirmar "el health-check no mata el proceso" vivo "$PID"
 SALIDA="$seccion"
 fin_caso "health-check muestra la sección con un aviso con el PID y no mata"
+
+# ── 11. árbol con un líder de grupo con terminal viva debajo: se omite entero ─
+if command -v tmux >/dev/null 2>&1; then
+  A="$(nuevo_alcance)"
+  CARPETA="$A/trabajo"
+  mkdir "$CARPETA"
+  TMUX_ALCANCES+=("$A")
+  (cd "$CARPETA" && tmux_en "$A" new-session -d 'sleep 300') </dev/null >/dev/null 2>&1
+  hasta tmux_en "$A" list-panes -a >/dev/null 2>&1
+  PID="$(tmux_en "$A" display-message -p '#{pid}')"
+  HIJO="$(tmux_en "$A" list-panes -a -F '#{pane_pid}' | head -n1)"
+  hasta cwd_es "$PID" "$CARPETA"
+  hasta cwd_es "$HIJO" "$CARPETA"
+  rmdir "$CARPETA"
+  hasta cwd_es "$PID" "$CARPETA (deleted)"
+  hasta cwd_es "$HIJO" "$CARPETA (deleted)"
+  read -r pgrp tty < <(sed 's/.*) //' "/proc/$HIJO/stat" | awk '{print $3, $5}')
+  afirmar "precondición del test: el descendiente es líder de grupo con terminal" \
+    test "$pgrp" = "$HIJO" -a "${tty:-0}" != 0
+  afirmar "precondición del test: el servidor es la raíz, con la carpeta borrada" \
+    test "$(awk '{print $4}' "/proc/$HIJO/stat" 2>/dev/null)" = "$PID"
+  correr_tty y --scope "$A" --kill
+  sleep 0.5
+  afirmar "sigue viva la raíz del árbol" vivo "$PID"
+  afirmar "sigue vivo el descendiente con terminal" vivo "$HIJO"
+  tmux_en "$A" kill-server 2>/dev/null
+else
+  errores+=("tmux no está instalado: el caso necesita un supervisor que reenvíe SIGTERM")
+fi
+fin_caso "un árbol con un líder de grupo con terminal viva entre sus descendientes se omite entero: la raíz y el descendiente siguen vivos tras --kill"
+
+# ── 12. descendiente con carpeta viva y raíz que reenvía la señal ───────────
+A="$(nuevo_alcance)"
+mkdir "$A/trabajo" "$A/viva"
+bash -c 'cd "$1" && { (cd "$2" && exec sleep 120) </dev/null >/dev/null 2>&1 & h=$!; trap "kill $h" TERM; echo $h >"$3"; wait; }' \
+  _ "$A/trabajo" "$A/viva" "$A/hijo.pid" </dev/null >/dev/null 2>&1 &
+PID=$!
+hasta test -s "$A/hijo.pid"
+HIJO="$(cat "$A/hijo.pid")"
+hasta cwd_es "$HIJO" "$A/viva"
+rmdir "$A/trabajo"
+hasta cwd_es "$PID" "$A/trabajo (deleted)"
+correr_tty y --scope "$A" --kill
+sleep 0.5
+afirmar "sigue viva la raíz que reenvía SIGTERM" vivo "$PID"
+afirmar "sigue vivo el hijo con la carpeta viva" vivo "$HIJO"
+fin_caso "un árbol con un descendiente en carpeta viva se omite entero cuando la raíz reenvía SIGTERM: raíz e hijo siguen vivos tras --kill"
+
+# ── 13. la confirmación sólo vale desde una terminal ────────────────────────
+A="$(nuevo_alcance)"
+lanzar_padre_hijo "$A"
+correr y --scope "$A" --kill
+sleep 0.5
+afirmar "sigue vivo el proceso" vivo "$PID"
+afirmar "sigue vivo el hijo" vivo "$HIJO"
+afirmar "dice que hace falta una terminal" grep -qiE 'terminal|tty' <<<"$SALIDA"
+fin_caso 'con stdin por tubería, --kill con "y" no mata nada y dice que la confirmación exige una terminal'
+
+# ── 14. carpeta borrada y recreada en la misma ruta ─────────────────────────
+A="$(nuevo_alcance)"
+lanzar_borrado "$A"
+mkdir "$CARPETA"
+afirmar "precondición del test: la ruta existe y el proceso sigue en la borrada" \
+  cwd_es "$PID" "$CARPETA (deleted)"
+correr_tty y --scope "$A" --kill
+sleep 0.5
+afirmar "aparece con su PID" con_palabra "$PID" "$SALIDA"
+afirmar "se marca como recreada" grep -qi "recreada" <<<"$SALIDA"
+afirmar "sigue vivo tras --kill" vivo "$PID"
+fin_caso 'un proceso cuya carpeta se borró y se recreó en la misma ruta aparece como omitido ("recreada") y sigue vivo tras --kill'
+
+# ── 15. root se niega ───────────────────────────────────────────────────────
+# fakeroot hace que $EUID valga 0 sin ser root; sin él no hay forma fiable de simularlo
+# (un shim de `id` no cubre $EUID): verificación manual con `sudo scripts/reap-deleted-cwd.sh`.
+if command -v fakeroot >/dev/null 2>&1; then
+  A="$(nuevo_alcance)"
+  lanzar_borrado "$A"
+  afirmar "precondición del test: fakeroot da EUID 0" \
+    test "$(fakeroot bash -c 'echo $EUID')" = 0
+  correr_pty y fakeroot "$SCRIPT" --scope "$A" --kill
+  afirmar "sale distinto de 0" test "$RC" != 0
+  afirmar "dice que no corre como root" grep -qiE 'root' <<<"$SALIDA"
+  sleep 0.5
+  afirmar "no mata nada" vivo "$PID"
+else
+  errores+=("fakeroot no está instalado: verificar a mano con sudo")
+fi
+fin_caso "corrido con EUID 0 se niega, sale distinto de 0 y no mata nada"
+
+# ── 16. cambios entre el listado y la confirmación ──────────────────────────
+# El reciclado de PID (otro proceso con el mismo PID y distinto arranque) no se puede
+# provocar sin root (ns_last_pid): se cubre que el proceso listado muera y que un hijo
+# nacido tras el listado no se mate.
+A="$(nuevo_alcance)"
+lanzar_borrado "$A"
+iniciar_tty --scope "$A" --kill
+afirmar "el script pregunta" esperar_prompt
+kill -9 "$PID"
+wait "$PID" 2>/dev/null
+afirmar "precondición del test: el proceso listado murió" muerto "$PID"
+confirmar_tty y
+afirmar "sale 0" test "$RC" = 0
+afirmar "sin error ni fallo por el proceso que murió" sin_error "$SALIDA"
+afirmar "no dice que sobrevivió" sin_palabra "Still" "$SALIDA"
+fin_caso "un proceso listado que muere antes de la confirmación no provoca fallo"
+
+A="$(nuevo_alcance)"
+CARPETA="$A/trabajo"
+mkdir "$CARPETA"
+cat >"$A/raiz.sh" <<'EOS'
+cd "$1" || exit 1
+sleep 120 </dev/null >/dev/null 2>&1 &
+echo $! >"$2"
+NP="$3"
+nuevo() { sleep 119 </dev/null >/dev/null 2>&1 & echo $! >"$NP"; }
+trap nuevo USR1
+while :; do wait; done
+EOS
+bash "$A/raiz.sh" "$CARPETA" "$A/hijo.pid" "$A/nuevo.pid" </dev/null >/dev/null 2>&1 &
+PID=$!
+hasta test -s "$A/hijo.pid"
+HIJO="$(cat "$A/hijo.pid")"
+hasta cwd_es "$HIJO" "$CARPETA"
+rmdir "$CARPETA"
+hasta cwd_es "$PID" "$CARPETA (deleted)"
+iniciar_tty --scope "$A" --kill
+afirmar "el script pregunta" esperar_prompt
+kill -USR1 "$PID"
+afirmar "nace un hijo nuevo bajo la raíz" hasta test -s "$A/nuevo.pid"
+NUEVO="$(cat "$A/nuevo.pid" 2>/dev/null)"
+afirmar "precondición del test: el hijo nuevo tiene la carpeta borrada" \
+  hasta cwd_es "${NUEVO:-0}" "$CARPETA (deleted)"
+confirmar_tty y
+sleep 0.5
+afirmar "el hijo nacido tras el listado sigue vivo" vivo "${NUEVO:-0}"
+fin_caso "un hijo nacido después del listado y antes de la confirmación no se mata"
 
 printf '\n%s ok, %s mal\n' "$ok" "$mal"
 [ "$mal" = 0 ]
