@@ -18,21 +18,29 @@
 #     so a protected ancestor never splits its tree. A whole tree is listed as
 #     skipped, with its reason, and never signalled when any process in it is
 #     this script, one of its ancestors or helpers, leads its process group on
-#     a live terminal, works in a live folder, works in a deleted folder whose
-#     path exists again ("recreada") or outside the scope, or belongs to
-#     another user.
+#     a terminal (tty_nr, field 7 of /proc/PID/stat, not 0: ps only names it),
+#     listens on a socket (a unix socket with flags 00010000 in /proc/net/unix,
+#     or TCP/TCP6 in state 0A in /proc/net/tcp and /proc/net/tcp6, matched to
+#     the "socket:[inode]" links of /proc/PID/fd), works in a live folder,
+#     works in a deleted folder whose path exists again ("recreada") or
+#     outside the scope, or belongs to another user. The listening inodes are
+#     read once per run and again before each signal; if a socket table
+#     cannot be read, every tree is kept.
 #   - A tree is shown only when some member, not the script nor one of its
 #     ancestors or helpers, works in a deleted folder inside the scope: trees
 #     wholly outside the scope or made only of the script's own processes are
 #     not listed at all.
-#   - A tree member that still exists but whose stat, cwd or command line
-#     cannot be read keeps its whole tree (fail closed); one that exited is
-#     ignored.
+#   - A tree member that still exists but whose stat, cwd, command line or
+#     fd table cannot be read keeps its whole tree (fail closed); one that
+#     exited is ignored.
 #   - Commands and folders are printed with every control byte (newline,
 #     carriage return, ESC...) replaced by "?": one row per process, always.
-#   - --kill needs stdin and stdout on a terminal and asks for confirmation
-#     there; anything typed before the question is discarded. Right before
-#     signalling it walks each listed tree again, as it is at that moment, and
+#   - --kill needs stdin and stdout on a terminal. After the listing it asks
+#     one "(y/N)" question per tree to reap, with its root PID, command and
+#     RSS; only "y" or "yes" confirms it, while an empty line, any other answer
+#     or end of input does not. Anything typed before each question is
+#     discarded. Right before signalling a confirmed tree it walks it again,
+#     as it is at that moment, and
 #     keeps the whole tree if its head is gone or changed, or if any current
 #     member has a reason to be kept. Otherwise it sends SIGTERM only to the
 #     processes it listed that are still in that tree with the start time seen
@@ -44,7 +52,7 @@
 # Usage:
 #   reap-deleted-cwd.sh                     # list
 #   reap-deleted-cwd.sh --scope /some/dir   # only folders under that prefix
-#   reap-deleted-cwd.sh --kill              # terminate, after confirmation
+#   reap-deleted-cwd.sh --kill              # terminate, confirming each tree
 # ==============================================================================
 
 set -euo pipefail
@@ -71,7 +79,7 @@ usage() {
 reap-deleted-cwd.sh — list or terminate processes whose working directory was deleted
 
   --scope DIR   Only processes whose deleted folder was under DIR
-  --kill        Terminate them (asks for confirmation on a terminal; default is to list)
+  --kill        Terminate them (asks for each tree on a terminal; default is to list)
   --help        Show this help
 EOF
 }
@@ -147,13 +155,77 @@ in_scope() {
 }
 
 # Prints why PID must be kept, or nothing: it leads its process group on a
-# terminal that still exists. Expects read_stat to have just run on PID.
+# terminal. tty_nr not 0 is enough (the kernel clears it when the terminal
+# hangs up); ps only names the terminal in the message and cannot lift the
+# protection. Expects read_stat to have just run on PID.
 terminal_leader_reason() {
     local pid="$1" tty
     [[ "$P_PGRP" == "$pid" && "$P_TTY" != 0 ]] || return 0
     tty="$(ps -o tty= -p "$pid" 2>/dev/null | tr -d ' ')"
-    [[ -n "$tty" && "$tty" != "?" && -e "/dev/$tty" ]] || return 0
-    echo "leads its process group on live terminal /dev/$tty"
+    if [[ -n "$tty" && "$tty" != "?" ]]; then
+        echo "leads its process group on terminal /dev/$tty"
+    else
+        echo "leads its process group on a terminal (tty_nr $P_TTY)"
+    fi
+}
+
+# Inodes of the listening sockets of this network namespace: unix sockets with
+# flags 00010000 (__SO_ACCEPTCON) and TCP/TCP6 sockets in state 0A (LISTEN).
+# A table that cannot be read sets LISTEN_ERROR, which keeps every tree.
+declare -A LISTEN=()
+LISTEN_ERROR=""
+gather_listening() {
+    local file inodes inode
+    LISTEN=()
+    LISTEN_ERROR=""
+    for file in /proc/net/unix /proc/net/tcp /proc/net/tcp6; do
+        # tcp6 is absent when the kernel has no IPv6.
+        [[ "$file" == */tcp6 && ! -e "$file" ]] && continue
+        if ! inodes="$(awk -v table="${file##*/}" '
+                table == "unix" { if ($4 == "00010000") print $7; next }
+                $4 == "0A" { print $10 }' "$file" 2>/dev/null)"; then
+            LISTEN_ERROR="the socket table $file could not be read"
+            continue
+        fi
+        for inode in $inodes; do LISTEN[$inode]=1; done
+    done
+}
+
+# Prints why PID must be kept for listening on a socket, or nothing. Fails when
+# its fd table cannot be read, so the caller retries and then keeps the tree.
+listen_reason() {
+    local pid="$1" names fd out link
+    local -a fds=() links=()
+    if [[ -n "$LISTEN_ERROR" ]]; then
+        echo "PID $pid may listen on a socket: $LISTEN_ERROR"
+        return 0
+    fi
+    # ls reads the directory for real: an fd table that cannot be read fails
+    # here instead of looking empty, as an unmatched glob would. An empty one
+    # yields no names and no fds.
+    names="$(ls -A "/proc/$pid/fd" 2>/dev/null)" || return 1
+    for fd in $names; do fds+=("/proc/$pid/fd/$fd"); done
+    [[ ${#fds[@]} -gt 0 ]] || return 0
+    # One readlink for the whole table. It fails if an fd closed meanwhile;
+    # then each fd is read alone, so a closed fd is told from an unreadable one.
+    if out="$(readlink -- "${fds[@]}" 2>/dev/null)"; then
+        mapfile -t links <<< "$out"
+    else
+        for fd in "${fds[@]}"; do
+            if link="$(readlink -- "$fd" 2>/dev/null)"; then
+                links+=("$link")
+            elif [[ -L "$fd" ]]; then
+                return 1
+            fi
+        done
+    fi
+    for link in "${links[@]}"; do
+        [[ "$link" =~ ^socket:\[([0-9]+)\]$ ]] || continue
+        if [[ -n "${LISTEN[${BASH_REMATCH[1]}]+set}" ]]; then
+            echo "PID $pid listens on a socket (inode ${BASH_REMATCH[1]})"
+            return 0
+        fi
+    done
 }
 
 # ==============================================================================
@@ -227,6 +299,9 @@ inspect_member() {
         M_REASON="$(terminal_leader_reason "$pid")"
         [[ -z "$M_REASON" ]] || M_REASON="PID $pid $M_REASON"
     fi
+    if [[ -z "$M_REASON" ]]; then
+        M_REASON="$(listen_reason "$pid")" || return 1
+    fi
     return 0
 }
 
@@ -254,6 +329,7 @@ inspect_tree_member() {
 
 scan() {
     local links path pid dir anc root
+    gather_listening
     while read -r links path; do
         [[ "$links" == 0 ]] || continue
         pid="${path#/proc/}"
@@ -321,14 +397,16 @@ same_process() {
     proc_alive "$1" && [[ "$P_START" == "${START[$1]}" ]]
 }
 
-# Walks the tree headed by $1 again, as it is now. Sets RECHECK_REASON when the
-# whole tree must be kept: its head is gone or is another process, or a current
-# member, listed or not, has a reason to be kept. Otherwise fills NOW_START
-# with the start time of every current member.
+# Walks the tree headed by $1 again, as it is now, with the listening sockets
+# read again. Sets RECHECK_REASON when the whole tree must be kept: its head is
+# gone or is another process, or a current member, listed or not, has a reason
+# to be kept. Otherwise fills NOW_START with the start time of every current
+# member.
 recheck_tree() {
     local head="$1" pid
     RECHECK_REASON=""
     NOW_START=()
+    gather_listening
     if ! same_process "$head"; then
         RECHECK_REASON="its head exited or is now another process"
         return
@@ -450,23 +528,35 @@ main() {
     fi
 
     echo
-    local answer=""
-    # Only an answer typed after the question counts: drain what is already
-    # queued on the terminal first. read -n switches the tty to non-canonical
-    # mode, so an unfinished line is drained too (read -t 0 alone only sees
-    # complete lines); the timeout ends the loop once the queue is empty, and
-    # EOF ends it as well. Pure bash: no tcflush helper or extra dependency.
-    while read -r -t 0.05 -n 10000 _; do :; done
-    printf 'Terminate the %s process(es) above? (y/N): ' "${#targets[@]}"
-    read -r answer
+    local answer mb
+    local -a confirmed=()
+    for head in "${heads[@]}"; do
+        read -r -a members <<< "${MEMBERS[$head]}"
+        mb="$(pids_rss_mb "${members[@]}")"
+        # Only an answer typed after the question counts: drain what is already
+        # queued on the terminal first. read -n switches the tty to
+        # non-canonical mode, so an unfinished line is drained too (read -t 0
+        # alone only sees complete lines); the timeout ends the loop once the
+        # queue is empty, and EOF ends it as well. Pure bash: no tcflush helper
+        # or extra dependency.
+        while read -r -t 0.05 -n 10000 _; do :; done
+        printf 'Terminate the tree of PID %s · %s · %s process(es), RSS %s MB? (y/N): ' \
+            "$head" "$(printable "${CMD[$head]}")" "${#members[@]}" "$mb"
+        # End of input confirms neither this tree nor the ones after it.
+        if ! read -r answer; then
+            echo
+            break
+        fi
+        [[ "$answer" =~ ^[Yy]([Ee][Ss])?$ ]] && confirmed+=("$head")
+    done
     echo
-    if [[ ! "$answer" =~ ^[Yy]([Ee][Ss])?$ ]]; then
-        print_info "Aborted. Nothing killed."
+    if [[ ${#confirmed[@]} -eq 0 ]]; then
+        print_info "No tree confirmed. Nothing killed."
         exit 0
     fi
 
     print_section "Terminating"
-    for head in "${heads[@]}"; do
+    for head in "${confirmed[@]}"; do
         terminate_tree "$head"
     done
 
