@@ -118,9 +118,13 @@ mkdir -p "$REPO/app/[id]" "$REPO/src/(auth)" "$REPO/packages/@s"
 printf 'p\n' >"$REPO/app/[id]/page.tsx"
 printf 'a\n' >"$REPO/src/(auth)/a.ts"
 printf 'x\n' >"$REPO/packages/@s/x.ts"
+printf 'build:\n\techo hecho\n' >"$REPO/justfile"
+printf 'x|y\n' >"$REPO/src/lib/tabla.txt"
+ln -s uno.txt "$REPO/src/lib/enlace.txt"
 git_ add -A
 git_ commit -q -m base
 BASE="$(git_ rev-parse --short HEAD)"
+git_ branch feature-x
 printf 'zeta\neta\ntheta\niota\nkappa\n' >>"$REPO/src/lib/uno.txt"
 printf 'posterior\n' >"$REPO/src/lib/posterior.txt"
 rm "$REPO/src/lib/borrado.txt"
@@ -310,6 +314,82 @@ esperar_rc "21: y sale con 0" 0 -- correr "$F"
 F="$(ficha url-hora 'Ver `src/lib/uno.txt:3`; https://host:443/x a las 10:30.')"
 esperar_sin "21: una URL en prosa no aparece como cita" "host:443" -- correr "$F"
 esperar_sin "21: una hora en prosa no aparece como cita" "10:30" -- correr "$F"
+
+# ── 22. Base: con un ref que no es hexadecimal ──────────────────────────────
+F="$TMP/base-rama.md"
+printf 'Base: feature-x\n\nVer `src/lib/uno.txt:3`.\n' >"$F"
+esperar_rc "22: Base: una rama de 7+ caracteres sale con error" error -- correr "$F"
+esperar_texto "22: y lo dice" "Base" -- correr "$F"
+
+# ── 23. Base: un sha bien formado que no es un commit ───────────────────────
+F="$TMP/base-cero.md"
+printf 'Base: 0000000000000000000000000000000000000000\n\nVer `src/lib/uno.txt:3`.\n' >"$F"
+esperar_rc "23: Base: un sha que no es un commit sale con error" error -- correr "$F"
+esperar_texto "23: y lo dice" "Base" -- correr "$F"
+
+# ── 24. CRLF por stdin ──────────────────────────────────────────────────────
+esperar_rc "24: una ficha CRLF por stdin (-) sale con 0" 0 -- por_stdin "$TMP/crlf.md"
+esperar_cita "24: su cita sale existe" "src/lib/uno.txt:3" "existe" -- por_stdin "$TMP/crlf.md"
+esperar_sin_citas "24: y la última ruta de Nuevos queda eximida" "no existe" -- por_stdin "$TMP/crlf.md"
+esperar_rc "24: una ficha CRLF por tubería sin - sale con 0" 0 -- por_tubo "$TMP/crlf.md"
+
+# ── 25. comillas en Base: y Nuevos:; sólo cuenta el primer Nuevos: ──────────
+F="$TMP/comillas-lineas.md"
+printf 'Base: `%s`\nNuevos: `src/lib/nuevo.txt`, `src/lib/otro.txt`\nNuevos: `src/lib/segundo.txt`\n\nVer `src/lib/uno.txt:1`, `src/lib/nuevo.txt:1`, `src/lib/otro.txt:1` y `src/lib/segundo.txt:1`.\n' "$BASE" >"$F"
+esperar_cita "25: Base: entre comillas se lee" "src/lib/uno.txt:1" "existe" -- correr "$F"
+esperar_sin "25: las rutas del primer Nuevos: entre comillas se eximen" "src/lib/nuevo.txt" -- correr "$F"
+esperar_sin "25: también la última de la lista" "src/lib/otro.txt" -- correr "$F"
+esperar_cita "25: un segundo Nuevos: no cuenta" "src/lib/segundo.txt:1" "no existe" -- correr "$F"
+esperar_rc "25: y hace fallar" error -- correr "$F"
+
+# ── 26. argumentos incorrectos ──────────────────────────────────────────────
+F="$(ficha args 'Ver `src/lib/uno.txt:3`.')"
+esperar_rc "26: una opción desconocida con ficha sale con error" error -- "$SCRIPT" --nada "$F" </dev/null
+esperar_rc "26: --repo sin valor sale con error" error -- "$SCRIPT" "$F" --repo </dev/null
+esperar_texto "26: --repo sin valor muestra el uso" "comprobar-citas <ficha>" -- "$SCRIPT" "$F" --repo </dev/null
+esperar_rc "26: dos fichas salen con error" error -- "$SCRIPT" "$F" "$F" --repo "$REPO" </dev/null
+esperar_texto "26: dos fichas muestran el uso" "comprobar-citas <ficha>" -- "$SCRIPT" "$F" "$F" --repo "$REPO" </dev/null
+esperar_texto "26: una opción desconocida sola muestra el uso" "comprobar-citas <ficha>" -- "$SCRIPT" --nada --repo "$REPO" </dev/null
+esperar_rc "26: - y una ficha salen con error" error -- "$SCRIPT" - "$F" --repo "$REPO" </dev/null
+esperar_texto "26: - y una ficha muestran el uso" "comprobar-citas <ficha>" -- "$SCRIPT" - "$F" --repo "$REPO" </dev/null
+esperar_rc "26: una ficha y - salen con error" error -- "$SCRIPT" "$F" - --repo "$REPO" </dev/null
+esperar_texto "26: una ficha y - muestran el uso" "comprobar-citas <ficha>" -- "$SCRIPT" "$F" - --repo "$REPO" </dev/null
+
+# ── 27. ruta sin . ni / entre comillas invertidas ───────────────────────────
+F="$(ficha sin-punto 'Ver `justfile:1`, `justfile:99999` y `localhost:8080`.')"
+esperar_cita "27: un archivo de la raíz de Base sin . ni / se comprueba" "justfile:1" "existe" -- correr "$F"
+esperar_cita "27: y una línea fuera de él sale no existe" "justfile:99999" "no existe" -- correr "$F"
+esperar_sin "27: una palabra que no es archivo en Base no aparece" "localhost:8080" -- correr "$F"
+
+# ── 28. forma mixta ruta:a,b-c ──────────────────────────────────────────────
+F="$(ficha mixta 'Ver `src/lib/uno.txt:1,2-4`, `src/lib/uno.txt:1-2,4`, `src/lib/uno.txt:1,2-99`, `src/lib/uno.txt:1-2,99` y `src/lib/uno.txt:99,1-2`.')"
+esperar_cita "28: a,b-c dentro del archivo sale existe" "src/lib/uno.txt:1,2-4" "existe" -- correr "$F"
+esperar_cita "28: a-b,c dentro del archivo sale existe" "src/lib/uno.txt:1-2,4" "existe" -- correr "$F"
+esperar_cita "28: a,b-c con el final fuera sale no existe" "src/lib/uno.txt:1,2-99" "no existe" -- correr "$F"
+esperar_cita "28: a-b,c con el último fuera sale no existe" "src/lib/uno.txt:1-2,99" "no existe" -- correr "$F"
+esperar_cita "28: con el primero fuera sale no existe" "src/lib/uno.txt:99,1-2" "no existe" -- correr "$F"
+
+# ── 29. rutas que no son del repo entre comillas invertidas ─────────────────
+F="$(ficha ajenas 'Ver `api.example.com:443`, `ghcr.io/org/img:3` y `/etc/hosts:1`.')"
+esperar_linea "29: un host con puerto sale fuera de formato" "api.example.com:443" "fuera de formato" -- correr "$F"
+esperar_linea "29: una imagen con etiqueta sale fuera de formato" "ghcr.io/org/img:3" "fuera de formato" -- correr "$F"
+esperar_linea "29: una ruta absoluta sale fuera de formato" "/etc/hosts:1" "fuera de formato" -- correr "$F"
+esperar_rc "29: y no cambian el código de salida" 0 -- correr "$F"
+esperar_sin "29: ni sale un error de git" "fatal:" -- correr "$F"
+
+# ── 30. \| de una tabla markdown dentro del fragmento ───────────────────────
+F="$(ficha tabla 'Ver `src/lib/tabla.txt:1«x\|y»`.')"
+esperar_cita "30: un fragmento con \\| se compara como |" "src/lib/tabla.txt:1" "existe" -- correr "$F"
+
+# ── 31. enlace simbólico en Base ────────────────────────────────────────────
+F="$(ficha enlace 'Ver `src/lib/enlace.txt:1`.')"
+esperar_linea "31: un enlace simbólico sale fuera de formato" "src/lib/enlace.txt:1" "fuera de formato" -- correr "$F"
+esperar_rc "31: y no hace fallar" 0 -- correr "$F"
+
+# ── 32. el » de cierre es necesario ─────────────────────────────────────────
+F="$(ficha sin-cierre 'Ver `src/lib/uno.txt:2«beta`.')"
+esperar_linea "32: un fragmento sin » sale fuera de formato" "src/lib/uno.txt:2" "fuera de formato" -- correr "$F"
+esperar_rc "32: y no hace fallar" 0 -- correr "$F"
 
 # ── resumen ─────────────────────────────────────────────────────────────────
 printf '%s ok, %s fallan\n' "$ok" "$mal"
