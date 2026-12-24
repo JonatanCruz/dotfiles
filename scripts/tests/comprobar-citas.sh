@@ -4,6 +4,7 @@
 # git y las fichas se crean en un directorio temporal.
 #
 #   scripts/tests/comprobar-citas.sh   → sale 1 si algún caso falla
+# shellcheck disable=SC2016  # las comillas invertidas de las fichas van literales
 set -uo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -69,6 +70,39 @@ esperar_texto() {
 $salida"
 }
 
+# esperar_sin_citas <nombre> <texto prohibido> -- <comando…>
+# Como esperar_sin, pero sin la última línea (el resumen con los conteos).
+esperar_sin_citas() {
+  local nombre="$1" prohibido="$2" salida cumple=0
+  shift 3
+  salida="$("$@" 2>&1)"
+  if grep -qiF -- "$prohibido" < <(sed '$d' <<<"$salida"); then cumple=1; fi
+  registrar "$nombre" "$cumple" "las líneas de citas contienen \"$prohibido\":
+$salida"
+}
+
+# esperar_linea <nombre> <texto de la línea> <texto que esa línea contiene> -- <comando…>
+esperar_linea() {
+  local nombre="$1" cita="$2" texto="$3" salida linea cumple=1
+  shift 4
+  salida="$("$@" 2>&1)"
+  linea="$(grep -F -- "$cita" <<<"$salida" | head -n 1)"
+  if [ -n "$linea" ] && [[ "$linea" == *"$texto"* ]]; then cumple=0; fi
+  registrar "$nombre" "$cumple" "esperado \"$texto\" en la línea de «$cita»; salida:
+$salida"
+}
+
+# esperar_veces <nombre> <texto> <veces> -- <comando…>: líneas de la salida con el texto
+esperar_veces() {
+  local nombre="$1" texto="$2" veces="$3" salida n cumple=1
+  shift 4
+  salida="$("$@" 2>&1)"
+  n="$(grep -cF -- "$texto" <<<"$salida")"
+  if [ "$n" = "$veces" ]; then cumple=0; fi
+  registrar "$nombre" "$cumple" "esperadas $veces líneas con «$texto»; hay $n:
+$salida"
+}
+
 # ── repo ────────────────────────────────────────────────────────────────────
 # En Base: src/lib/uno.txt (5 líneas) y src/lib/borrado.txt.
 # Después de Base: uno.txt crece a 10 líneas, aparece src/lib/posterior.txt y
@@ -77,9 +111,13 @@ $salida"
 REPO="$TMP/repo"
 mkdir -p "$REPO/src/lib"
 git_() { git -C "$REPO" -c user.name=t -c user.email=t@example.com "$@"; }
-git_ init -q
+git_ init -q -b main
 printf 'alfa\nbeta\ngamma\ndelta\nepsilon\n' >"$REPO/src/lib/uno.txt"
 printf 'solo\n' >"$REPO/src/lib/borrado.txt"
+mkdir -p "$REPO/app/[id]" "$REPO/src/(auth)" "$REPO/packages/@s"
+printf 'p\n' >"$REPO/app/[id]/page.tsx"
+printf 'a\n' >"$REPO/src/(auth)/a.ts"
+printf 'x\n' >"$REPO/packages/@s/x.ts"
 git_ add -A
 git_ commit -q -m base
 BASE="$(git_ rev-parse --short HEAD)"
@@ -98,33 +136,33 @@ ficha() { # <nombre> <cuerpo…>: escribe $TMP/<nombre>.md con su línea Base
 correr() { "$SCRIPT" "$1" --repo "$REPO"; }
 
 # ── 1. ruta:línea que existe en Base ────────────────────────────────────────
-F="$(ficha existe 'Ver src/lib/uno.txt:3 en el código.')"
+F="$(ficha existe 'Ver `src/lib/uno.txt:3` en el código.')"
 esperar_cita "1: ruta:línea que existe sale existe" "src/lib/uno.txt:3" "existe" -- correr "$F"
 esperar_rc "1: y el script sale con 0" 0 -- correr "$F"
-F="$(ficha borrado 'Ver src/lib/borrado.txt:1 (ya no está en el disco).')"
+F="$(ficha borrado 'Ver `src/lib/borrado.txt:1` (ya no está en el disco).')"
 esperar_cita "1: lo que existe en Base y no en el disco sale existe" "src/lib/borrado.txt:1" "existe" -- correr "$F"
 
 # ── 2. ruta ausente en Base ─────────────────────────────────────────────────
-F="$(ficha ausente 'Ver src/lib/posterior.txt:1 y src/lib/nada.txt:1.')"
+F="$(ficha ausente 'Ver `src/lib/posterior.txt:1` y `src/lib/nada.txt:1`.')"
 esperar_cita "2: ruta que sólo está en el disco sale no existe" "src/lib/posterior.txt:1" "no existe" -- correr "$F"
 esperar_cita "2: ruta que no está en ninguna parte sale no existe" "src/lib/nada.txt:1" "no existe" -- correr "$F"
 esperar_rc "2: y el script sale con error" error -- correr "$F"
 
 # ── 3. línea fuera del archivo ──────────────────────────────────────────────
-F="$(ficha fuera 'Ver src/lib/uno.txt:6 y src/lib/uno.txt:99.')"
+F="$(ficha fuera 'Ver `src/lib/uno.txt:6` y `src/lib/uno.txt:99`.')"
 esperar_cita "3: línea tras el final de Base (dentro del disco) sale no existe" "src/lib/uno.txt:6" "no existe" -- correr "$F"
 esperar_cita "3: línea muy lejana sale no existe" "src/lib/uno.txt:99" "no existe" -- correr "$F"
-esperar_cita "3: la última línea de Base sí existe" "src/lib/uno.txt:5" "existe" -- correr "$(ficha ultima 'Ver src/lib/uno.txt:5.')"
-esperar_cita "3: la línea 0 no existe" "src/lib/uno.txt:0" "no existe" -- correr "$(ficha cero 'Ver src/lib/uno.txt:0.')"
+esperar_cita "3: la última línea de Base sí existe" "src/lib/uno.txt:5" "existe" -- correr "$(ficha ultima 'Ver `src/lib/uno.txt:5`.')"
+esperar_cita "3: la línea 0 no existe" "src/lib/uno.txt:0" "no existe" -- correr "$(ficha cero 'Ver `src/lib/uno.txt:0`.')"
 
 # ── 4. rangos ───────────────────────────────────────────────────────────────
-F="$(ficha rangos 'Ver src/lib/uno.txt:2-4, src/lib/uno.txt:1-5, src/lib/uno.txt:4-7.')"
+F="$(ficha rangos 'Ver `src/lib/uno.txt:2-4`, `src/lib/uno.txt:1-5`, `src/lib/uno.txt:4-7`.')"
 esperar_cita "4: rango dentro del archivo sale existe" "src/lib/uno.txt:2-4" "existe" -- correr "$F"
 esperar_cita "4: rango hasta la última línea sale existe" "src/lib/uno.txt:1-5" "existe" -- correr "$F"
 esperar_cita "4: rango que se pasa del final sale no existe" "src/lib/uno.txt:4-7" "no existe" -- correr "$F"
 
 # ── 5. fragmento ────────────────────────────────────────────────────────────
-F="$(ficha fragmentos 'Ver src/lib/uno.txt:2«beta», src/lib/uno.txt:2«gamma», src/lib/uno.txt:2-3«gamma», src/lib/uno.txt:6«zeta».')"
+F="$(ficha fragmentos 'Ver `src/lib/uno.txt:2«beta»`, `src/lib/uno.txt:2«gamma»`, `src/lib/uno.txt:2-3«gamma»`, `src/lib/uno.txt:6«zeta»`.')"
 esperar_cita "5: fragmento que aparece en la línea sale existe" "src/lib/uno.txt:2«beta»" "existe" -- correr "$F"
 esperar_cita "5: fragmento distinto sale no existe" "src/lib/uno.txt:2«gamma»" "no existe" -- correr "$F"
 esperar_cita "5: fragmento dentro del rango sale existe" "src/lib/uno.txt:2-3«gamma»" "existe" -- correr "$F"
@@ -133,23 +171,23 @@ esperar_rc "5: un fragmento distinto hace salir con error" error -- correr "$F"
 
 # ── 6. rutas declaradas nuevas ──────────────────────────────────────────────
 F="$TMP/nuevos.md"
-printf 'Base: %s\nNuevos: src/lib/nuevo.txt, src/lib/otro.txt\n\nVer src/lib/uno.txt:1, src/lib/nuevo.txt:1 y src/lib/otro.txt:1-3.\n' "$BASE" >"$F"
+printf 'Base: %s\nNuevos: src/lib/nuevo.txt, src/lib/otro.txt\n\nVer `src/lib/uno.txt:1`, `src/lib/nuevo.txt:1` y `src/lib/otro.txt:1-3`.\n' "$BASE" >"$F"
 esperar_rc "6: una ruta declarada en Nuevos no cuenta como falla" 0 -- correr "$F"
-esperar_sin "6: ni se reporta como no existe" "no existe" -- correr "$F"
+esperar_sin_citas "6: ni se reporta como no existe" "no existe" -- correr "$F"
 F="$TMP/nuevos-falla.md"
-printf 'Base: %s\nNuevos: src/lib/nuevo.txt\n\nVer src/lib/nuevo.txt:1 y src/lib/sin-declarar.txt:1.\n' "$BASE" >"$F"
+printf 'Base: %s\nNuevos: src/lib/nuevo.txt\n\nVer `src/lib/nuevo.txt:1` y `src/lib/sin-declarar.txt:1`.\n' "$BASE" >"$F"
 esperar_cita "6: lo no declarado sigue saliendo no existe" "src/lib/sin-declarar.txt:1" "no existe" -- correr "$F"
 esperar_rc "6: y sigue fallando" error -- correr "$F"
 
 # ── 7. ficha sin Base ───────────────────────────────────────────────────────
 F="$TMP/sin-base.md"
-printf 'Ver src/lib/uno.txt:3.\n' >"$F"
+printf 'Ver `src/lib/uno.txt:3`.\n' >"$F"
 esperar_rc "7: una ficha sin Base: sale con error" error -- correr "$F"
 esperar_texto "7: y lo dice" "Base" -- correr "$F"
 
 # ── 8. nunca "verificado" ───────────────────────────────────────────────────
-esperar_sin "8: la salida de una ficha que pasa no dice verificado" "verificado" -- correr "$(ficha pasa 'Ver src/lib/uno.txt:3.')"
-esperar_sin "8: la de una que falla no dice verificado" "verificado" -- correr "$(ficha falla 'Ver src/lib/uno.txt:99.')"
+esperar_sin "8: la salida de una ficha que pasa no dice verificado" "verificado" -- correr "$(ficha pasa 'Ver `src/lib/uno.txt:3`.')"
+esperar_sin "8: la de una que falla no dice verificado" "verificado" -- correr "$(ficha falla 'Ver `src/lib/uno.txt:99`.')"
 esperar_sin "8: la de una sin Base no dice verificado" "verificado" -- correr "$TMP/sin-base.md"
 
 # ── 9. columna Hoy ──────────────────────────────────────────────────────────
@@ -159,8 +197,8 @@ Base: $BASE
 
 | Regla | Fuente | Hoy |
 | --- | --- | --- |
-| Una regla | src/lib/uno.txt:2 | nuevo |
-| Otra regla | src/lib/uno.txt:1-3 | La validación se hace a mano y no hay una línea que la cubra |
+| Una regla | \`src/lib/uno.txt:2\` | nuevo |
+| Otra regla | \`src/lib/uno.txt:1-3\` | La validación se hace a mano y no hay una línea que la cubra |
 EOT
 esperar_rc "9: una celda Hoy en prosa, sin cita, no falla" 0 -- correr "$F"
 F="$TMP/hoy-cita.md"
@@ -169,11 +207,109 @@ Base: $BASE
 
 | Regla | Fuente | Hoy |
 | --- | --- | --- |
-| Una regla | src/lib/uno.txt:2 | nuevo |
-| Otra regla | src/lib/uno.txt:1 | Se valida en src/lib/uno.txt:99 |
+| Una regla | \`src/lib/uno.txt:2\` | nuevo |
+| Otra regla | \`src/lib/uno.txt:1\` | Se valida en \`src/lib/uno.txt:99\` |
 EOT
 esperar_cita "9: una celda Hoy con una cita que no existe sale no existe" "src/lib/uno.txt:99" "no existe" -- correr "$F"
 esperar_rc "9: y hace fallar" error -- correr "$F"
+
+# ── 10. la ficha por stdin da el mismo resultado ───────────────────────────
+por_stdin() { cat "$1" | "$SCRIPT" - --repo "$REPO"; }
+por_tubo() { cat "$1" | "$SCRIPT" --repo "$REPO"; }
+F="$(ficha stdin 'Ver `src/lib/uno.txt:3` y `src/lib/uno.txt:99`.')"
+esperar_cita "10: con - la cita que existe sale existe" "src/lib/uno.txt:3" "existe" -- por_stdin "$F"
+esperar_cita "10: con - la que no existe sale no existe" "src/lib/uno.txt:99" "no existe" -- por_stdin "$F"
+esperar_cita "10: sin archivo y con stdin en tubería sale existe" "src/lib/uno.txt:3" "existe" -- por_tubo "$F"
+esperar_cita "10: sin archivo y con stdin en tubería sale no existe" "src/lib/uno.txt:99" "no existe" -- por_tubo "$F"
+F="$(ficha stdin-ok 'Ver `src/lib/uno.txt:3`.')"
+esperar_rc "10: con - una ficha correcta sale con 0" 0 -- por_stdin "$F"
+esperar_rc "10: sin archivo una ficha correcta sale con 0" 0 -- por_tubo "$F"
+
+# ── 11. fin de línea CRLF ───────────────────────────────────────────────────
+F="$TMP/crlf.md"
+printf 'Base: %s\r\nNuevos: src/lib/nuevo.txt, src/lib/otro.txt\r\n\r\nVer `src/lib/uno.txt:3`, `src/lib/nuevo.txt:1` y `src/lib/otro.txt:1`.\r\n' "$BASE" >"$F"
+esperar_rc "11: una ficha CRLF se lee como una LF (Base y Nuevos)" 0 -- correr "$F"
+esperar_cita "11: la cita de una ficha CRLF sale existe" "src/lib/uno.txt:3" "existe" -- correr "$F"
+esperar_sin_citas "11: y la última ruta de Nuevos queda eximida" "no existe" -- correr "$F"
+
+# ── 12. sólo cuenta lo que va entre comillas invertidas ─────────────────────
+F="$(ficha prosa 'Ver `src/lib/uno.txt:3`. Habla con api.example.com:443 y mira ruta/x.txt:3 en prosa.')"
+esperar_rc "12: algo con forma de cita fuera de comillas no cambia el código de salida" 0 -- correr "$F"
+esperar_linea "12: ruta/x.txt:3 en prosa sale fuera de formato" "ruta/x.txt:3" "fuera de formato" -- correr "$F"
+esperar_linea "12: api.example.com:443 en prosa sale fuera de formato" "api.example.com:443" "fuera de formato" -- correr "$F"
+esperar_sin_citas "12: y no sale no existe" "no existe" -- correr "$F"
+
+# ── 13. rutas con [ ] ( ) @ ─────────────────────────────────────────────────
+F="$(ficha raras 'Ver `app/[id]/page.tsx:1`, `src/(auth)/a.ts:1` y `packages/@s/x.ts:1`.')"
+esperar_cita "13: ruta con [ ] sale existe" "app/[id]/page.tsx:1" "existe" -- correr "$F"
+esperar_cita "13: ruta con ( ) sale existe" "src/(auth)/a.ts:1" "existe" -- correr "$F"
+esperar_cita "13: ruta con @ sale existe" "packages/@s/x.ts:1" "existe" -- correr "$F"
+
+# ── 14. número de línea enorme ──────────────────────────────────────────────
+F="$(ficha enorme 'Ver `src/lib/uno.txt:99999999999999999999`.')"
+esperar_cita "14: una línea enorme sale no existe" "src/lib/uno.txt:99999999999999999999" "no existe" -- correr "$F"
+esperar_rc "14: y el script sale con error" error -- correr "$F"
+
+# ── 15. lista de líneas ─────────────────────────────────────────────────────
+F="$(ficha lista 'Ver `src/lib/uno.txt:2,99`.')"
+esperar_cita "15: el 99 de una lista fuera del archivo sale no existe" "99" "no existe" -- correr "$F"
+esperar_rc "15: y el script sale con error" error -- correr "$F"
+
+# ── 16. fragmento tras la comilla de cierre o tras un espacio ───────────────
+F="$(ficha frag-pegado 'Ver `src/lib/uno.txt:2`«gamma».')"
+esperar_cita "16: fragmento que no coincide, pegado a la comilla de cierre, sale no existe" "src/lib/uno.txt:2" "no existe" -- correr "$F"
+F="$(ficha frag-espacio 'Ver `src/lib/uno.txt:2` «gamma».')"
+esperar_cita "16: fragmento que no coincide, tras un espacio, sale no existe" "src/lib/uno.txt:2" "no existe" -- correr "$F"
+F="$(ficha frag-pegado-ok 'Ver `src/lib/uno.txt:2`«beta».')"
+esperar_cita "16: fragmento que coincide, pegado a la comilla de cierre, sale existe" "src/lib/uno.txt:2" "existe" -- correr "$F"
+F="$(ficha frag-espacio-ok 'Ver `src/lib/uno.txt:2` «beta».')"
+esperar_cita "16: fragmento que coincide, tras un espacio, sale existe" "src/lib/uno.txt:2" "existe" -- correr "$F"
+
+# ── 17. fuera de formato dentro de comillas invertidas ──────────────────────
+F="$(ficha formato 'Ver `~/x:1`, `$HOME/x:1` y `main:src/lib/uno.txt:1`.')"
+# shellcheck disable=SC2088  # la tilde va literal: es lo que dice la cita
+esperar_linea "17: ~/x:1 sale fuera de formato" "~/x:1" "fuera de formato" -- correr "$F"
+esperar_linea "17: \$HOME/x:1 sale fuera de formato" "HOME/x:1" "fuera de formato" -- correr "$F"
+esperar_linea "17: rama:ruta:1 sale fuera de formato" "main:src/lib/uno.txt:1" "fuera de formato" -- correr "$F"
+esperar_rc "17: y no hacen fallar" 0 -- correr "$F"
+esperar_sin_citas "17: ni salen no existe" "no existe" -- correr "$F"
+
+# ── 18. Nuevos: no exime lo que ya existe en Base ───────────────────────────
+F="$TMP/nuevos-existente.md"
+printf 'Base: %s\nNuevos: src/lib/uno.txt\n\nVer `src/lib/uno.txt:99`.\n' "$BASE" >"$F"
+esperar_cita "18: una ruta de Nuevos que existe en Base se comprueba" "src/lib/uno.txt:99" "no existe" -- correr "$F"
+esperar_rc "18: y hace fallar" error -- correr "$F"
+
+# ── 19. Base: debe ser un sha hexadecimal ───────────────────────────────────
+for ref in main HEAD; do
+  F="$TMP/base-$ref.md"
+  printf 'Base: %s\n\nVer `src/lib/uno.txt:3`.\n' "$ref" >"$F"
+  esperar_rc "19: Base: $ref (no es un sha) sale con error" error -- correr "$F"
+  esperar_texto "19: Base: $ref lo dice" "Base" -- correr "$F"
+done
+
+# ── 20. última línea: resumen con los conteos ───────────────────────────────
+resumen() { "$@" 2>&1 | tail -n 1; }
+conteos() { resumen "$@" | grep -o '[0-9]\+' | tr '\n' ' '; }
+completo() { local l; l="$(resumen "$@")"; [[ "$l" == *"no existe"* && "$l" == *"fuera de formato"* && "$l" != *"src/"* ]] && echo completo; }
+F="$(ficha resumen 'Ver `src/lib/uno.txt:1`, `src/lib/uno.txt:2`, `src/lib/uno.txt:99` y `~/x:1`.')"
+esperar_texto "20: el resumen nombra existe, no existe y fuera de formato" "completo" -- completo correr "$F"
+esperar_texto "20: los conteos son 2 existe, 1 no existe, 1 fuera de formato (en ese orden)" "2 1 1 " -- conteos correr "$F"
+
+# ── 21. caracterización: lo que ya funciona ─────────────────────────────────
+F="$(ficha repetidas 'Ver `src/lib/uno.txt:3` y otra vez `src/lib/uno.txt:3`.')"
+esperar_veces "21: una cita repetida sale una vez" "src/lib/uno.txt:3" 1 -- correr "$F"
+esperar_cita "21: un rango invertido sale no existe" "src/lib/uno.txt:3-1" "no existe" -- correr "$(ficha invertido 'Ver `src/lib/uno.txt:3-1`.')"
+esperar_rc "21: sin argumentos sale con error" error -- "$SCRIPT" </dev/null
+esperar_texto "21: sin argumentos muestra el uso" "comprobar-citas <ficha>" -- "$SCRIPT" </dev/null
+esperar_rc "21: una opción desconocida sale con error" error -- "$SCRIPT" --nada "$TMP/pasa.md"
+esperar_texto "21: una opción desconocida muestra el uso" "comprobar-citas <ficha>" -- "$SCRIPT" --nada "$TMP/pasa.md"
+F="$(ficha sin-citas 'Nada que citar aquí.')"
+esperar_texto "21: una ficha sin citas dice sin citas" "sin citas" -- correr "$F"
+esperar_rc "21: y sale con 0" 0 -- correr "$F"
+F="$(ficha url-hora 'Ver `src/lib/uno.txt:3`; https://host:443/x a las 10:30.')"
+esperar_sin "21: una URL en prosa no aparece como cita" "host:443" -- correr "$F"
+esperar_sin "21: una hora en prosa no aparece como cita" "10:30" -- correr "$F"
 
 # ── resumen ─────────────────────────────────────────────────────────────────
 printf '%s ok, %s fallan\n' "$ok" "$mal"
