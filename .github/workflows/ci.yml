@@ -345,13 +345,10 @@ jobs:
       - name: Tests of the story metrics script
         run: bash scripts/tests/metricas-historia.sh
 
-      # Procesos con la carpeta borrada: listado, cierre y su sección en health-check.
-      # bwrap crea el otro espacio de red de un caso; python3, sus servidores.
-      - name: Tests of the deleted-cwd reaper
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y bubblewrap python3
-          bash scripts/tests/reap-deleted-cwd.sh
+      # Procesos con la carpeta borrada: el listado (sin señales) y su sección
+      # en health-check. Sólo bash y python3, que ya trae el runner.
+      - name: Tests of the deleted-cwd listing
+        run: bash scripts/tests/list-deleted-cwd.sh
 
       # Casos versionados de cada hook (tests/casos-*.txt y los runners propios
       # de los hooks de Write/Edit). CLAUDE_MEMORY_DIR necesita la forma
