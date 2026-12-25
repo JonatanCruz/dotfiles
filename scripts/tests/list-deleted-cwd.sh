@@ -116,7 +116,7 @@ lanzar_borrado() {
 lanzar_padre_hijo() {
   CARPETA="$1/trabajo"
   mkdir -p "$CARPETA"
-  bash -c 'cd "$1" && sleep 120 & echo $! >"$2"; wait' _ "$CARPETA" "$1/hijo.pid" </dev/null >/dev/null 2>&1 &
+  bash -c 'cd "$1" && { sleep 120 & echo $! >"$2"; wait; }' _ "$CARPETA" "$1/hijo.pid" </dev/null >/dev/null 2>&1 &
   PID=$!
   hasta test -s "$1/hijo.pid"
   HIJO="$(cat "$1/hijo.pid")"
