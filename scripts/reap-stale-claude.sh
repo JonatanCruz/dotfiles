@@ -106,6 +106,19 @@ proc_elapsed_secs() {
     echo $(( 10#$days*86400 + 10#$h*3600 + 10#$m*60 + 10#$s ))
 }
 
+# Total RSS (MB) of a process tree rooted at PID.
+# Usage: mb=$(tree_rss_mb 12345)
+tree_rss_mb() {
+    local root="$1" pids
+    if command -v pstree >/dev/null 2>&1; then
+        pids="$(pstree -p "$root" 2>/dev/null | grep -oE '\([0-9]+\)' | tr -d '()' | sort -u | paste -sd, -)"
+    else
+        pids="$root"
+    fi
+    [[ -n "$pids" ]] || { echo 0; return; }
+    ps -o rss= -p "$pids" 2>/dev/null | awk '{s+=$1} END {printf "%.0f", s/1024}'
+}
+
 # Is a session still attached to a live terminal?
 # Prints the reason it looks alive, or nothing if it looks abandoned.
 #

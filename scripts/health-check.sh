@@ -489,31 +489,27 @@ check_stale_claude() {
 check_deleted_cwd() {
     print_section "Deleted-cwd processes"
 
-    local reaper="$DOTFILES_DIR/scripts/reap-deleted-cwd.sh"
+    local lister="$DOTFILES_DIR/scripts/list-deleted-cwd.sh"
 
-    if [ ! -x "$reaper" ]; then
-        check_warn "reap-deleted-cwd.sh not found (skipping)"
+    if [ ! -x "$lister" ]; then
+        check_warn "list-deleted-cwd.sh not found (skipping)"
         return
     fi
 
-    # List mode only: health-check diagnoses, it never runs --kill.
+    # The lister only reads /proc: health-check diagnoses, it doesn't act.
     local output
-    output=$("$reaper" </dev/null 2>/dev/null || true)
+    output=$("$lister" </dev/null 2>/dev/null || true)
     output=$(sed -E 's/\x1b\[[0-9;]*m//g' <<<"$output")
 
     # The summary is the line that starts with the script's own marker; a row
     # cannot start a line with it, since the script prints control bytes as "?".
-    # The PIDs are those of the "• PID n" rows right below that line.
     local summary_re='^[[:space:]]*⚠[[:space:]]+Found [0-9]+ process'
     if grep -qE "$summary_re" <<<"$output"; then
-        local summary pids
-        summary=$(grep -m1 -E "$summary_re" <<<"$output" | sed -E 's/^[[:space:]]*⚠[[:space:]]+//; s/:$//')
-        pids=$(awk -v re="$summary_re" '
-            found { if (match($0, /^[[:space:]]*• PID [0-9]+ /)) { split($0, f, " "); print f[3]; next } exit }
-            $0 ~ re { found = 1 }' <<<"$output" | paste -sd' ' -)
-        check_warn "$summary — PIDs $pids — run: scripts/reap-deleted-cwd.sh --kill"
-    elif [[ "$output" == *"Processes to reap: none"* ]]; then
-        check_pass "Deleted-cwd processes to reap: none"
+        local summary
+        summary=$(grep -m1 -E "$summary_re" <<<"$output" | sed -E 's/^[[:space:]]*⚠[[:space:]]+//; s/ total:$//')
+        check_warn "$summary with a deleted working directory — see: scripts/list-deleted-cwd.sh"
+    elif [[ "$output" == *"Processes with a deleted working directory: none"* ]]; then
+        check_pass "Deleted-cwd processes: none"
     elif [[ "$output" == *"needs Linux /proc"* ]]; then
         echo -e "  ${BLUE}ℹ${NC}  Deleted-cwd detection needs Linux /proc; skipped on $OS"
     else

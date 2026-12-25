@@ -267,44 +267,6 @@ validate_in_dotfiles_repo() {
 }
 
 # ==============================================================================
-# PROCESS FUNCTIONS
-# ==============================================================================
-
-# PIDs of the process tree rooted at PID, one per line: the root first and every
-# parent before its children. Prints nothing if the root is gone.
-# Usage: proc_tree_pids 12345
-proc_tree_pids() {
-    ps -A -o pid=,ppid= 2>/dev/null | awk -v root="$1" '
-        $1 != $2 { kids[$2] = kids[$2] " " $1; seen[$1] = 1 }
-        END {
-            if (!(root in seen)) exit
-            queue[1] = root; n = 1
-            for (i = 1; i <= n; i++) {
-                print queue[i]
-                m = split(kids[queue[i]], child, " ")
-                for (j = 1; j <= m; j++) queue[++n] = child[j]
-            }
-        }'
-}
-
-# Total RSS (MB, rounded) of the given PIDs; PIDs already gone count as 0.
-# Usage: mb=$(pids_rss_mb 123 456)
-pids_rss_mb() {
-    [[ $# -gt 0 ]] || { echo 0; return; }
-    local IFS=,
-    ps -o rss= -p "$*" 2>/dev/null | awk '{s+=$1} END {printf "%.0f", s/1024}'
-}
-
-# Total RSS (MB) of a process tree rooted at PID.
-# Usage: mb=$(tree_rss_mb 12345)
-tree_rss_mb() {
-    local pids
-    pids="$(proc_tree_pids "$1")"
-    # shellcheck disable=SC2086  # one PID per word, digits only
-    pids_rss_mb $pids
-}
-
-# ==============================================================================
 # INTERACTIVE FUNCTIONS
 # ==============================================================================
 
