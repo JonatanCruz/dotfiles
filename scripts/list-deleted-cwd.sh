@@ -12,7 +12,7 @@
 #   - Only processes whose real uid (the "Uid:" line of /proc/PID/status) is
 #     the user's. A folder is deleted when its link count is 0, never by the
 #     " (deleted)" text: a live folder can carry it.
-#   - The script, its ancestors and its own helpers are not listed.
+#   - The script and its ancestors are not listed.
 #   - One row per process with PID, PPID, RSS, terminal ("-" when none),
 #     folder and command. Every control byte (newline, carriage return,
 #     ESC...) of a folder or command prints as "?", so a row never splits.
@@ -125,21 +125,20 @@ while read_stat "$pid"; do
     pid="$P_PPID"
 done
 
-# This script, one of its ancestors, or one of its own helpers (subshells and
-# commands it spawned, which inherit its cwd).
+# This script or one of its ancestors.
 self_related() {
-    local pid="$1"
-    [[ "$SELF_CHAIN" == *" $pid "* ]] && return 0
-    while read_stat "$pid" && [[ "$P_PPID" -gt 1 ]]; do
-        [[ "$P_PPID" == "$$" ]] && return 0
-        pid="$P_PPID"
-    done
-    return 1
+    [[ "$SELF_CHAIN" == *" $1 "* ]]
 }
 
 main() {
     local links path pid dir cmd tty total_kb=0
-    local -a rows=()
+    local -a rows=() cwds=()
+
+    # The PIDs are fixed here, in the script's own process, before any helper
+    # starts: a helper inherits the script's cwd and must not be listed.
+    shopt -s nullglob
+    cwds=(/proc/[0-9]*/cwd)
+    shopt -u nullglob
 
     print_header "LIST DELETED-CWD PROCESSES"
     [[ -n "$SCOPE" ]] && print_info "Scope: $(printable "$SCOPE")"
@@ -163,7 +162,7 @@ main() {
         fi
         total_kb=$(( total_kb + P_RSS_KB ))
         rows+=("    • PID $pid  PPID $P_PPID  RSS $(( (P_RSS_KB + 512) / 1024 )) MB  TTY $tty  CWD $(printable "$dir")  CMD $(printable "$cmd")")
-    done < <(stat -L -c '%h %n' /proc/[0-9]*/cwd 2>/dev/null)
+    done < <([[ ${#cwds[@]} -eq 0 ]] || stat -L -c '%h %n' "${cwds[@]}" 2>/dev/null)
 
     if [[ ${#rows[@]} -eq 0 ]]; then
         print_success "Processes with a deleted working directory: none"
