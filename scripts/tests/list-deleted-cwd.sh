@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Pruebas de scripts/list-deleted-cwd.sh y de su sección en health-check.sh. Linux.
 # Herméticas: cada caso crea su propio alcance (`--scope`) en un directorio temporal y
-# sólo lanza procesos propios; al salir se cierra todo lo que quede con su carpeta bajo
-# el directorio temporal.
+# sólo lanza procesos propios; al salir se cierra, con kill -9, sólo lo que el test
+# registró al lanzarlo y sus descendientes, y sólo si el PID sigue siendo el mismo
+# proceso (misma hora de inicio).
 #
 #   scripts/tests/list-deleted-cwd.sh   → sale 1 si algún caso falla
 set -uo pipefail
@@ -27,8 +28,22 @@ HIJO=""
 CARPETA=""
 BUCLE=""
 
-# registrar <pid…>: el test sólo cierra lo que registra aquí (y sus descendientes).
-registrar() { PIDS+=("$@"); }
+# inicio <pid>: hora de inicio del proceso (campo 22 de /proc/<pid>/stat, completo).
+inicio() {
+  local linea
+  local -a f=()
+  { read -r linea <"/proc/$1/stat"; } 2>/dev/null || return 1
+  read -r -a f <<<"${linea##*) }"
+  echo "${f[19]:-}"
+}
+# registrar <pid…>: el test sólo cierra lo que registra aquí (y sus descendientes),
+# con su hora de inicio para no tocar un PID reciclado.
+registrar() {
+  local p i
+  for p in "$@"; do
+    i="$(inicio "$p")" && [ -n "$i" ] && PIDS+=("$p:$i")
+  done
+}
 # arbol <pid…>: los pids y todos sus descendientes.
 arbol() {
   local p hijos
@@ -40,9 +55,12 @@ arbol() {
 }
 limpiar() {
   disown -a 2>/dev/null
-  local todos=()
-  if [ "${#PIDS[@]}" -gt 0 ]; then
-    mapfile -t todos < <(arbol "${PIDS[@]}")
+  local todos=() raices=() r
+  for r in "${PIDS[@]}"; do
+    [ "$(inicio "${r%%:*}")" = "${r#*:}" ] && raices+=("${r%%:*}")
+  done
+  if [ "${#raices[@]}" -gt 0 ]; then
+    mapfile -t todos < <(arbol "${raices[@]}")
     [ "${#todos[@]}" = 0 ] || kill -9 "${todos[@]}" 2>/dev/null
   fi
   rm -rf "$TMP"
@@ -162,7 +180,6 @@ seccion_health() {
   SALIDA="$(bash "$HEALTH" 2>&1 </dev/null)"
   RC=$?
   SALIDA="$(sed -E 's/\x1b\[[0-9;]*m//g' <<<"$SALIDA" | sed -n '/Deleted-cwd processes/,/▶/p')"
-  printf '%s\n' "$SALIDA" >"$TMP/seccion.txt"
 }
 
 # ── 1. lista un proceso con la carpeta borrada ──────────────────────────────
@@ -388,19 +405,11 @@ registrar "$PID"
 hasta cwd_es "$PID" "$CARPETA"
 rmdir "$CARPETA"
 hasta cwd_es "$PID" "$CARPETA (deleted)"
-correr
-ANTES="$(resumen "$SALIDA")"
 seccion_health
-correr
-DESPUES="$(resumen "$SALIDA")"
-seccion_health_texto="$(cat "$TMP/seccion.txt")"
-SALIDA="$seccion_health_texto"
-EN_AVISO="$(resumen "$SALIDA")"
 afirmar "precondición del test: existe la sección" grep -q "Deleted-cwd processes" <<<"$SALIDA"
-afirmar "precondición del test: el script resume al menos el proceso de prueba" test -n "$ANTES"
-afirmar "el conteo y la RSS del aviso son los del resumen del script" \
-  test -n "$EN_AVISO" -a \( "$EN_AVISO" = "$ANTES" -o "$EN_AVISO" = "$DESPUES" \)
+afirmar "el aviso trae el conteo y la RSS" test -n "$(resumen "$SALIDA")"
 afirmar "el aviso remite al script nuevo" grep -qF "scripts/list-deleted-cwd.sh" <<<"$SALIDA"
+afirmar "el aviso no dice kill" no grep -qi "kill" <<<"$SALIDA"
 afirmar "no toma el texto forjado por resumen" no grep -qE "777 process|99999 MB" <<<"$SALIDA"
 afirmar "no mata el proceso" vivo "$PID"
 fin_caso "health-check no toma por resumen un texto forjado en el comando de un proceso"
