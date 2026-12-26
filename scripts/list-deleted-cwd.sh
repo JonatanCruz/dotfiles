@@ -74,9 +74,9 @@ fi
 read_stat() {
     local line
     local -a f=()
-    { read -r line < "/proc/$1/stat"; } 2>/dev/null || return 1
+    { line="$(< "/proc/$1/stat")"; } 2>/dev/null || return 1
     # The command name sits between the first "(" and the last ")" and may hold
-    # spaces or parentheses itself; f[0] is field 3.
+    # spaces, parentheses or newlines itself; f[0] is field 3.
     read -r -a f <<< "${line##*) }"
     P_PPID="${f[1]:-}" P_TTY="${f[4]:-}"
     [[ -n "$P_TTY" && "${f[0]}" != Z ]]
