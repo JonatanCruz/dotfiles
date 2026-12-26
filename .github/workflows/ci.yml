@@ -345,6 +345,12 @@ jobs:
       - name: Tests of the story metrics script
         run: bash scripts/tests/metricas-historia.sh
 
+      # Procesos con la carpeta borrada: el listado (sin señales) y su sección
+      # en health-check. El test usa python3, `script` y pgrep (procps),
+      # preinstalados en ubuntu-latest; no instala nada.
+      - name: Tests of the deleted-cwd listing
+        run: bash scripts/tests/list-deleted-cwd.sh
+
       # Las citas de una ficha se comprueban contra el sha de su línea Base:.
       - name: Tests of the citation check script
         run: bash scripts/tests/comprobar-citas.sh

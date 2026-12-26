@@ -483,6 +483,41 @@ check_stale_claude() {
 }
 
 # ==============================================================================
+# DELETED-CWD PROCESSES
+# ==============================================================================
+
+check_deleted_cwd() {
+    print_section "Deleted-cwd processes"
+
+    local lister="$DOTFILES_DIR/scripts/list-deleted-cwd.sh"
+
+    if [ ! -x "$lister" ]; then
+        check_warn "list-deleted-cwd.sh not found (skipping)"
+        return
+    fi
+
+    # The lister only reads /proc: health-check diagnoses, it doesn't act.
+    local output
+    output=$("$lister" </dev/null 2>/dev/null || true)
+    output=$(sed -E 's/\x1b\[[0-9;]*m//g' <<<"$output")
+
+    # The summary is the line that starts with the script's own marker; a row
+    # cannot start a line with it, since the script prints control bytes as "?".
+    local summary_re='^[[:space:]]*⚠[[:space:]]+Found [0-9]+ process'
+    if grep -qE "$summary_re" <<<"$output"; then
+        local summary
+        summary=$(grep -m1 -E "$summary_re" <<<"$output" | sed -E 's/^[[:space:]]*⚠[[:space:]]+//; s/ total:$//')
+        check_warn "$summary with a deleted working directory — see: scripts/list-deleted-cwd.sh"
+    elif [[ "$output" == *"Processes with a deleted working directory: none"* ]]; then
+        check_pass "Deleted-cwd processes: none"
+    elif [[ "$output" == *"needs Linux /proc"* ]]; then
+        echo -e "  ${BLUE}ℹ${NC}  Deleted-cwd detection needs Linux /proc; skipped on $OS"
+    else
+        check_warn "Could not determine deleted-cwd state"
+    fi
+}
+
+# ==============================================================================
 # SUMMARY
 # ==============================================================================
 
@@ -529,6 +564,7 @@ main() {
     check_submodules
     check_secret_perms
     check_stale_claude
+    check_deleted_cwd
 
     print_summary
 }
