@@ -346,7 +346,8 @@ jobs:
         run: bash scripts/tests/metricas-historia.sh
 
       # Procesos con la carpeta borrada: el listado (sin señales) y su sección
-      # en health-check. Sólo bash y python3, que ya trae el runner.
+      # en health-check. El test usa python3 y `script`, preinstalados en
+      # ubuntu-latest; no instala nada.
       - name: Tests of the deleted-cwd listing
         run: bash scripts/tests/list-deleted-cwd.sh
 

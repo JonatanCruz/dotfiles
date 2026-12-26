@@ -10,7 +10,13 @@ set -uo pipefail
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SCRIPT="$RAIZ/scripts/list-deleted-cwd.sh"
 HEALTH="$RAIZ/scripts/health-check.sh"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 1
+BASE_TMP="${TMPDIR:-/tmp}"
+case "$TMP" in
+  "${BASE_TMP%/}"/?*) [ -d "$TMP" ] || exit 1 ;;
+  *) echo "mktemp devolvió un directorio inesperado: '$TMP'" >&2; exit 1 ;;
+esac
+PIDS=()
 ok=0
 mal=0
 errores=()
@@ -21,14 +27,24 @@ HIJO=""
 CARPETA=""
 BUCLE=""
 
-limpiar() {
-  [ -n "$BUCLE" ] && kill "$BUCLE" 2>/dev/null
-  disown -a 2>/dev/null
-  local d c
-  for d in /proc/[0-9]*; do
-    c="$(readlink "$d/cwd" 2>/dev/null)" || continue
-    case "$c" in "$TMP"/*) kill -9 "${d#/proc/}" 2>/dev/null ;; esac
+# registrar <pid…>: el test sólo cierra lo que registra aquí (y sus descendientes).
+registrar() { PIDS+=("$@"); }
+# arbol <pid…>: los pids y todos sus descendientes.
+arbol() {
+  local p hijos
+  for p in "$@"; do
+    echo "$p"
+    mapfile -t hijos < <(pgrep -P "$p" 2>/dev/null)
+    [ "${#hijos[@]}" = 0 ] || arbol "${hijos[@]}"
   done
+}
+limpiar() {
+  disown -a 2>/dev/null
+  local todos=()
+  if [ "${#PIDS[@]}" -gt 0 ]; then
+    mapfile -t todos < <(arbol "${PIDS[@]}")
+    [ "${#todos[@]}" = 0 ] || kill -9 "${todos[@]}" 2>/dev/null
+  fi
   rm -rf "$TMP"
 }
 trap limpiar EXIT
@@ -95,6 +111,19 @@ correr() {
 }
 # fila <pid>: la fila "• PID <pid> " de la salida.
 fila() { grep -E "^[[:space:]]*• PID $1 " <<<"$SALIDA"; }
+# campo <pid> <nombre>: valor de la columna (RSS, TTY, PPID) de la fila del proceso.
+campo() { fila "$1" | sed -nE "s/.*(^|  )$2 ([^ ]+).*/\2/p" | head -1; }
+# rss_ok <pid>: la RSS de la fila coincide con VmRSS de /proc/<pid>/status (±1 MB).
+rss_ok() {
+  local mb kb
+  mb="$(campo "$1" RSS)"
+  kb="$(awk '/^VmRSS:/ {print $2}' "/proc/$1/status" 2>/dev/null)"
+  [[ "$mb" =~ ^[0-9]+$ && "$kb" =~ ^[0-9]+$ ]] || return 1
+  local d=$((mb - kb / 1024))
+  [ "${d#-}" -le 1 ]
+}
+# resumen <texto>: "N process(es), RSS M MB" de la línea de resumen.
+resumen() { grep -oE -m1 '[0-9]+ process\(es\), RSS [0-9]+ MB' <<<"$1"; }
 # sin_filas: la salida no trae ninguna fila de proceso.
 sin_filas() { ! grep -qE '^[[:space:]]*• PID ' <<<"$SALIDA"; }
 # existe: el script existe y es ejecutable (precondición de los casos de salida).
@@ -106,6 +135,7 @@ lanzar_borrado() {
   mkdir -p "$CARPETA"
   bash -c 'cd "$1" && exec sleep 120' _ "$CARPETA" </dev/null >/dev/null 2>&1 &
   PID=$!
+  registrar "$PID"
   hasta cwd_es "$PID" "$CARPETA"
   rmdir "$CARPETA"
   hasta cwd_es "$PID" "$CARPETA (deleted)"
@@ -118,6 +148,7 @@ lanzar_padre_hijo() {
   mkdir -p "$CARPETA"
   bash -c 'cd "$1" && { sleep 120 & echo $! >"$2"; wait; }' _ "$CARPETA" "$1/hijo.pid" </dev/null >/dev/null 2>&1 &
   PID=$!
+  registrar "$PID"
   hasta test -s "$1/hijo.pid"
   HIJO="$(cat "$1/hijo.pid")"
   hasta cwd_es "$HIJO" "$CARPETA"
@@ -131,6 +162,7 @@ seccion_health() {
   SALIDA="$(bash "$HEALTH" 2>&1 </dev/null)"
   RC=$?
   SALIDA="$(sed -E 's/\x1b\[[0-9;]*m//g' <<<"$SALIDA" | sed -n '/Deleted-cwd processes/,/▶/p')"
+  printf '%s\n' "$SALIDA" >"$TMP/seccion.txt"
 }
 
 # ── 1. lista un proceso con la carpeta borrada ──────────────────────────────
@@ -143,6 +175,7 @@ afirmar "resumen con el conteo y la RSS total" grep -qE "^[[:space:]]*⚠ Found 
 afirmar "fila con PID, PPID, RSS, TTY, CWD y CMD" \
   grep -qE "^[[:space:]]*• PID $PID  PPID $$  RSS [0-9]+ MB  TTY [^ ]+  CWD $CARPETA.*  CMD sleep" <<<"$SALIDA"
 afirmar "sin terminal, la columna TTY es -" grep -qE "^[[:space:]]*• PID $PID .* TTY -  " <<<"$SALIDA"
+afirmar "la RSS de la fila es la VmRSS del proceso (±1 MB)" rss_ok "$PID"
 afirmar "el proceso sigue vivo" vivo "$PID"
 fin_caso "lista un proceso cuya carpeta fue borrada con PID, padre, RSS, terminal, carpeta y comando"
 
@@ -151,6 +184,7 @@ A="$(nuevo_alcance)"
 mkdir "$A/viva"
 bash -c 'cd "$1" && exec sleep 120' _ "$A/viva" </dev/null >/dev/null 2>&1 &
 PID=$!
+registrar "$PID"
 hasta cwd_es "$PID" "$A/viva"
 correr --scope "$A"
 afirmar "el script existe y es ejecutable" existe
@@ -164,6 +198,7 @@ A="$(nuevo_alcance)"
 mkdir "$A/x (deleted)"
 bash -c 'cd "$1" && exec sleep 120' _ "$A/x (deleted)" </dev/null >/dev/null 2>&1 &
 PID=$!
+registrar "$PID"
 hasta cwd_es "$PID" "$A/x (deleted)"
 correr --scope "$A"
 afirmar "el script existe y es ejecutable" existe
@@ -177,7 +212,8 @@ A="$(nuevo_alcance)"
 CARPETA="$A/trabajo"
 mkdir "$CARPETA"
 { sleep 150 | script -qfc "cd '$CARPETA' && exec sleep 120" /dev/null; } >/dev/null 2>&1 &
-hasta pid_en "$CARPETA"
+registrar $!
+hasta pid_en "$CARPETA" >/dev/null
 PID="$(pid_en "$CARPETA")"
 rmdir "$CARPETA"
 hasta cwd_es "$PID" "$CARPETA (deleted)"
@@ -186,7 +222,7 @@ afirmar "precondición del test: el proceso tiene terminal" test "${tty:-0}" != 
 correr --scope "$A"
 afirmar "el script existe y es ejecutable" existe
 afirmar "aparece con su PID" grep -qE "^[[:space:]]*• PID $PID " <<<"$SALIDA"
-afirmar "la columna TTY trae la terminal, no -" grep -qE "^[[:space:]]*• PID $PID .* TTY [^ -][^ ]*  " <<<"$SALIDA"
+afirmar "la columna TTY es la terminal real del proceso" test "$(campo "$PID" TTY)" = "$(ps -o tty= -p "$PID" | tr -d ' ')"
 fin_caso "lista un proceso con terminal en carpeta borrada, con su terminal en la columna"
 
 # ── 5. proceso que escucha en un socket TCP ─────────────────────────────────
@@ -203,6 +239,7 @@ time.sleep(120)
 PY
 bash -c 'cd "$1" && exec python3 -I "$2" "$3"' _ "$CARPETA" "$A/servidor.py" "$A/listo" </dev/null >/dev/null 2>&1 &
 PID=$!
+registrar "$PID"
 hasta test -s "$A/listo"
 rmdir "$CARPETA"
 hasta cwd_es "$PID" "$CARPETA (deleted)"
@@ -210,6 +247,7 @@ afirmar "precondición del test: el servidor escucha y su carpeta fue borrada" c
 correr --scope "$A"
 afirmar "el script existe y es ejecutable" existe
 afirmar "aparece con su PID" grep -qE "^[[:space:]]*• PID $PID " <<<"$SALIDA"
+afirmar "la RSS de la fila es la VmRSS del proceso (±1 MB)" rss_ok "$PID"
 afirmar "sigue vivo" vivo "$PID"
 fin_caso "lista un proceso que escucha en un socket TCP en carpeta borrada"
 
@@ -219,16 +257,18 @@ lanzar_borrado "$A"
 CARPETA_B="$A/propia"
 mkdir "$CARPETA_B"
 # un bash con la carpeta borrada, dentro del alcance, que corre el script: él es la ascendencia
-bash -c 'cd "$1" && rmdir "$1" && echo $$ >"$3" && "$2" --scope "$4" >"$5" 2>&1' \
-  _ "$CARPETA_B" "$SCRIPT" "$A/padre.pid" "$A" "$A/salida.txt" </dev/null >/dev/null 2>&1
+bash -c 'cd "$1" && rmdir "$1" && echo $$ >"$3" && { "$2" --scope "$4" >"$5" 2>&1 & echo $! >"$6"; wait; }' \
+  _ "$CARPETA_B" "$SCRIPT" "$A/padre.pid" "$A" "$A/salida.txt" "$A/script.pid" </dev/null >/dev/null 2>&1
 SALIDA="$(sed -E 's/\x1b\[[0-9;]*m//g' "$A/salida.txt" 2>/dev/null)"
 PADRE="$(cat "$A/padre.pid" 2>/dev/null)"
+SPID="$(cat "$A/script.pid" 2>/dev/null)"
 afirmar "precondición del test: el script existe" existe
 afirmar "precondición del test: se anotó el PID del padre" test -n "$PADRE"
 afirmar "lista el proceso ajeno de control" grep -qE "^[[:space:]]*• PID $PID " <<<"$SALIDA"
 afirmar "no lista a su padre" no grep -qE "^[[:space:]]*• PID ${PADRE:-0} " <<<"$SALIDA"
 afirmar "no se lista a sí mismo" no grep -q "CMD .*list-deleted-cwd" <<<"$SALIDA"
 afirmar "informa un solo proceso" grep -qE "Found 1 process\(es\)" <<<"$SALIDA"
+afirmar "ninguna fila es el script ni un hijo suyo (auxiliares)" no grep -qE "^[[:space:]]*• PID ${SPID:-0} |PPID ${SPID:-0}  " <<<"$SALIDA"
 fin_caso "con cwd borrado dentro del alcance, no se lista a sí mismo ni a su padre"
 
 # ── 7. fuera de --scope ─────────────────────────────────────────────────────
@@ -247,6 +287,7 @@ A="$(nuevo_alcance)"
 bash -c 'for i in $(seq 300); do ( mkdir -p "$1/v$i"; cd "$1/v$i" && rmdir "$1/v$i"; sleep 0.1 ) & sleep 0.01; done; wait' \
   _ "$A" </dev/null >/dev/null 2>&1 &
 BUCLE=$!
+registrar "$BUCLE"
 afirmar "el script existe y es ejecutable" existe
 for _ in $(seq 15); do
   correr --scope "$A"
@@ -265,6 +306,7 @@ mkdir "$CARPETA"
 NOMBRE="$(printf 'a\nb\001c')"
 bash -c 'cd "$1" && exec -a "$2" sleep 120' _ "$CARPETA" "$NOMBRE" </dev/null >/dev/null 2>&1 &
 PID=$!
+registrar "$PID"
 hasta cwd_es "$PID" "$CARPETA"
 rmdir "$CARPETA"
 hasta cwd_es "$PID" "$CARPETA (deleted)"
@@ -275,6 +317,24 @@ afirmar "los bytes de control salen como ?" grep -qF "a?b?c" <<<"$(fila "$PID")"
 afirmar "ninguna línea suelta con el resto del comando" no grep -qE '^b' <<<"$SALIDA"
 afirmar "sin bytes de control en la salida" no grep -q "$(printf '\001')" <<<"$SALIDA"
 fin_caso 'un comando con saltos de línea produce una sola fila, con "?" en lugar de los bytes de control'
+
+# ── 9b. nombre de comando (comm) con salto de línea: una fila ───────────────
+A="$(nuevo_alcance)"
+CARPETA="$A/trabajo"
+mkdir "$CARPETA"
+EJECUTABLE="$A/$(printf 'a\nb')"
+cp "$(command -v sleep)" "$EJECUTABLE"
+bash -c 'cd "$1" && exec "$2" 120' _ "$CARPETA" "$EJECUTABLE" </dev/null >/dev/null 2>&1 &
+PID=$!
+registrar "$PID"
+hasta cwd_es "$PID" "$CARPETA"
+rmdir "$CARPETA"
+hasta cwd_es "$PID" "$CARPETA (deleted)"
+correr --scope "$A"
+afirmar "el script existe y es ejecutable" existe
+afirmar "aparece con su PID" test "$(fila "$PID" | wc -l)" = 1
+afirmar "el nombre sale con ? en lugar del salto de línea" grep -qF "a?b" <<<"$(fila "$PID")"
+fin_caso "un proceso cuyo nombre de comando (comm) lleva un salto de línea aparece en una sola fila"
 
 # ── 10. --kill no existe y no mata ──────────────────────────────────────────
 A="$(nuevo_alcance)"
@@ -324,12 +384,23 @@ mkdir "$CARPETA"
 FORJADO="$(printf 'x\n⚠ Found 777 process(es), RSS 99999 MB total:')"
 bash -c 'cd "$1" && exec -a "$2" sleep 120' _ "$CARPETA" "$FORJADO" </dev/null >/dev/null 2>&1 &
 PID=$!
+registrar "$PID"
 hasta cwd_es "$PID" "$CARPETA"
 rmdir "$CARPETA"
 hasta cwd_es "$PID" "$CARPETA (deleted)"
+correr
+ANTES="$(resumen "$SALIDA")"
 seccion_health
+correr
+DESPUES="$(resumen "$SALIDA")"
+seccion_health_texto="$(cat "$TMP/seccion.txt")"
+SALIDA="$seccion_health_texto"
+EN_AVISO="$(resumen "$SALIDA")"
 afirmar "precondición del test: existe la sección" grep -q "Deleted-cwd processes" <<<"$SALIDA"
-afirmar "el aviso remite al script nuevo (cuenta el proceso real)" grep -qF "scripts/list-deleted-cwd.sh" <<<"$SALIDA"
+afirmar "precondición del test: el script resume al menos el proceso de prueba" test -n "$ANTES"
+afirmar "el conteo y la RSS del aviso son los del resumen del script" \
+  test -n "$EN_AVISO" -a \( "$EN_AVISO" = "$ANTES" -o "$EN_AVISO" = "$DESPUES" \)
+afirmar "el aviso remite al script nuevo" grep -qF "scripts/list-deleted-cwd.sh" <<<"$SALIDA"
 afirmar "no toma el texto forjado por resumen" no grep -qE "777 process|99999 MB" <<<"$SALIDA"
 afirmar "no mata el proceso" vivo "$PID"
 fin_caso "health-check no toma por resumen un texto forjado en el comando de un proceso"
