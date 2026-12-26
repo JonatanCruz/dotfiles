@@ -32,7 +32,8 @@ BUCLE=""
 inicio() {
   local linea
   local -a f=()
-  { read -r linea <"/proc/$1/stat"; } 2>/dev/null || return 1
+  # entero: el nombre del comando puede traer saltos de línea
+  linea="$(cat "/proc/$1/stat" 2>/dev/null)" || return 1
   read -r -a f <<<"${linea##*) }"
   echo "${f[19]:-}"
 }
@@ -340,13 +341,17 @@ A="$(nuevo_alcance)"
 CARPETA="$A/trabajo"
 mkdir "$CARPETA"
 EJECUTABLE="$A/$(printf 'a\nb')"
-cp "$(command -v sleep)" "$EJECUTABLE"
-bash -c 'cd "$1" && exec "$2" 120' _ "$CARPETA" "$EJECUTABLE" </dev/null >/dev/null 2>&1 &
+# bash, no sleep: coreutils puede ser multicall y salir al no reconocer su nombre.
+cp "$(command -v bash)" "$EJECUTABLE"
+bash -c 'cd "$1" && exec "$2" -c "sleep 120; :"' _ "$CARPETA" "$EJECUTABLE" </dev/null >/dev/null 2>&1 &
 PID=$!
 registrar "$PID"
 hasta cwd_es "$PID" "$CARPETA"
 rmdir "$CARPETA"
 hasta cwd_es "$PID" "$CARPETA (deleted)"
+comm_con_salto() { [ "$(grep -c '' "/proc/$1/comm" 2>/dev/null)" = 2 ]; }
+afirmar "montaje: el proceso vive" vivo "$PID"
+afirmar "montaje: su comm lleva un salto de línea" comm_con_salto "$PID"
 correr --scope "$A"
 afirmar "el script existe y es ejecutable" existe
 afirmar "aparece con su PID" test "$(fila "$PID" | wc -l)" = 1
