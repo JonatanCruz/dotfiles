@@ -21,6 +21,8 @@ nvim/.config/nvim/
 │   │   ├── icons.lua       # Iconos centralizados
 │   │   └── colors.lua      # Helpers de colores
 │   │
+│   ├── snippets/           # Snippets de LuaSnip por lenguaje
+│   │
 │   └── plugins/            # Plugins organizados por categoría
 │       ├── colorscheme.lua
 │       ├── ui/            # Interfaz de usuario
@@ -28,7 +30,9 @@ nvim/.config/nvim/
 │       ├── coding/        # Autocompletado
 │       ├── lsp/           # LSP y diagnósticos
 │       ├── git/           # Herramientas Git
-│       └── tools/         # Herramientas generales
+│       ├── tools/         # Herramientas generales
+│       ├── debug/         # Depuración (DAP)
+│       └── test/          # Tests (neotest)
 ```
 
 ## ➕ Agregar un Nuevo Plugin
@@ -42,7 +46,9 @@ Coloca el plugin en la categoría apropiada:
 - **coding/** - Autocompletado y snippets
 - **lsp/** - LSP, diagnósticos, linting
 - **git/** - Herramientas Git
-- **tools/** - Telescope, terminal, etc.
+- **tools/** - Telescope, símbolos, sesiones, etc.
+- **debug/** - Depuración (DAP)
+- **test/** - Ejecución de tests
 
 ### 2. Crear el Archivo del Plugin
 
@@ -111,7 +117,7 @@ local constants = require("config.constants")
 
 -- Usar configuraciones compartidas
 border = constants.borders.style
-timeout = constants.ui.timeout
+timeout = constants.formatting.timeout_ms
 ```
 
 ### 4. Documentar el Plugin

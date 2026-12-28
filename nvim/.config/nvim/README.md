@@ -5,9 +5,9 @@
 ## Quick Reference
 
 - **Config Path**: `~/.config/nvim/`
-- **Documentation**: [docs/services/nvim.md](../../docs/services/nvim.md)
+- **Documentation**: [docs/services/nvim.md](../../../docs/services/nvim.md)
 - **Architecture**: Modular structure with utils, constants, and categorized plugins
-- **Key Features**: Lazy.nvim, Mason LSP, Telescope, LazyGit, nvim-cmp, Supermaven AI
+- **Key Features**: Lazy.nvim, Mason LSP, Telescope, LazyGit, nvim-cmp
 - **Theme**: Catppuccin Mocha with centralized transparency system
 
 ## Structure
@@ -17,9 +17,10 @@ nvim/.config/nvim/
 ├── init.lua                # Entry point
 ├── lua/
 │   ├── config/             # Core configuration (options, keymaps, autocmds)
+│   ├── snippets/           # LuaSnip snippets per language
 │   ├── utils/              # Shared utilities (icons, colors, transparency)
-│   └── plugins/            # Categorized plugins (ui/, editor/, coding/, lsp/, git/, tools/)
-└── docs/                   # Architecture and contribution guides
+│   └── plugins/            # Categorized plugins (ui/, editor/, coding/, lsp/, git/, tools/, debug/, test/)
+└── docs/                   # Contribution and snippet guides
 ```
 
 ## Quick Start
@@ -37,4 +38,4 @@ nvim
 :Mason        # Install LSP servers
 ```
 
-For complete documentation, see [docs/services/nvim.md](../../docs/services/nvim.md)
+For complete documentation, see [docs/services/nvim.md](../../../docs/services/nvim.md)
