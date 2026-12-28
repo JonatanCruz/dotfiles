@@ -32,7 +32,7 @@ nvim/.config/nvim/
         ├── ui/                     # Interfaz: statusline, bufferline, tree, etc.
         ├── editor/                 # Edición: autopairs, comments, treesitter, formateo
         ├── coding/                 # Autocompletado: nvim-cmp + LuaSnip
-        ├── lsp/                    # LSP extras: diagnósticos, neodev
+        ├── lsp/                    # LSP extras: diagnósticos, linting, lazydev
         ├── git/                    # Git: lazygit, diffview, gitsigns
         ├── debug/                  # DAP: nvim-dap, dap-ui, virtual text
         ├── test/                   # Testing: neotest (Jest + Vitest)
@@ -96,7 +96,7 @@ Para agregar un servidor, añadir su nombre a `lsp_servers.lua` y reiniciar Neov
 | `lukas-reineke/indent-blankline.nvim` | Guias de indentacion |
 | `goolord/alpha-nvim` | Dashboard de inicio |
 | `b0o/incline.nvim` | Nombres de archivo flotantes por ventana |
-| `norcalli/nvim-colorizer.lua` | Preview de colores hex/rgb inline |
+| `NvChad/nvim-colorizer.lua` | Preview de colores hex/rgb inline |
 | `amrbashir/nvim-docs-view` | Panel de documentacion LSP persistente |
 | `folke/zen-mode.nvim` | Modo Zen para enfoque total |
 | `folke/todo-comments.nvim` | Resaltado y busqueda de `TODO`, `FIXME`, etc. |
@@ -105,13 +105,13 @@ Para agregar un servidor, añadir su nombre a `lsp_servers.lua` y reiniciar Neov
 
 | Plugin | Descripcion |
 |---|---|
-| `williamboman/mason.nvim` | Gestor de LSP servers, linters y formatters |
-| `williamboman/mason-lspconfig.nvim` | Puente entre Mason y nvim-lspconfig |
+| `mason-org/mason.nvim` | Gestor de LSP servers, linters y formatters |
+| `mason-org/mason-lspconfig.nvim` | Puente entre Mason y nvim-lspconfig |
 | `neovim/nvim-lspconfig` | Configuracion de servidores LSP |
 | `folke/trouble.nvim` | UI mejorada para diagnosticos, referencias y quickfix |
 | `kosayoda/nvim-lightbulb` | Indicador de code actions disponibles |
 | `rachartier/tiny-inline-diagnostic.nvim` | Diagnosticos inline minimalistas |
-| `folke/neodev.nvim` | Tipos Lua para la API de Neovim |
+| `folke/lazydev.nvim` | Tipos Lua para la API de Neovim |
 
 ### Edicion
 
@@ -119,7 +119,7 @@ Para agregar un servidor, añadir su nombre a `lsp_servers.lua` y reiniciar Neov
 |---|---|
 | `windwp/nvim-autopairs` | Cierre automatico de pares (`()`, `{}`, `[]`) |
 | (nativo, sin plugin) | Comentarios con `gcc` / `gc` (nvim 0.10+) y `<leader>/`; no hay comentario de bloque (`gb`/`gbc`) |
-| `nvim-treesitter/nvim-treesitter` | Parsing, resaltado sintactico y textobjects |
+| `nvim-treesitter/nvim-treesitter` | Instalacion de parsers; el resaltado lo arranca Neovim de forma nativa |
 | `stevearc/conform.nvim` | Formateo automatico al guardar |
 | `mfussenegger/nvim-lint` | Linting asincrono |
 | `rmagatti/goto-preview` | Preview de definicion en ventana flotante |
@@ -556,6 +556,6 @@ nvim  # lazy.nvim y los plugins se reinstalan automaticamente
 - [Neovim](https://neovim.io/)
 - [lazy.nvim](https://github.com/folke/lazy.nvim)
 - [Catppuccin para Neovim](https://github.com/catppuccin/nvim)
-- [Mason.nvim](https://github.com/williamboman/mason.nvim)
+- [Mason.nvim](https://github.com/mason-org/mason.nvim)
 - [nvim-dap](https://github.com/mfussenegger/nvim-dap)
 - [neotest](https://github.com/nvim-neotest/neotest)
