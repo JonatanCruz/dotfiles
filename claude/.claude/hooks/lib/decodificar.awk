@@ -20,8 +20,16 @@ function ocupa(n) { bytes += n; if (bytes > MAX_BYTES) exit 3 }
 
 # ── Comodines citados ────────────────────────────────────────────────────────
 # Uno citado, escapado, en un comentario o en un heredoc no lo expande el shell que
-# corre el comando: `*`, `?` y `[` se cambian por \035, \034 y \033.
+# corre el comando: `*`, `?` y `[` se cambian por \035, \034 y \033. Uno escapado fuera
+# de comillas (`--include=\*.env`) lo escribe quien quiere que lo lea el programa: queda en
+# \003, \002 o \001 hasta que comodines() ve si la palabra lleva `.env` escrito.
 function marca(t) { gsub(/\*/, "\035", t); gsub(/\?/, "\034", t); gsub(/\[/, "\033", t); return t }
+function marca_escape(c) { return c == "*" ? "\003" : (c == "?" ? "\002" : (c == "[" ? "\001" : c)) }
+# Con activo=1 vuelven a ser comodines; si no, quedan como citados.
+function resuelve_escape(t, activo) {
+  gsub(/\003/, activo ? "*" : "\035", t); gsub(/\002/, activo ? "?" : "\034", t); gsub(/\001/, activo ? "[" : "\033", t)
+  return t
+}
 # ¿Lleva `.env` escrito? Dentro de una clase `[…]` son letras sueltas, no el nombre.
 function escrito(t) {
   if (!index(t, "env")) return 0
@@ -35,12 +43,15 @@ function neutro(t,   out, pal) {
   out = ""
   while (match(t, /^[ \t\n=:,<>();&|`]+|^[^ \t\n=:,<>();&|`]+/)) {
     pal = substr(t, 1, RLENGTH); t = substr(t, RLENGTH + 1)
-    if (!escrito(pal)) { pal = marca(pal); gsub(/[\033-\035]/, "^", pal) }
+    if (!escrito(pal)) { pal = marca(pal); gsub(/[\001-\003\033-\035]/, "^", pal) }
     out = out pal
   }
   return out
 }
-function sin_marca(t) { gsub(/\035/, "*", t); gsub(/\034/, "?", t); gsub(/\033/, "[", t); return t }
+function sin_marca(t) {
+  if (t !~ /[\001-\003\033-\035]/) return t
+  gsub(/[\003\035]/, "*", t); gsub(/[\002\034]/, "?", t); gsub(/[\001\033]/, "[", t); return t
+}
 
 # Posición de la línea que cierra un heredoc cuyo cuerpo empieza en p; 0 si no está.
 function cierre(s, p, delim,   largo, linea) {
@@ -100,7 +111,7 @@ function marcar(s,   out, q, i, n, c, resto, delim, nd, k, p, largo, suelto, dol
     if (!match(resto, q == "" ? "[\\\\'\"#<\n{}[)]" : "[\\\\'\"]")) { out = out (q == "" ? resto : marca(resto)); i += 256; continue }
     c = substr(resto, 1, RSTART - 1); out = out (q == "" ? c : marca(c)); i += RSTART - 1; j += RSTART - 1
     c = substr(v, j, 1)
-    if (c == "\\" && q != "'") { out = out c marca(substr(v, j + 1, 1)); i += 2; suelto = i; continue }
+    if (c == "\\" && q != "'") { resto = substr(v, j + 1, 1); out = out c (q == "" ? marca_escape(resto) : marca(resto)); i += 2; suelto = i; continue }
     if (q != "") {
       if (c == (q == "$" ? "'" : q)) q = ""
       out = out c; i++; continue
@@ -328,6 +339,11 @@ function casa(g, obj, abierto,   n, i, j, largo, c, cl, clase, hay, punto, ok) {
   # Casi siempre basta el primer carácter: miles de comodines caben en el tope.
   c = substr(g, 1, 1)
   if (c != substr(obj, 1, 1) && c != "*" && c != "?" && c != "[") return 0
+  # Y si no, lo que sigue al último comodín, que tiene que ser el final del nombre.
+  if (!abierto) {
+    if (g != de_final) { de_final = g; match(g, /[^]*?\[]*$/); final = substr(g, RSTART) }
+    if (length(final) > largo || substr(obj, largo - length(final) + 1) != final) return 0
+  }
   for (j = 0; j <= largo; j++) est[j] = (j == 0)
   for (i = 1; i <= n && hay; i++) {
     c = substr(g, i, 1); clase = 0; gasta(1)
@@ -396,13 +412,13 @@ function puede_dar(ruta,   n, p, k, a, b) {
   return 0
 }
 function comodines(w, letra,   out, cl, n, k, trozo) {
-  if (w !~ /[*?\[\033-\035]/ || index(w, "\037")) return
+  if (w !~ /[*?\[\001-\003\033-\035]/ || index(w, "\037")) return
   # `${f%.*}` recorta una variable; no es una ruta.
   gsub(/\$\{[A-Za-z0-9_@*!]+[%#\/][^{}]*\}/, "$", w)
-  gsub(/[\[\033][:=.][^]\/]*[:=.]\]/, "\005", w)
+  gsub(/[\[\001\033][:=.][^]\/]*[:=.]\]/, "\005", w)
   # Un separador dentro de una clase no parte la palabra.
   out = ""
-  while (match(w, /[\[\033][^]\/]+\]/)) {
+  while (match(w, /[\[\001\033][^]\/]+\]/)) {
     gasta(1)
     cl = substr(w, RSTART, RLENGTH); gsub(/[=:,<>();&|`]/, "\006", cl)
     out = out substr(w, 1, RSTART - 1) cl; w = substr(w, RSTART + RLENGTH)
@@ -410,11 +426,17 @@ function comodines(w, letra,   out, cl, n, k, trozo) {
   w = out w; gsub(/[=:,]/, "\007&", w)
   n = split(w, trozo, /[=:,<>();&|`]+/)
   for (k = 1; k <= n; k++) {
+    if (trozo[k] ~ /[\001-\003]/) trozo[k] = resuelve_escape(trozo[k], escrito(trozo[k]))
     # Seguido de `=`, `:` o `,` queda a mitad de una palabra y no es el final de un nombre
     # (`s/.*=//`). Con `.env` escrito, citado, o si no se sabe qué está citado, cuenta:
     # `open(".en*", "r")`.
     if (sub(/\007$/, "", trozo[k]) && !DESFASE && trozo[k] !~ /[\033-\035]/ && !escrito(trozo[k])) continue
     if (puede_dar(trozo[k])) print letra (DA == "" ? sin_marca(trozo[k]) : DA)
+    # Pegado a una opción corta: `-g*.env`, `-uug.env*`.
+    else if (trozo[k] ~ /^-[A-Za-z]+[^A-Za-z]/ && escrito(trozo[k])) {
+      sub(/^-[A-Za-z]+/, "", trozo[k])
+      if (puede_dar(trozo[k])) print letra (DA == "" ? sin_marca(trozo[k]) : DA)
+    }
   }
 }
 
@@ -429,7 +451,7 @@ BEGIN {
 }
 { s = s (NR > 1 ? " " : "") $0 }
 END {
-  gsub(/[\033-\036]/, " ", s)
+  gsub(/[\001-\003\033-\036]/, " ", s)
   if (!prosa) s = marcar(s)
   s = escapes(s)
   # `\n` y `\t` son letras fuera de `$'…'` y separan palabras dentro.
