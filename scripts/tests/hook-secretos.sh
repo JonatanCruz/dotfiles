@@ -429,6 +429,16 @@ CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$PROYECTO" probar 0 'mycli secret lis
 for h in head jq git grep sed tr wc; do
   CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$PROYECTO" probar_muertes "$h" 'mycli secret reveal x'
 done
+# Que no haya tabla no es un fallo: fuera de un repo, sin hooks.json o con uno ilegible
+# quedan los valores por defecto.
+mkdir -p "$D/sin-repo" "$D/sin-tabla" "$D/ilegible/.claude"
+git -C "$D/sin-tabla" init -q
+git -C "$D/ilegible" init -q
+echo '{' >"$D/ilegible/.claude/hooks.json"
+for d in sin-repo sin-tabla ilegible; do
+  CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$D/$d" probar 0 'ls'
+  CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$D/$d" probar 2 'op read op://a/b/c'
+done
 if [ "$llamadas" -gt 0 ]; then ok=$((ok + 1)); else
   mal=$((mal + 1)); echo '✗ los envoltorios no recibieron ninguna llamada'; fi
 
