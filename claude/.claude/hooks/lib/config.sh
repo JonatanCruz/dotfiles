@@ -93,8 +93,10 @@ _config_leer_raiz() {
   local dir="${1:-${CLAUDE_PROJECT_DIR:-$PWD}}"
   [ -d "$dir" ] || return 0
   git -C "$dir" rev-parse --show-toplevel 2>/dev/null
-  # 128: no es un repo que git acepte. 127: no hay git.
-  case "$?" in 0 | 127 | 128) return 0 ;; *) return 1 ;; esac
+  # Un error propio de git (128, no es un repo; 127, no hay git; 1, 126…) no da raíz ni
+  # impide trabajar. De 130 a 192 lo mató una señal. 129 es su error de uso y también
+  # SIGHUP: cuenta como error de uso, porque un SIGHUP alcanza también al hook.
+  case "$?" in 1[3-8][0-9] | 19[0-2]) return 1 ;; *) return 0 ;; esac
 }
 config_raiz() { _config_leer_raiz "${1:-}" || true; }
 
