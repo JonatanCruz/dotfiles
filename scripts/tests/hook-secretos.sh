@@ -319,7 +319,7 @@ probar 0 $'kubectl get secrets\naws secretsmanager list-secrets'
 # Llaves de un dict de python.
 probar 0 $'python3 - <<\'PY\'\nimport json\nd={\'pedidos\':3,\'almacen\':2}\nprint(json.dumps(d), \'/tmp/x/datos.json\')\nPY'
 # Negritas de markdown tras un punto: `.**` no es un comodín de archivos ocultos.
-probar 0 $'cat > notas.md <<\'EOF\'\n**Listo.** Falta el folio.\nEOF'
+probar 0 $'cat >> notas.md <<\'EOF\'\n**Listo (con folio).** Falta el aviso.\nEOF'
 
 # ── Tamaño máximo medido y fallo cerrado, con su motivo ─────────────────────
 # probar_motivo <exit> <regex del stderr> <comando> <programa que recibe el JSON…>
