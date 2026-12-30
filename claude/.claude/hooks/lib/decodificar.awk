@@ -28,13 +28,14 @@ function escrito(t) {
   t = sin_marca(t); gsub(/[\\"\047]/, "", t); gsub(/\[[^]]*\]/, "%", t)
   return index(t, ".env") > 0
 }
-# Nadie expande un patrón de `[[ ]]` o de `case`: sus comodines quedan en `%`, salvo los
-# de una palabra con `.env` escrito, que busca esos archivos. El largo no cambia.
+# Nadie expande un patrón de `[[ ]]` o de `case`: sus comodines quedan en `^`, salvo los
+# de una palabra con `.env` escrito, que busca esos archivos. Con `^` delante, `.key` no
+# es un archivo (ANTES_KEY en el hook). El largo no cambia.
 function neutro(t,   out, pal) {
   out = ""
   while (match(t, /^[ \t\n=:,<>();&|`]+|^[^ \t\n=:,<>();&|`]+/)) {
     pal = substr(t, 1, RLENGTH); t = substr(t, RLENGTH + 1)
-    if (!escrito(pal)) { pal = marca(pal); gsub(/[\033-\035]/, "%", pal) }
+    if (!escrito(pal)) { pal = marca(pal); gsub(/[\033-\035]/, "^", pal) }
     out = out pal
   }
   return out
