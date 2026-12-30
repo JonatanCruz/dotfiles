@@ -15,11 +15,13 @@
 # BLOQUEA. Sólo se exime un caso estrecho: un único comando simple de una lista
 # corta que no expone contenido (ls, stat, test, [, chmod, chown, touch,
 # ssh-add, wc, rm, find que sólo busca, y ssh con la ruta SÓLO como valor de -i),
-# sin redirecciones, sustituciones, pipes, `;`, `&`, backslashes ni `$'`.
+# sin redirecciones, sustituciones, pipes, `;`, `&`, backslashes ni `$'`. Las
+# opciones que quitan la exención a find y ssh se buscan también decodificadas.
 #
 # Lo único que se tolera como texto es un string entrecomillado de VARIAS
 # palabras en un mensaje de `git commit`/`git tag` (`git commit -m "no leer
-# .env"`), y sólo sin sustituciones, pipes, redirecciones ni encadenamiento. En
+# .env"`), y sólo sin sustituciones, pipes, redirecciones, encadenamiento ni
+# -F/--file, cuyo valor es un archivo que git lee. En
 # cualquier otro comando el texto entrecomillado cuenta: una lista de intérpretes
 # que "podrían ejecutarlo" nunca está completa (sudo, timeout, nohup, find -exec…).
 # Las llaves públicas (.pub) y las plantillas (.env.example) no son secretos.
@@ -403,9 +405,11 @@ normal_citado="$normal"
 normal="$(printf '%s' "$normal" | tr '\035\034\033' '()`')" \
   || fallo_cerrado "tr no pudo normalizar el comando"
 commit_simple=0
+# El archivo de -F/--file no es prosa: con él no hay mensaje que eximir.
+ARCHIVO_RE='[[:space:]](-[aeinopqsvz]*F|--fil)'
 if [[ "$original" =~ ^[[:space:]]*git[[:space:]]+(commit|tag)([[:space:]]|$) ]] \
    && ! [[ "$original" =~ $SIMPLE_RE ]] && [[ "$original" != *$'\n'* ]] \
-   && [[ "$original" != *\\* ]]; then
+   && [[ "$original" != *\\* ]] && ! [[ "$normal" =~ $ARCHIVO_RE ]]; then
   commit_simple=1
 else
   normal="$(printf '%s' "$normal" | tr '\037\036' ' ;')" \
@@ -512,7 +516,10 @@ esac
 
 read -r -a palabras <<<"$normal" || fallo_cerrado "no se pudo partir el comando en palabras"
 ejecutable="${palabras[0]:-}"
-opciones=" ${palabras[*]} "
+# Las opciones de find y ssh se buscan también en el comando decodificado: unas llaves o
+# un `$"…"` arman `-exec` u `-o` sin escribirlos.
+opciones=" ${palabras[*]} $texto_decodificado "
+opciones="${opciones//$'\n'/ }"
 case "${ejecutable##*/}" in
   # wc cuenta líneas/bytes: dice el tamaño, no el contenido. rm borra sin leer.
   ls | stat | test | '[' | chmod | chown | touch | ssh-add | wc | rm) exit 0 ;;
