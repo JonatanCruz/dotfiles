@@ -324,18 +324,21 @@ probar 0 $'cat >> notas.md <<\'EOF\'\n**Listo (con folio).** Falta el aviso.\nEO
 # ── Tamaño máximo medido y fallo cerrado, con su motivo ─────────────────────
 # probar_motivo <exit> <regex del stderr> <comando> <programa que recibe el JSON…>
 # El código solo no basta: bin/guardia también sale 2 cuando el hook se pasa del
-# tope, y un 2 por otra razón ocultaría el defecto.
+# tope, y un 2 por otra razón ocultaría el defecto. El tiempo se mide aquí porque
+# guardia no pone tope donde no hay `timeout` ni `gtimeout`. SECONDS cuenta segundos
+# enteros: 4.5 s pueden verse como 5.
 probar_motivo() {
-  local esperado="$1" patron="$2" comando="$3" motivo rc
+  local esperado="$1" patron="$2" comando="$3" motivo rc inicio=$SECONDS tardo
   shift 3
   motivo="$(jq -nc --arg c "$comando" '{tool_name:"Bash",tool_input:{command:$c}}' | "$@" 2>&1 >/dev/null)"
   rc=$?
-  if [ "$rc" = "$esperado" ] && [[ "$motivo" =~ $patron ]]; then
+  tardo=$((SECONDS - inicio))
+  if [ "$rc" = "$esperado" ] && [[ "$motivo" =~ $patron ]] && [ "$tardo" -le 5 ]; then
     ok=$((ok + 1))
   else
     mal=$((mal + 1))
-    printf '✗ esperado=%s /%s/ obtenido=%s :: %q… :: %s\n' \
-      "$esperado" "$patron" "$rc" "${comando:0:60}" "${motivo%%$'\n'*}"
+    printf '✗ esperado=%s /%s/ obtenido=%s en %s s :: %q… :: %s\n' \
+      "$esperado" "$patron" "$rc" "$tardo" "${comando:0:60}" "${motivo%%$'\n'*}"
   fi
 }
 # El tope es el de guardia por defecto, el mismo con el que corre en una sesión.
@@ -343,10 +346,10 @@ CON_TOPE=(env -u GUARDIA_TOPE bash "$RAIZ/claude/.claude/hooks/bin/guardia" cerr
 
 # 3240 palabras: `ls` y 3239 archivos, 25.9 KB.
 palabras_max="ls$(printf ' %04d.ts' $(seq 3239))"
-probar_motivo 0 '' "$palabras_max" "${CON_TOPE[@]}"
+probar_motivo 0 '^$' "$palabras_max" "${CON_TOPE[@]}"
 # 721 líneas, 26.7 KB.
 lineas_max="$(printf 'echo "renglon %04d del pedido nuevo"\n' $(seq 721))"
-probar_motivo 0 '' "$lineas_max" "${CON_TOPE[@]}"
+probar_motivo 0 '^$' "$lineas_max" "${CON_TOPE[@]}"
 # El mismo comando largo con una lectura al final bloquea por la ruta, no por tiempo.
 probar_motivo 2 'nombra .*\.env' "$palabras_max; cat .env" "${CON_TOPE[@]}"
 
@@ -369,9 +372,9 @@ mv "$D/dueno-real.json" "$D/etc/claude-hooks/dueno.json"
 HOOK="$D/usuario/no-filtrar-secretos.sh"
 probar 0 "$GCP" # el archivo del dueño está activo
 CON_DUENO=(env -u GUARDIA_TOPE bash "$RAIZ/claude/.claude/hooks/bin/guardia" cerrado "$HOOK")
-probar_motivo 0 '' "$(awk 'BEGIN { printf "ls"; for (i = 1; i <= 3239; i++) printf " a{b}" }')" "${CON_DUENO[@]}"
+probar_motivo 0 '^$' "$(awk 'BEGIN { printf "ls"; for (i = 1; i <= 3239; i++) printf " a{b}" }')" "${CON_DUENO[@]}"
 # shellcheck disable=SC2016  # las ${…} son texto del heredoc
-probar_motivo 0 '' "$(awk 'BEGIN { print "python3 - <<\047PY\047"; for (i = 1; i <= 721; i++) printf "log(\"${a%d}-${b}\")\n", i; print "PY" }')" "${CON_DUENO[@]}"
+probar_motivo 0 '^$' "$(awk 'BEGIN { print "python3 - <<\047PY\047"; for (i = 1; i <= 721; i++) printf "log(\"${a%d}-${b}\")\n", i; print "PY" }')" "${CON_DUENO[@]}"
 HOOK="$HOOK_REAL"
 
 # ── Un comentario y un heredoc no esconden la línea siguiente ───────────────

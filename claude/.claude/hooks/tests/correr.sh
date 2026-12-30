@@ -20,6 +20,8 @@ MEM="${CLAUDE_MEMORY_DIR:-$HOME/.claude/projects/$(printf '%s' "$PWD" | tr '/.' 
 cd "$(dirname "$0")" || exit 1
 filtro="${1:-}"
 total_p=0; total_f=0
+# Con jq y no con `date +%N`, que no existe en todos los BSD.
+ahora_ms() { jq -n 'now * 1000 | floor'; }
 
 # Los casos corren DENTRO de un repo de git hecho con fixtures/repo-casos: el
 # gate de búsqueda mide si un directorio contiene código, así que las rutas de
@@ -98,11 +100,11 @@ for casos in casos-*.txt; do
     cmd="${cmd//@REPO@/$REPO_CASOS}"
     cmd="${cmd//@UID@/$UID}"
     payload_caso=$(jq -nc --arg c "$cmd" --arg d "$REPO_CASOS" '{tool_input:{command:$c},cwd:$d}')
-    t0=$(date +%s%N)
+    [ -z "${CORRER_TIEMPOS:-}" ] || t0="$(ahora_ms)"
     real=$(printf '%s' "$payload_caso" \
       | HOME="$HOME_CASOS" CLAUDE_PROJECT_DIR="$REPO_CASOS" bash "$hook" >/dev/null 2>&1; echo $?)
     # CORRER_TIEMPOS=<archivo>: anota los ms que tardó el hook en cada caso.
-    [ -n "${CORRER_TIEMPOS:-}" ] && echo $((($(date +%s%N) - t0) / 1000000)) >>"$CORRER_TIEMPOS"
+    [ -n "${CORRER_TIEMPOS:-}" ] && echo $(($(ahora_ms) - t0)) >>"$CORRER_TIEMPOS"
     if [ "$real" = "$esperado" ]; then
       p=$((p+1))
     else
@@ -122,6 +124,12 @@ for casos in casos-*.txt; do
   fi
   total_p=$((total_p+p)); total_f=$((total_f+f))
 done
+
+# Un filtro que no corresponde a ningún archivo de casos tampoco es un éxito.
+if [ $((total_p+total_f)) -eq 0 ]; then
+  printf '  ❌ CERO casos para «%s»\n' "$filtro"
+  total_f=1
+fi
 
 printf '\n──────────────\nTOTAL: %s pasan, %s fallan\n' "$total_p" "$total_f"
 
