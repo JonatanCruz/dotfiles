@@ -403,12 +403,15 @@ function comodines(w, letra,   out, cl, n, k, trozo) {
 }
 
 BEGIN {
+  # Por palabras: el awk de BSD reserva el tamaño del registro más largo cada vez que usa
+  # un arreglo.
+  RS = " "
   ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
   # Presupuesto: cabe con margen en el tope de bin/guardia.
   MAX_COMBINACIONES = 10000; MAX_BYTES = 2000000; MAX_PASOS = 400000
   n_archivos = split(".env .env.local .env.dev .env.development .env.test .env.staging .env.prod .env.production .credentials.json", archivos, " ")
 }
-{ s = s (NR > 1 ? "\n" : "") $0 }
+{ s = s (NR > 1 ? " " : "") $0 }
 END {
   gsub(/[\033-\036]/, " ", s)
   if (!prosa) s = marcar(s)
