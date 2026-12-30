@@ -63,9 +63,12 @@ NR="[^[:space:]=<>:(,'\"${M}]"
 #     .credentials.json de Claude Code, y archivos .env.
 #   - De proyecto: lo que vive en un directorio secrets/, las llaves y
 #     certificados (.key .pem .p12 .pfx .jks), y los archivos cuyo NOMBRE dice
-#     credentials/password/passwd/secret y llevan extensión (un `grep password`
-#     busca la palabra; `db-password.txt` es el secreto).
-SECRETO="${INI}${NR}*(\.ssh/id_[A-Za-z0-9_.-]*|\.aws/credentials|\.gnupg/[^[:space:]${M}]*|secrets\.zsh|\.credentials\.json|claude-hooks/dueno\.json)|${INI}(${NR}*/)?\.env(\.[A-Za-z0-9_-]+)*(\$|[^A-Za-z0-9_.-])|${INI}${NR}*secrets/${NR}+|${INI}${NR}*\.(key|pem|p12|pfx|jks)(\$|[^A-Za-z0-9_.-])|${INI}${NR}*(credentials|password|passwd|secret)[^[:space:]/=<>:(,'\"${M}]*\.[A-Za-z0-9]+"
+#     credentials/password/passwd/secret y llevan extensión de dato
+#     (`db-password.txt` es el secreto; `secret.this` es un atributo).
+#   - `.key` exige un nombre delante: `.key`, `[.key]` y `.items[].key` son filtros.
+EXT_DATO='txt|json|csv|xml|ini|conf|cfg|properties|db|sqlite|bak|old|enc|gpg|asc|key|pem|p12|pfx|jks'
+ANTES_KEY="([^][:space:]=<>:(,'\"${M}[{+!^\\]|[^[[:space:]]\\])"
+SECRETO="${INI}${NR}*(\.ssh/id_[A-Za-z0-9_.-]*|\.aws/credentials|\.gnupg/[^[:space:]${M}]*|secrets\.zsh|\.credentials\.json|claude-hooks/dueno\.json)|${INI}(${NR}*/)?\.env(\.[A-Za-z0-9_-]+)*(\$|[^A-Za-z0-9_.-])|${INI}${NR}*secrets/${NR}+|${INI}${NR}*\.(pem|p12|pfx|jks)(\$|[^A-Za-z0-9_.-])|${INI}${NR}*${ANTES_KEY}\.key(\$|[^A-Za-z0-9_.-])|${INI}${NR}*(credentials|password|passwd|secret)[^[:space:]/=<>:(,'\"${M}]*\.(${EXT_DATO})(\$|[^A-Za-z0-9_.-])"
 # No son secretos: llaves públicas, plantillas de .env, y los casos versionados
 # de los propios hooks (tests/*.txt|md nombran rutas para probarlas).
 NO_SECRETO='\.pub$|\.env\.(example|sample|template|dist)$|(^|/)(tests?|__tests__)/[^/]*\.(txt|md)$'
