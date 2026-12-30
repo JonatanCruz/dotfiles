@@ -24,8 +24,8 @@
 # que "podrían ejecutarlo" nunca está completa (sudo, timeout, nohup, find -exec…).
 # Las llaves públicas (.pub) y las plantillas (.env.example) no son secretos.
 #
-# Bloquea por lo que el comando NOMBRA, no por su forma. Las rutas se buscan en dos
-# vistas: el comando normalizado como lo lee bash, y el decodificado por
+# Bloquea por lo que el comando NOMBRA, no por su forma. Las rutas y los CLIs se buscan
+# en dos vistas: el comando normalizado como lo lee bash, y el decodificado por
 # lib/decodificar.awk, que resuelve escapes, comillas, `$'…'`, `$"…"` y llaves, y
 # compara los comodines con los nombres protegidos sin tocar disco. Un nombre que sólo
 # aparece decodificado no tiene la exención del comando simple.
@@ -426,13 +426,14 @@ esac
 de_clase() { printf '%s\n' "$decodificado" | sed -n "s/^$1//p"; }
 texto_decodificado="$(de_clase T)" || fallo_cerrado "sed no pudo leer el comando decodificado"
 
-# CLIs de secretos: el texto citado cuenta partido en palabras y SIN
+# CLIs de secretos, en las dos vistas: el texto citado cuenta partido en palabras y SIN
 # cortes (un `(` o un `;` citados no separan comandos), salvo en el commit simple.
 if [ "$commit_simple" = 0 ]; then
   normal_citado="$(printf '%s' "$normal_citado" | tr '\037\036\035\034\033' '     ')" \
     || fallo_cerrado "tr no pudo normalizar el comando"
 fi
 vetar_clis "$normal_citado"
+vetar_clis "$texto_decodificado"
 
 # Una DIRECCIÓN de Terraform (`module.x["k"].google_secret_manager_secret.this`)
 # no es un archivo: tofu no la abre. La regla de "nombre con secret y extensión"
