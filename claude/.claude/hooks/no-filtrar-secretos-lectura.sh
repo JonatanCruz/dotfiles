@@ -24,6 +24,13 @@ payload="$(cat 2>/dev/null || true)"
 SECRETO='(^|/)\.env[^/]*$|(^|/)\.ssh(/|$)|\.aws/credentials$|(^|/)\.gnupg(/|$)|secrets\.zsh$|\.credentials\.json$|\.(pem|key)$|(credential|password)[^/]*\.(json|ya?ml|txt|csv|ini|cfg)$'
 NO_SECRETO='\.pub$|\.env\.(example|sample|template|dist)$'
 
+# Las rutas se comparan sin distinguir mayúsculas: `${v,,}` no existe en bash 3.2 y un
+# `tr` abriría un proceso por ruta.
+shopt -s nocasematch || {
+  echo "BLOQUEADO (no-filtrar-secretos-lectura): no se pudo activar la comparación sin mayúsculas." >&2
+  exit 2
+}
+
 if ! command -v jq >/dev/null 2>&1; then
   # Sin jq no se puede saber qué ruta se lee: falla cerrado si el payload nombra
   # algo parecido a un secreto, sin anclar al final de la cadena.
@@ -69,7 +76,6 @@ if [ -n "$glob" ]; then
   [ "$rc" -le 1 ] || bloquear_glob "no se pudo expandir (rg salió con $rc)."
   while IFS= read -r ruta; do
     [ -n "$ruta" ] || continue
-    ruta="${ruta,,}"
     [[ "$ruta" =~ $NO_SECRETO ]] && continue
     [[ "$ruta" =~ $SECRETO ]] && bloquear_glob "alcanza un archivo con secretos."
   done <<<"$expandidos"
@@ -78,8 +84,8 @@ fi
 herramienta="$(printf '%s' "$payload" | jq -r '.tool_name // empty' 2>/dev/null || true)"
 while IFS= read -r ruta; do
   [ -n "$ruta" ] || continue
-  [[ "${ruta,,}" =~ $NO_SECRETO ]] && continue
-  if [[ "${ruta,,}" =~ $SECRETO ]]; then
+  [[ "$ruta" =~ $NO_SECRETO ]] && continue
+  if [[ "$ruta" =~ $SECRETO ]]; then
     case "$herramienta" in
       Write | Edit | MultiEdit | NotebookEdit)
         cat >&2 <<EOF
