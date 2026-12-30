@@ -14,9 +14,10 @@
 # DISEÑO FAIL-CLOSED: si un fragmento protegido aparece en el comando, se
 # BLOQUEA. Sólo se exime un caso estrecho: un único comando simple de una lista
 # corta que no expone contenido (ls, stat, test, [, chmod, chown, touch,
-# ssh-add, wc, rm, find que sólo busca, y ssh con la ruta SÓLO como valor de -i),
-# sin redirecciones, sustituciones, pipes, `;`, `&`, backslashes ni `$'`. Las
-# opciones que quitan la exención a find y ssh se buscan también decodificadas.
+# ssh-add, wc, rm, find que sólo busca, ssh con la ruta SÓLO como valor de -i, y
+# cp o mv de una plantilla a un .env), sin redirecciones, sustituciones, pipes,
+# `;`, `&`, backslashes ni `$'`. Las opciones que quitan la exención a find y ssh
+# se buscan también decodificadas.
 #
 # Lo único que se tolera como texto es un string entrecomillado de VARIAS
 # palabras en un mensaje de `git commit`/`git tag` (`git commit -m "no leer
@@ -86,7 +87,8 @@ ANTES_KEY="([^][:space:]=<>:(,'\"${M}[{+!^\\]|[^[[:space:]]\\])"
 SECRETO="${INI}${NR}*(\.ssh/id_[A-Za-z0-9_.-]*|\.aws/credentials|\.gnupg/[^[:space:]${M}]*|secrets\.zsh|\.credentials\.json|claude-hooks/dueno\.json)|${INI}(${NR}*/)?\.env(\.[A-Za-z0-9_-]+)*(\$|[^A-Za-z0-9_.-])|${INI}${NR}*secrets/${NR}+|${INI}${NR}*\.(pem|p12|pfx|jks)(\$|[^A-Za-z0-9_.-])|${INI}${NR}*${ANTES_KEY}\.key(\$|[^A-Za-z0-9_.-])|${INI}${NR}*(credentials|password|passwd|secret)[^[:space:]/=<>:(,'\"${M}]*\.(${EXT_DATO})(\$|[^A-Za-z0-9_.-])"
 # No son secretos: llaves públicas, plantillas de .env, y los casos versionados
 # de los propios hooks (tests/*.txt|md nombran rutas para probarlas).
-NO_SECRETO='\.pub$|\.env\.(example|sample|template|dist)$|(^|/)(tests?|__tests__)/[^/]*\.(txt|md)$'
+PLANTILLA='\.env\.(example|sample|template|dist)$'
+NO_SECRETO='\.pub$|(^|/)(tests?|__tests__)/[^/]*\.(txt|md)$|'"$PLANTILLA"
 # Un archivo de CÓDIGO no es un secreto aunque se llame password o viva en
 # secrets/ (`reset-user-password.usecase.ts`, `secrets/secret-loader.service.ts`).
 # Sin `.txt` ni `.json`: `db-password.txt` y `credentials.json` SON el secreto.
@@ -543,6 +545,17 @@ case "${ejecutable##*/}" in
     resto="$(secretos_en "$resto")" || fallo_cerrado "no se pudieron buscar las rutas del comando"
     [ -z "$resto" ] || bloquear "$motivo En ssh sólo se admite la llave como valor de -i."
     exit 0 ;;
+  cp | mv)
+    # Copiar una plantilla a un .env no muestra nada. Las dos rutas van escritas, sin
+    # comodines ni variables, y las opciones delante: en macOS, detrás son otro operando.
+    RUTA_RE='((~?/)?[A-Za-z0-9_.][A-Za-z0-9_./-]*)'
+    COPIA_RE="^(-[nifvp]+ )*${RUTA_RE} ${RUTA_RE}\$"
+    ENV_RE='(^|/)\.env(\.[A-Za-z0-9_-]+)?$'
+    if [[ "${palabras[*]:1}" =~ $COPIA_RE ]]; then
+      origen="${BASH_REMATCH[2]}"; destino="${BASH_REMATCH[4]}"
+      [[ "$origen" =~ $PLANTILLA ]] && [[ "$destino" =~ $ENV_RE ]] && exit 0
+    fi
+    bloquear "$motivo Con cp y mv sólo se admite una plantilla (.env.example, .sample, .template o .dist) hacia un .env o .env.x: dos rutas literales y, delante, sólo -n, -i, -f, -v o -p." ;;
 esac
 
 bloquear "$motivo"
