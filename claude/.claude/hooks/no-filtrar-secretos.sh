@@ -158,7 +158,7 @@ _lib="$(dirname "${BASH_SOURCE[0]}")/lib"
   || fallo_cerrado "no se pudo cargar lib/config.sh"
 _dir_cfg="$_cwd"
 [ -d "$_dir_cfg" ] || _dir_cfg="${CLAUDE_PROJECT_DIR:-$PWD}"
-_extra="$(config_secretos_clis "$_dir_cfg")"
+_extra="$(config_secretos_clis "$_dir_cfg")" || fallo_cerrado "no se pudo leer la tabla de CLIs del proyecto"
 [ -z "$_extra" ] || SECRETOS_CLIS="$SECRETOS_CLIS"$'\n'"$_extra"
 # Se busca la secuencia como PALABRAS en cualquier posición del tramo (`aws` …
 # `secretsmanager` … `get-secret-value`), no sólo al inicio tras una lista de
