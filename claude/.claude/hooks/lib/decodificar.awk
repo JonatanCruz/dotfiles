@@ -264,11 +264,14 @@ function en_clase(cl, c,   neg, i, a, si) {
   return neg ? !si || index(cl, "\005") > 0 : si
 }
 # ¿Puede el comodín g dar el nombre obj? Con abierto=1, obj es sólo el comienzo del
-# nombre. Un punto inicial se escribe: `*` y `?` no lo cubren, como en bash. En `.env.`
-# también el segundo, para que `.*rc` no cuente. Deja en LITERALES cuántos caracteres
-# de g no son comodín.
+# nombre. Si obj empieza con punto, quien llama ya miró oculto(g). En `.env.` también se
+# escribe el segundo punto, para que `.*rc` no cuente. Deja en LITERALES cuántos
+# caracteres de g no son comodín.
 function casa(g, obj, abierto,   n, i, j, largo, c, cl, clase, hay, punto, ok) {
   largo = length(obj); n = length(g); LITERALES = 0; hay = 1
+  # Casi siempre basta el primer carácter: miles de comodines caben en el tope.
+  c = substr(g, 1, 1)
+  if (c != substr(obj, 1, 1) && c != "*" && c != "?" && c != "[") return 0
   for (j = 0; j <= largo; j++) est[j] = (j == 0)
   for (i = 1; i <= n && hay; i++) {
     c = substr(g, i, 1); clase = 0; gasta(1)
@@ -305,24 +308,32 @@ function cuenta(tramo,   c) {
   c = substr(tramo, RSTART, 1)
   return RSTART > 2 || (!prosa && c ~ /[*?\[]/)
 }
+# ¿Puede el comodín g dar un nombre que empieza con punto? Lo cubre un punto escrito al
+# principio: ni `*`, aunque quede vacío (`*.*` no da ocultos), ni `?`. Con LAXO=1 g es de
+# una opción (`--include=*.env*`), la interpreta el programa y el `*` vacío sí vale. `[.]`
+# se acepta aunque bash no lo expanda a un oculto.
+function oculto(g,   c) {
+  c = substr(g, 1, 1)
+  return c == "." || c == "[" || (LAXO && c == "*")
+}
 # Deja en DA la ruta que da, si no basta con la que está escrita.
 function puede_dar(ruta,   n, p, k, a, b) {
   n = split(ruta, comp, "/"); DA = ""
   for (p = 1; p <= n; p++) {
     a = sin_marca(comp[p])
-    if (p == n && cuenta(comp[p])) {
+    if (p == n && oculto(a) && cuenta(comp[p])) {
       for (k = 1; k <= n_archivos; k++) if (casa(a, archivos[k], 0)) return 1
       if (casa(a, ".env.", 1)) return 1
     }
     if (p == n - 1 && cuenta(comp[p] "/" comp[n])) {
       b = sin_marca(comp[n])
-      if (casa(a, ".ssh", 0) && casa(b, "id_", 1)) return 1
-      if (casa(a, ".aws", 0) && casa(b, "credentials", 0)) return 1
+      if (oculto(a) && casa(a, ".ssh", 0) && casa(b, "id_", 1)) return 1
+      if (oculto(a) && casa(a, ".aws", 0) && casa(b, "credentials", 0)) return 1
       if (casa(a, "claude-hooks", 0) && LITERALES && casa(b, "dueno.json", 0)) return 1
     }
     if (p < n && comp[p + 1] != "" && cuenta(comp[p])) {
       # Con su nombre: ahí un archivo es secreto aunque su extensión sea de código.
-      if (casa(a, ".gnupg", 0)) { DA = ".gnupg/" sin_marca(comp[p + 1]); return 1 }
+      if (oculto(a) && casa(a, ".gnupg", 0)) { DA = ".gnupg/" sin_marca(comp[p + 1]); return 1 }
       if (casa(a, "secrets", 0) && LITERALES) return 1
     }
   }
@@ -330,6 +341,7 @@ function puede_dar(ruta,   n, p, k, a, b) {
 }
 function comodines(w, letra,   out, cl, n, k, trozo) {
   if (w !~ /[*?\[\033-\035]/ || index(w, "\037")) return
+  LAXO = (w ~ /^-/)
   # `${f%.*}` recorta una variable; no es una ruta.
   gsub(/\$\{[A-Za-z0-9_@*!]+[%#\/][^{}]*\}/, "$", w)
   gsub(/[\[\033][:=.][^]\/]*[:=.]\]/, "\005", w)
