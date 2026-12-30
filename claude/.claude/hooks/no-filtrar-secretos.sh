@@ -58,10 +58,10 @@ fallo_cerrado() {
 # Sobre el comando entero no se usa `${v//x/}`: en bash 3.2 su costo es cuadrático.
 [[ "$payload" == *[![:space:]]* ]] || fallo_cerrado "llegó stdin vacío"
 command -v jq >/dev/null 2>&1 || fallo_cerrado "jq no está instalado"
-# jq -e sale 1 sólo con un resultado false/null; con JSON roto o que no es
-# objeto sale con otro código (error).
+# El filtro siempre da un string, vacío si no hay comando. Con -e, jq sale distinto de 0
+# también si no escribe nada.
 cmd="$(printf '%s' "$payload" | jq -er 'if type == "object" then (.tool_input.command // "" | tostring) else error("no es objeto") end' 2>/dev/null)" \
-  || [ "$?" = 1 ] || fallo_cerrado "el JSON de entrada no se pudo leer"
+  || fallo_cerrado "el JSON de entrada no se pudo leer"
 [ -n "$cmd" ] || exit 0
 _cwd="$(printf '%s' "$payload" | jq -r '.cwd | strings' 2>/dev/null)" \
   || fallo_cerrado "el JSON de entrada no se pudo leer"
