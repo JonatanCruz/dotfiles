@@ -336,11 +336,6 @@ jobs:
           echo "action v${tag:-?} · imagen ${img:-?}"
           [ -n "$tag" ] && [ "$tag" = "$img" ] || { echo "✗ Actualiza 'version:' a $tag junto con la action."; exit 1; }
 
-      # Cada bypass hallado por una revisión de seguridad es un caso aquí: un
-      # cambio del hook que reabra uno falla en CI en vez de pasar inadvertido.
-      - name: Regression tests for the secrets hook
-        run: bash scripts/tests/hook-secretos.sh
-
       # Los tres números del cierre de una historia (/par §4) salen de este script.
       - name: Tests of the story metrics script
         run: bash scripts/tests/metricas-historia.sh
@@ -363,12 +358,19 @@ jobs:
           CLAUDE_MEMORY_DIR: /tmp/ci/.claude/projects/-ci/memory
         run: |
           mkdir -p "$CLAUDE_MEMORY_DIR"
-          # Todos los runners: uno nuevo entra sin tocar este paso. El de un hook
-          # con casos-<hook>.txt ya lo delega correr.sh; no se corre dos veces.
+          # Todos los casos y runners: uno nuevo entra sin tocar este paso. El runner
+          # de un hook con casos-<hook>.txt lo delega correr.sh; no se corre dos veces.
+          # Los del hook de secretos corren en secrets-hook.
+          t=claude/.claude/hooks/tests
           fallo=0
-          for r in claude/.claude/hooks/tests/correr*.sh; do
+          for c in "$t"/casos-*.txt; do
+            n="$(basename "$c" .txt)"; n="${n#casos-}"
+            case "$n" in no-filtrar-secretos | no-filtrar-secretos-lectura) continue ;; esac
+            bash "$t/correr.sh" "$n" || fallo=1
+          done
+          for r in "$t"/correr-*.sh; do
             n="$(basename "$r" .sh)"; n="${n#correr-}"
-            [ "$n" != correr ] && [ -f "claude/.claude/hooks/tests/casos-$n.txt" ] && continue
+            [ -f "$t/casos-$n.txt" ] && continue
             echo "── $r"
             bash "$r" || fallo=1
           done
@@ -409,6 +411,46 @@ jobs:
           fi
 
           echo "✓ Los instaladores enlazan todos los paquetes del repo (Ubuntu sin wezterm)"
+
+  # ==============================================================================
+  # HOOK DE SECRETOS
+  # ==============================================================================
+  # Cada bypass hallado por una revisión de seguridad es un caso aquí: un cambio del
+  # hook que reabra uno falla en CI en vez de pasar inadvertido. Corre en los dos
+  # sistemas porque bash 3.2 y las utilidades de BSD fallan donde las de GNU no.
+  secrets-hook:
+    name: Secrets Hook (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # PATH del sistema: en macOS deja fuera el bash, el awk y el coreutils de
+      # Homebrew, que ocultarían un fallo con los que trae el sistema.
+      - name: Secrets hook suites under the system tools
+        run: |
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          echo "bash $(bash -c 'echo "$BASH_VERSION"') · awk $(command -v awk) · $(jq --version)"
+          if [ "$RUNNER_OS" = macOS ] && [ "$(bash -c 'echo "${BASH_VERSINFO[0]}"')" != 3 ]; then
+            echo "✗ no es el bash del sistema"; exit 1
+          fi
+
+          t=claude/.claude/hooks/tests
+          bash "$t/correr.sh" no-filtrar-secretos >casos.log 2>&1 & casos=$!
+          bash "$t/correr-no-filtrar-secretos-lectura.sh" >lectura.log 2>&1 & lectura=$!
+          bash scripts/tests/hook-secretos.sh >regresion.log 2>&1 & regresion=$!
+          fallo=0
+          wait "$casos" || fallo=1
+          wait "$lectura" || fallo=1
+          wait "$regresion" || fallo=1
+          cat casos.log lectura.log regresion.log
+          exit "$fallo"
 
   # ==============================================================================
   # THEME SINCRONIZADO
@@ -618,6 +660,7 @@ jobs:
       - neovim-test
       - security-scan
       - hooks-versioned
+      - secrets-hook
       - theme-sync
       - health-check-test
       - bootstrap-test
