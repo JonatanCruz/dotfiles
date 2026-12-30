@@ -22,6 +22,8 @@ function ocupa(n) { bytes += n; if (bytes > MAX_BYTES) exit 3 }
 # Uno citado, escapado, en un comentario o en un heredoc no lo expande el shell que
 # corre el comando: `*`, `?` y `[` se cambian por \035, \034 y \033.
 function marca(t) { gsub(/\*/, "\035", t); gsub(/\?/, "\034", t); gsub(/\[/, "\033", t); return t }
+# Uno de un patrón de `[[ ]]` o de `case` no lo expande nadie: queda en `%`.
+function neutro(t) { t = marca(t); gsub(/[\033-\035]/, "%", t); return t }
 function sin_marca(t) { gsub(/\035/, "*", t); gsub(/\034/, "?", t); gsub(/\033/, "[", t); return t }
 
 # Posición de la línea que cierra un heredoc cuyo cuerpo empieza en p; 0 si no está.
@@ -38,18 +40,48 @@ function cierre(s, p, delim,   largo, linea) {
   return 0
 }
 
+# ¿Empieza un comando en la posición i de s?
+function empieza_comando(s, i,   t) {
+  t = i > 24 ? "." substr(s, i - 24, 24) : substr(s, 1, i - 1)
+  gsub(/\\\n/, " ", t)
+  return t !~ /\\.[ \t]*$/ && t ~ /(^|[;&|(){!\n]|(^|[ \t\n;&|()])(if|elif|else|then|while|until|do|time)[ \t])[ \t]*$/
+}
+# Largo del interior de un `[[ … ]]`, con t desde detrás de `[[`; 0 si no se ve dónde
+# cierra o si dentro puede haber un comando.
+function condicion(t) {
+  if (!match(t, /[ \t)(|&<>]\]\]/)) return 0
+  t = substr(t, 1, RSTART)
+  return t ~ /[;\n`]|[$<>]\(/ ? 0 : length(t)
+}
+# Largo del patrón de una rama de `case` cuyo `)` está en la posición i de s; 0 si no es
+# una. El patrón son palabras separadas por `|`, tras `case … in` o `;;`: una palabra
+# sola no lee ningún archivo.
+function rama(s, i,   t, pal, pat) {
+  t = i > 256 ? substr(s, i - 256, 256) : substr(s, 1, i - 1)
+  pal = "(\"[^\"]*\"|\047[^\047]*\047|[^ \t\n;&|<>(){}\047\"`])+"
+  pat = "\\(?[ \t]*" pal "([ \t]*\\|[ \t]*" pal ")*[ \t]*$"
+  if (!match(t, "(;;&?|;&)[ \t\n]*" pat)) {
+    # La palabra de `case` puede ser `${x%/*}`: lleva llaves.
+    if (!match(t, "case[ \t]+(\"[^\"]*\"|\047[^\047]*\047|[^ \t\n;&|<>()\047\"`])+[ \t\n]+in[ \t\n]+" pat)) return 0
+    if (!empieza_comando(s, i - length(t) + RSTART - 1)) return 0
+  }
+  match(t, pat)
+  return RLENGTH
+}
+
 # Une también las líneas que terminan en `\`, salvo la de un comentario: bash no la une.
 # suelto es donde sigue un carácter escapado, y dol cuántas `${` hay abiertas: en ninguno
 # de los dos un `#` abre un comentario.
-function marcar(s,   out, q, i, n, c, resto, delim, nd, k, p, largo, suelto, dol, hecho, v, ini, j) {
+function marcar(s,   out, q, i, n, c, resto, delim, nd, k, p, largo, suelto, dol, hecho, v, ini, j, casos) {
   out = ""; q = ""; i = 1; n = length(s); nd = 0; suelto = 0; dol = 0; hecho = ""; ini = 0
+  casos = index(s, "case") > 0
   while (i <= n) {
     # Por ventanas: en el awk de BSD cada substr() y cada unión recorren todo su texto. v
     # es el tramo de s que empieza en ini, un carácter antes de i, y hecho lo ya leído.
     if (!ini || i > ini + 700) { ini = i > 1 ? i - 1 : 1; v = substr(s, ini, 1280); hecho = hecho out; out = "" }
     j = i - ini + 1
     resto = substr(v, j, 256); gasta(1)
-    if (!match(resto, q == "" ? "[\\\\'\"#<\n{}]" : "[\\\\'\"]")) { out = out (q == "" ? resto : marca(resto)); i += 256; continue }
+    if (!match(resto, q == "" ? "[\\\\'\"#<\n{}[)]" : "[\\\\'\"]")) { out = out (q == "" ? resto : marca(resto)); i += 256; continue }
     c = substr(resto, 1, RSTART - 1); out = out (q == "" ? c : marca(c)); i += RSTART - 1; j += RSTART - 1
     c = substr(v, j, 1)
     if (c == "\\" && q != "'") { out = out c marca(substr(v, j + 1, 1)); i += 2; suelto = i; continue }
@@ -62,6 +94,14 @@ function marcar(s,   out, q, i, n, c, resto, delim, nd, k, p, largo, suelto, dol
       if (c == "{" && substr(v, j - 1, 1) == "$") dol++
       else if (c == "}" && dol) dol--
       out = out c; i++; continue
+    }
+    # Los patrones de `[[ ]]` y de `case` no se expanden a archivos; lo que sigue, sí.
+    if (c == "[" && substr(v, j, 3) ~ /^\[\[[ \t]/ && empieza_comando(s, i) && (largo = condicion(substr(s, i + 2, 1024)))) {
+      s = substr(s, 1, i + 1) neutro(substr(s, i + 2, largo)) substr(s, i + 2 + largo); ini = 0
+    }
+    if (c == ")" && casos && (largo = rama(s, i))) {
+      if (length(out) < largo) { out = hecho out; hecho = "" }
+      k = length(out) - largo; out = substr(out, 1, k) neutro(substr(out, k + 1))
     }
     if (c == "#" && i != suelto && !dol && (i == 1 || substr(v, j - 1, 1) ~ /[ \t\n;|&(]/)) {
       largo = index(substr(s, i), "\n"); if (!largo) largo = n - i + 2
@@ -82,7 +122,7 @@ function marcar(s,   out, q, i, n, c, resto, delim, nd, k, p, largo, suelto, dol
   out = hecho out
   # Una comilla sin cerrar dice que esta lectura se desfasó de la de bash: sin marcas, y
   # con las líneas unidas y sin unir.
-  if (q != "") { out = s; if (!gsub(/\\\n/, "", out)) return s; return out "\n" s }
+  if (q != "") { DESFASE = 1; out = s; if (!gsub(/\\\n/, "", out)) return s; return out "\n" s }
   gsub(/\\\n/, "", out)
   return out
 }
@@ -352,8 +392,14 @@ function comodines(w, letra,   out, cl, n, k, trozo) {
     cl = substr(w, RSTART, RLENGTH); gsub(/[=:,<>();&|`]/, "\006", cl)
     out = out substr(w, 1, RSTART - 1) cl; w = substr(w, RSTART + RLENGTH)
   }
-  n = split(out w, trozo, /[=:,<>();&|`]+/)
-  for (k = 1; k <= n; k++) if (puede_dar(trozo[k])) print letra (DA == "" ? sin_marca(trozo[k]) : DA)
+  w = out w; gsub(/[=:,]/, "\007&", w)
+  n = split(w, trozo, /[=:,<>();&|`]+/)
+  for (k = 1; k <= n; k++) {
+    # Seguido de `=`, `:` o `,` queda a mitad de una palabra y no es el final de un nombre
+    # (`s/.*=//`). Citado, o si no se sabe qué está citado, cuenta: `open(".en*", "r")`.
+    if (sub(/\007$/, "", trozo[k]) && !DESFASE && trozo[k] !~ /[\033-\035]/) continue
+    if (puede_dar(trozo[k])) print letra (DA == "" ? sin_marca(trozo[k]) : DA)
+  }
 }
 
 BEGIN {
