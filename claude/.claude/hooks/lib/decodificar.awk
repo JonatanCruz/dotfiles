@@ -22,8 +22,23 @@ function ocupa(n) { bytes += n; if (bytes > MAX_BYTES) exit 3 }
 # Uno citado, escapado, en un comentario o en un heredoc no lo expande el shell que
 # corre el comando: `*`, `?` y `[` se cambian por \035, \034 y \033.
 function marca(t) { gsub(/\*/, "\035", t); gsub(/\?/, "\034", t); gsub(/\[/, "\033", t); return t }
-# Uno de un patrón de `[[ ]]` o de `case` no lo expande nadie: queda en `%`.
-function neutro(t) { t = marca(t); gsub(/[\033-\035]/, "%", t); return t }
+# ¿Lleva `.env` escrito? Dentro de una clase `[…]` son letras sueltas, no el nombre.
+function escrito(t) {
+  if (!index(t, "env")) return 0
+  t = sin_marca(t); gsub(/[\\"\047]/, "", t); gsub(/\[[^]]*\]/, "%", t)
+  return index(t, ".env") > 0
+}
+# Nadie expande un patrón de `[[ ]]` o de `case`: sus comodines quedan en `%`, salvo los
+# de una palabra con `.env` escrito, que busca esos archivos. El largo no cambia.
+function neutro(t,   out, pal) {
+  out = ""
+  while (match(t, /^[ \t\n=:,<>();&|`]+|^[^ \t\n=:,<>();&|`]+/)) {
+    pal = substr(t, 1, RLENGTH); t = substr(t, RLENGTH + 1)
+    if (!escrito(pal)) { pal = marca(pal); gsub(/[\033-\035]/, "%", pal) }
+    out = out pal
+  }
+  return out
+}
 function sin_marca(t) { gsub(/\035/, "*", t); gsub(/\034/, "?", t); gsub(/\033/, "[", t); return t }
 
 # Posición de la línea que cierra un heredoc cuyo cuerpo empieza en p; 0 si no está.
@@ -95,7 +110,7 @@ function marcar(s,   out, q, i, n, c, resto, delim, nd, k, p, largo, suelto, dol
       else if (c == "}" && dol) dol--
       out = out c; i++; continue
     }
-    # Los patrones de `[[ ]]` y de `case` no se expanden a archivos; lo que sigue, sí.
+    # Sólo el patrón de `[[ ]]` o de `case`: lo que sigue sí se expande a archivos.
     if (c == "[" && substr(v, j, 3) ~ /^\[\[[ \t]/ && empieza_comando(s, i) && (largo = condicion(substr(s, i + 2, 1024)))) {
       s = substr(s, 1, i + 1) neutro(substr(s, i + 2, largo)) substr(s, i + 2 + largo); ini = 0
     }
@@ -349,12 +364,12 @@ function cuenta(tramo,   c) {
   return RSTART > 2 || (!prosa && c ~ /[*?\[]/)
 }
 # ¿Puede el comodín g dar un nombre que empieza con punto? Lo cubre un punto escrito al
-# principio: ni `*`, aunque quede vacío (`*.*` no da ocultos), ni `?`. Con LAXO=1 g es de
-# una opción (`--include=*.env*`), la interpreta el programa y el `*` vacío sí vale. `[.]`
-# se acepta aunque bash no lo expanda a un oculto.
+# principio: ni `*`, aunque quede vacío (`*.*` no da ocultos), ni `?`. Con `.env` escrito
+# sí vale el `*` vacío: `*.env` lo puede interpretar el programa (`--include`, `-name`) y
+# no el shell. `[.]` se acepta aunque bash no lo expanda a un oculto.
 function oculto(g,   c) {
   c = substr(g, 1, 1)
-  return c == "." || c == "[" || (LAXO && c == "*")
+  return c == "." || c == "[" || (c == "*" && escrito(g))
 }
 # Deja en DA la ruta que da, si no basta con la que está escrita.
 function puede_dar(ruta,   n, p, k, a, b) {
@@ -381,7 +396,6 @@ function puede_dar(ruta,   n, p, k, a, b) {
 }
 function comodines(w, letra,   out, cl, n, k, trozo) {
   if (w !~ /[*?\[\033-\035]/ || index(w, "\037")) return
-  LAXO = (w ~ /^-/)
   # `${f%.*}` recorta una variable; no es una ruta.
   gsub(/\$\{[A-Za-z0-9_@*!]+[%#\/][^{}]*\}/, "$", w)
   gsub(/[\[\033][:=.][^]\/]*[:=.]\]/, "\005", w)
@@ -396,8 +410,9 @@ function comodines(w, letra,   out, cl, n, k, trozo) {
   n = split(w, trozo, /[=:,<>();&|`]+/)
   for (k = 1; k <= n; k++) {
     # Seguido de `=`, `:` o `,` queda a mitad de una palabra y no es el final de un nombre
-    # (`s/.*=//`). Citado, o si no se sabe qué está citado, cuenta: `open(".en*", "r")`.
-    if (sub(/\007$/, "", trozo[k]) && !DESFASE && trozo[k] !~ /[\033-\035]/) continue
+    # (`s/.*=//`). Con `.env` escrito, citado, o si no se sabe qué está citado, cuenta:
+    # `open(".en*", "r")`.
+    if (sub(/\007$/, "", trozo[k]) && !DESFASE && trozo[k] !~ /[\033-\035]/ && !escrito(trozo[k])) continue
     if (puede_dar(trozo[k])) print letra (DA == "" ? sin_marca(trozo[k]) : DA)
   }
 }
