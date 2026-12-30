@@ -439,6 +439,13 @@ for d in sin-repo sin-tabla ilegible; do
   CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$D/$d" probar 0 'ls'
   CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$D/$d" probar 2 'op read op://a/b/c'
 done
+# Un git que sale 1 equivale a no tener git: bloquear todo impediría repararlo.
+GIT_ROTO="$D/git-roto"
+mkdir -p "$GIT_ROTO"
+printf '#!/bin/sh\nexit 1\n' >"$GIT_ROTO/git"
+chmod +x "$GIT_ROTO/git"
+CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$PROYECTO" PATH="$GIT_ROTO:$PATH" probar 0 'ls -la'
+CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$PROYECTO" PATH="$GIT_ROTO:$PATH" probar 2 'cat .env'
 if [ "$llamadas" -gt 0 ]; then ok=$((ok + 1)); else
   mal=$((mal + 1)); echo '✗ los envoltorios no recibieron ninguna llamada'; fi
 
