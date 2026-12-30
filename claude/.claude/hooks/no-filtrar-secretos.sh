@@ -49,7 +49,8 @@ fallo_cerrado() {
   printf 'BLOQUEADO (no-filtrar-secretos): %s. Un control de seguridad que no puede leer el comando falla cerrado.\n' "$1" >&2
   exit 2
 }
-[ -n "${payload//[[:space:]]/}" ] || fallo_cerrado "llegó stdin vacío"
+# Sobre el comando entero no se usa `${v//x/}`: en bash 3.2 su costo es cuadrático.
+[[ "$payload" == *[![:space:]]* ]] || fallo_cerrado "llegó stdin vacío"
 
 M=$'\037'
 # Bordes de una ruta: espacio, `=<>:(`, y también comillas y coma, porque dentro
@@ -157,9 +158,21 @@ fi
 # en el comando ENTERO: un corte artificial no puede esconderlas.
 # es_palabra <palabra> <nombre>: `aws` o `/usr/local/bin/aws`.
 es_palabra() { [ "$1" = "$2" ] || [[ "$1" == */"$2" ]]; }
-# vetar_clis <texto>: bloquea si un tramo ejecuta un CLI de la tabla.
+# estan_todas <palabras del comando, entre espacios> <entrada>: ¿aparece cada una?
+estan_todas() {
+  local w
+  local -a req
+  read -r -a req <<<"$2"
+  [[ "$1" == *[\ /]"${req[0]} "* ]] || return 1
+  for w in "${req[@]:1}"; do
+    [[ "$1" == *" $w "* ]] || { [[ "$w" == --* ]] && [[ "$1" == *" $w="* ]]; } || return 1
+  done
+}
+# vetar_clis <texto>: bloquea si un tramo ejecuta un CLI de la tabla. Los tramos sólo se
+# recorren con las entradas cuyas palabras están todas en el comando: casi nunca hay
+# una, y un comando de cientos de líneas cabe en el tope de bin/guardia.
 vetar_clis() {
-  local tramo entrada w i n ok_kc tiene_get tiene_secret tiene_salida=0
+  local tramo entrada w i n ok_kc tiene_get tiene_secret tiene_salida=0 junto posibles="" con_kubectl=0
   local -a palabras req todas
   # Comillas y llaves que quedan dentro de un texto citado (`awk 'BEGIN{system("op
   # read …")}'`) no son parte de la palabra: `"op` es `op`. Tampoco `=` ni `!`:
@@ -167,7 +180,15 @@ vetar_clis() {
   local texto
   texto="$(printf '%s' "$1" | tr "\"'{}=!" '      ')"
   read -r -a todas <<<"$(printf '%s' "$texto" | tr ";&|()\`\n" '      ')"
-  for w in ${todas[@]+"${todas[@]}"}; do [[ "$w" =~ $RE_KUBE_SALIDA ]] && tiene_salida=1; done
+  junto=" ${todas[*]-} "
+  while IFS= read -r entrada; do
+    [ -n "$entrada" ] && estan_todas "$junto" "$entrada" && posibles+="$entrada"$'\n'
+  done <<<"$SECRETOS_CLIS"
+  estan_todas "$junto" "kubectl get" && con_kubectl=1
+  [ -n "$posibles" ] || [ "$con_kubectl" = 1 ] || return 0
+  if [ "$con_kubectl" = 1 ]; then
+    for w in "${todas[@]}"; do [[ "$w" =~ $RE_KUBE_SALIDA ]] && tiene_salida=1; done
+  fi
   while IFS= read -r tramo; do
     read -r -a palabras <<<"$tramo"
     n="${#palabras[@]}"
@@ -191,7 +212,7 @@ vetar_clis() {
       done
       [ "$opciones_ok" = 1 ] || continue
       bloquear "\`$entrada\` devuelve el valor de un secreto. Para metadatos usa el subcomando de listar o describir."
-    done <<<"$SECRETOS_CLIS"
+    done <<<"$posibles"
     # kubectl, en cualquier orden: (a) kubectl + get + secret(s) en el tramo;
     # (b) una salida que muestra los datos, en cualquier parte del comando.
     ok_kc=0; tiene_get=0; tiene_secret=0
@@ -336,39 +357,39 @@ heredoc_que_escribe() {
   return 0
 }
 while heredoc_que_escribe; do
-  [ -n "${HEREDOC_RESTO//[[:space:]]/}" ] || exit 0
+  [[ "$HEREDOC_RESTO" == *[![:space:]]* ]] || exit 0
   original="${HEREDOC_RESTO%$'\n'}"; cmd="$original"
 done
 
-cmd="${cmd//$'\\\n'/}"
+cmd="$(printf '%s\n' "$cmd" | LC_ALL=C awk '{ if (sub(/\\$/, "")) printf "%s", $0; else print }' 2>/dev/null)" \
+  || fallo_cerrado "awk no pudo unir las líneas del comando"
 
 # Normalización básica como la de bash: fuera de comillas, `\x` → `x` y `$'…'` →
 # `'…'`; las comillas se quitan y su contenido se conserva, con sus espacios y separadores
 # marcados (\037 espacio, \036 ; & |, \035 \034 \033 paréntesis y backtick)
 # para que un texto de varias palabras no forme tokens sueltos ni corte el comando.
 # Para las rutas los paréntesis y el backtick citados se restituyen enseguida.
-normal="$(printf '%s' "$cmd" | awk 'BEGIN { RS = "\001" } {
-  s = $0; out = ""; q = ""; n = length(s)
-  for (i = 1; i <= n; i++) {
-    c = substr(s, i, 1)
-    if (q == "") {
-      if (c == "\\" && i < n) { out = out substr(s, i + 1, 1); i++; continue }
-      if (c == "$" && substr(s, i + 1, 1) == "\047") continue
-      if (c == "\047" || c == "\"") { q = c; continue }
-      out = out c
-    } else if (c == q) {
-      q = ""
-    } else {
-      if (q == "\"" && c == "\\" && i < n) { i++; c = substr(s, i, 1) }
-      if (c == " " || c == "\t" || c == "\n") c = "\037"
-      else if (c == ";" || c == "&" || c == "|") c = "\036"
-      else if (c == "(") c = "\035"
-      else if (c == ")") c = "\034"
-      else if (c == "`") c = "\033"
-      out = out c
+normal="$(printf '%s' "$cmd" | LC_ALL=C awk '
+function citado(t) {
+  gsub(/[ \t\n]/, "\037", t); gsub(/[;&|]/, "\036", t)
+  gsub(/\(/, "\035", t); gsub(/\)/, "\034", t); gsub(/`/, "\033", t)
+  return t
+}
+BEGIN { RS = "\001" }
+# Por tramos y no por carácter: en el awk de BSD, juntar 26 KB de a uno tarda segundos.
+{
+  s = $0; q = ""
+  while (match(s, q == "" ? "[\\\\$\047\"]" : (q == "\"" ? "[\\\\\"]" : "\047"))) {
+    t = substr(s, 1, RSTART - 1); c = substr(s, RSTART, 1); s = substr(s, RSTART + 1)
+    printf "%s", (q == "" ? t : citado(t))
+    if (c == "\\") {
+      t = (s == "") ? c : substr(s, 1, 1); s = substr(s, 2)
+      printf "%s", (q == "" ? t : citado(t))
     }
+    else if (c == "$") { if (substr(s, 1, 1) != "\047") printf "%s", c }
+    else q = (q == "") ? c : ""
   }
-  printf "%s", out
+  printf "%s", (q == "" ? s : citado(s))
 }' 2>/dev/null)" || fallo_cerrado "awk no pudo normalizar el comando"
 
 # El texto entrecomillado cuenta como tokens (sus espacios son bordes), salvo
