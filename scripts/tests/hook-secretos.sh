@@ -88,7 +88,7 @@ probar 2 'cat ~/.ss{h..h}/id_rsa'
 
 # ── Ronda 6: $'…' sólo codifica con barras invertidas ───────────────────────
 # Sin `\` en su cuerpo, un $'…' es texto literal que la detección de rutas ve
-# igual. El `$'` que cierra una regex entrecomillada no es ofuscación.
+# igual. El `$'` que cierra una regex entrecomillada no abre nada que decodificar.
 probar 0 "grep -E ':\$' ci.yml"
 probar 0 "grep -n -E '^ *\$' notas.txt"
 probar 0 "grep -c 'x\$' a.txt; grep -c 'y\$' b.txt"
@@ -358,6 +358,66 @@ mkdir -p "$AWK_ROTO"
 printf '#!/bin/sh\nexit 2\n' >"$AWK_ROTO/awk"
 chmod +x "$AWK_ROTO/awk"
 probar_motivo 2 'awk|decodific' "printf 'a\\n'" env PATH="$AWK_ROTO:$PATH" bash "$HOOK"
+
+# Mil llaves abiertas pasan el tope de pasos sin ninguna combinación.
+probar_motivo 2 'tope|presupuesto' "echo $(printf '%1000s' '' | tr ' ' '{')" bash "$HOOK"
+
+# Con clientes de base de datos declarados el hook busca además las {CLAVE} del
+# comando: los textos largos con llaves caben igual en el tope.
+rm "$D/etc/claude-hooks/dueno.json"
+mv "$D/dueno-real.json" "$D/etc/claude-hooks/dueno.json"
+HOOK="$D/usuario/no-filtrar-secretos.sh"
+probar 0 "$GCP" # el archivo del dueño está activo
+CON_DUENO=(env -u GUARDIA_TOPE bash "$RAIZ/claude/.claude/hooks/bin/guardia" cerrado "$HOOK")
+probar_motivo 0 '' "$(awk 'BEGIN { printf "ls"; for (i = 1; i <= 3239; i++) printf " a{b}" }')" "${CON_DUENO[@]}"
+# shellcheck disable=SC2016  # las ${…} son texto del heredoc
+probar_motivo 0 '' "$(awk 'BEGIN { print "python3 - <<\047PY\047"; for (i = 1; i <= 721; i++) printf "log(\"${a%d}-${b}\")\n", i; print "PY" }')" "${CON_DUENO[@]}"
+HOOK="$HOOK_REAL"
+
+# ── Un comentario y un heredoc no esconden la línea siguiente ───────────────
+# En bash una `\` al final de un comentario no une las líneas.
+probar 2 $'# nota \\\ncat .[e]nv'
+# El delimitador es `A.B`: la línea `A` no cierra nada.
+probar 2 $'cat <<A.B\nx\nA.B\ncat .[e]nv\nA'
+
+# ── Falla cerrado si muere una sola llamada interna ─────────────────────────
+# Envoltorios en el PATH que numeran sus llamadas (mkdir es atómico: dos procesos de
+# una tubería no toman el mismo número) y mueren en la que dice MUERE.
+MUERTES="$D/muertes"
+mkdir -p "$MUERTES/bin"
+for b in grep sed tr; do
+  cat >"$MUERTES/bin/$b" <<EOF
+#!/bin/sh
+n=1
+while ! mkdir "$MUERTES/n/$b.\$n" 2>/dev/null; do n=\$((n + 1)); done
+[ "$b.\$n" != "\$MUERE" ] || kill -KILL \$\$
+exec $(command -v "$b") "\$@"
+EOF
+  chmod +x "$MUERTES/bin/$b"
+done
+llamadas=0
+probar_muertes() { # <herramienta> <comando>: bloquea muera la llamada que muera
+  local h="$1" comando="$2" n=0 rc pasan=""
+  while :; do
+    n=$((n + 1))
+    rm -rf "$MUERTES/n"
+    mkdir "$MUERTES/n"
+    jq -nc --arg c "$comando" '{tool_name:"Bash",tool_input:{command:$c}}' \
+      | MUERE="$h.$n" PATH="$MUERTES/bin:$PATH" bash "$HOOK" >/dev/null 2>&1
+    rc=$?
+    # El hook no llega a la llamada n: ya se probaron todas.
+    [ -d "$MUERTES/n/$h.$n" ] || break
+    [ "$rc" = 2 ] || pasan="$pasan $n"
+  done
+  llamadas=$((llamadas + n - 1))
+  if [ -z "$pasan" ]; then ok=$((ok + 1)); else
+    mal=$((mal + 1)); printf '✗ deja pasar %q si muere su %s número:%s (de %s)\n' "$comando" "$h" "$pasan" "$((n - 1))"; fi
+}
+probar_muertes grep 'cat ~/.s{s,}h/id_rsa'
+probar_muertes sed 'cat ~/.s{s,}h/id_rsa'
+probar_muertes tr 'op read op://a/b/c'
+if [ "$llamadas" -gt 0 ]; then ok=$((ok + 1)); else
+  mal=$((mal + 1)); echo '✗ los envoltorios de grep, sed y tr no recibieron ninguna llamada'; fi
 
 # Sin jq no hay cómo leer el comando: falla cerrado.
 SINJQ="$(mktemp -d)"
