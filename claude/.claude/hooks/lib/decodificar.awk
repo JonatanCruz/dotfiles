@@ -38,25 +38,38 @@ function cierre(s, p, delim,   largo, linea) {
   return 0
 }
 
-function marcar(s,   out, q, i, n, c, resto, delim, nd, k, p, largo) {
-  out = ""; q = ""; i = 1; n = length(s); nd = 0
+# Une también las líneas que terminan en `\`, salvo la de un comentario: bash no la une.
+# suelto es donde sigue un carácter escapado, y dol cuántas `${` hay abiertas: en ninguno
+# de los dos un `#` abre un comentario.
+function marcar(s,   out, q, i, n, c, resto, delim, nd, k, p, largo, suelto, dol, hecho, v, ini, j) {
+  out = ""; q = ""; i = 1; n = length(s); nd = 0; suelto = 0; dol = 0; hecho = ""; ini = 0
   while (i <= n) {
-    resto = substr(s, i); gasta(1)
-    if (!match(resto, q == "" ? "[\\\\'\"#<\n]" : "[\\\\'\"]")) { out = out (q == "" ? resto : marca(resto)); break }
-    c = substr(resto, 1, RSTART - 1); out = out (q == "" ? c : marca(c)); i += RSTART - 1
-    c = substr(s, i, 1)
-    if (c == "\\" && q != "'") { out = out c marca(substr(s, i + 1, 1)); i += 2; continue }
+    # Por ventanas: en el awk de BSD cada substr() y cada unión recorren todo su texto. v
+    # es el tramo de s que empieza en ini, un carácter antes de i, y hecho lo ya leído.
+    if (!ini || i > ini + 700) { ini = i > 1 ? i - 1 : 1; v = substr(s, ini, 1280); hecho = hecho out; out = "" }
+    j = i - ini + 1
+    resto = substr(v, j, 256); gasta(1)
+    if (!match(resto, q == "" ? "[\\\\'\"#<\n{}]" : "[\\\\'\"]")) { out = out (q == "" ? resto : marca(resto)); i += 256; continue }
+    c = substr(resto, 1, RSTART - 1); out = out (q == "" ? c : marca(c)); i += RSTART - 1; j += RSTART - 1
+    c = substr(v, j, 1)
+    if (c == "\\" && q != "'") { out = out c marca(substr(v, j + 1, 1)); i += 2; suelto = i; continue }
     if (q != "") {
       if (c == (q == "$" ? "'" : q)) q = ""
       out = out c; i++; continue
     }
-    if (c == "'" || c == "\"") { q = (c == "'" && substr(s, i - 1, 1) == "$") ? "$" : c; out = out c; i++; continue }
-    if (c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[ \t\n;|&(]/)) {
-      largo = index(substr(s, i), "\n"); if (!largo) largo = n - i + 2
-      out = out marca(substr(s, i, largo - 1)); i += largo - 1; continue
+    if (c == "'" || c == "\"") { q = (c == "'" && substr(v, j - 1, 1) == "$") ? "$" : c; out = out c; i++; continue }
+    if (c == "{" || c == "}") {
+      if (c == "{" && substr(v, j - 1, 1) == "$") dol++
+      else if (c == "}" && dol) dol--
+      out = out c; i++; continue
     }
-    if (c == "<" && match(substr(s, i), /^<<<|^<<-?[ \t]*[\\'"]?[A-Za-z_][A-Za-z0-9_]*['"]?/)) {
-      delim = substr(s, i, RLENGTH); out = out delim; i += RLENGTH
+    if (c == "#" && i != suelto && !dol && (i == 1 || substr(v, j - 1, 1) ~ /[ \t\n;|&(]/)) {
+      largo = index(substr(s, i), "\n"); if (!largo) largo = n - i + 2
+      c = substr(s, i, largo - 1); sub(/\\+$/, "", c)
+      out = out marca(c); i += largo - 1; continue
+    }
+    if (c == "<" && match(substr(v, j, 256), /^<<<|^<<-?[ \t]*(\\[^\n]|'[^'\n]*'|"[^"\n]*"|[^ \t\n;&|<>()'"\\])+/)) {
+      delim = substr(v, j, RLENGTH); out = out delim; i += RLENGTH
       if (delim != "<<<") { gsub(/^<<-?[ \t]*|[\\'"]/, "", delim); delims[++nd] = delim }
       continue
     }
@@ -66,8 +79,12 @@ function marcar(s,   out, q, i, n, c, resto, delim, nd, k, p, largo) {
       nd = 0
     }
   }
-  # Una comilla sin cerrar dice que esta lectura se desfasó de la de bash.
-  return q == "" ? out : s
+  out = hecho out
+  # Una comilla sin cerrar dice que esta lectura se desfasó de la de bash: sin marcas, y
+  # con las líneas unidas y sin unir.
+  if (q != "") { out = s; if (!gsub(/\\\n/, "", out)) return s; return out "\n" s }
+  gsub(/\\\n/, "", out)
+  return out
 }
 
 # ── Escapes numéricos ────────────────────────────────────────────────────────
@@ -107,7 +124,12 @@ function escapes(s,   out, barras, d, usa) {
 # `.e{n,' '}v`, `.e{n,'}'}v`, `.e{n,$(echo x y)}v`. Lee la palabra de la llave con que
 # empieza s siguiendo comillas desde ahí y cambia eso por `%`. Con anidada=1, `\"` abre
 # comillas: es lo que ve el shell de dentro en `bash -c "…"`.
-function palabra_citada(s, anidada,   i, out, q, c, d, prof, par, dol, tic, cambia, n, dentro) {
+# Mira primero un tramo corto: en el awk de BSD cada substr() recorre todo su texto.
+function palabra_citada(s, anidada,   w) {
+  w = leer_palabra(substr(s, 1, 256), anidada)
+  return (AGOTADO && length(s) > 256) ? leer_palabra(s, anidada) : w
+}
+function leer_palabra(s, anidada,   i, out, q, c, d, prof, par, dol, tic, cambia, n, dentro) {
   out = ""; q = ""; prof = par = dol = tic = cambia = 0; n = length(s)
   for (i = 1; i <= n; i++) {
     gasta(1)
@@ -141,7 +163,7 @@ function palabra_citada(s, anidada,   i, out, q, c, d, prof, par, dol, tic, camb
     else if (c == "}") prof--
     out = out c
   }
-  SIGUE = prof > 0 ? 0 : i
+  SIGUE = prof > 0 ? 0 : i; AGOTADO = i > n
   return cambia ? out : ""
 }
 # Las palabras con algo citado dentro de sus llaves, una por línea.
@@ -283,8 +305,9 @@ function cuenta(tramo,   c) {
   c = substr(tramo, RSTART, 1)
   return RSTART > 2 || (!prosa && c ~ /[*?\[]/)
 }
+# Deja en DA la ruta que da, si no basta con la que está escrita.
 function puede_dar(ruta,   n, p, k, a, b) {
-  n = split(ruta, comp, "/")
+  n = split(ruta, comp, "/"); DA = ""
   for (p = 1; p <= n; p++) {
     a = sin_marca(comp[p])
     if (p == n && cuenta(comp[p])) {
@@ -298,7 +321,8 @@ function puede_dar(ruta,   n, p, k, a, b) {
       if (casa(a, "claude-hooks", 0) && LITERALES && casa(b, "dueno.json", 0)) return 1
     }
     if (p < n && comp[p + 1] != "" && cuenta(comp[p])) {
-      if (casa(a, ".gnupg", 0)) return 1
+      # Con su nombre: ahí un archivo es secreto aunque su extensión sea de código.
+      if (casa(a, ".gnupg", 0)) { DA = ".gnupg/" sin_marca(comp[p + 1]); return 1 }
       if (casa(a, "secrets", 0) && LITERALES) return 1
     }
   }
@@ -317,7 +341,7 @@ function comodines(w, letra,   out, cl, n, k, trozo) {
     out = out substr(w, 1, RSTART - 1) cl; w = substr(w, RSTART + RLENGTH)
   }
   n = split(out w, trozo, /[=:,<>();&|`]+/)
-  for (k = 1; k <= n; k++) if (puede_dar(trozo[k])) print letra sin_marca(trozo[k])
+  for (k = 1; k <= n; k++) if (puede_dar(trozo[k])) print letra (DA == "" ? sin_marca(trozo[k]) : DA)
 }
 
 BEGIN {
