@@ -388,7 +388,7 @@ probar 2 $'cat <<A.B\nx\nA.B\ncat .[e]nv\nA'
 # una tubería no toman el mismo número) y mueren en la que dice MUERE.
 MUERTES="$D/muertes"
 mkdir -p "$MUERTES/bin"
-for b in grep sed tr; do
+for b in grep sed tr head jq git wc; do
   cat >"$MUERTES/bin/$b" <<EOF
 #!/bin/sh
 n=1
@@ -419,8 +419,25 @@ probar_muertes() { # <herramienta> <comando>: bloquea muera la llamada que muera
 probar_muertes grep 'cat ~/.s{s,}h/id_rsa'
 probar_muertes sed 'cat ~/.s{s,}h/id_rsa'
 probar_muertes tr 'op read op://a/b/c'
+# La tabla de CLIs del proyecto: si no se puede leer, su CLI no pasa inadvertido.
+PROYECTO="$D/proyecto"
+mkdir -p "$PROYECTO/.claude"
+git -C "$PROYECTO" init -q
+echo '{"secretos":{"clis":["mycli secret reveal"]}}' >"$PROYECTO/.claude/hooks.json"
+CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$PROYECTO" probar 2 'mycli secret reveal x'
+CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$PROYECTO" probar 0 'mycli secret list'
+for h in head jq git grep sed tr wc; do
+  CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$PROYECTO" probar_muertes "$h" 'mycli secret reveal x'
+done
 if [ "$llamadas" -gt 0 ]; then ok=$((ok + 1)); else
-  mal=$((mal + 1)); echo '✗ los envoltorios de grep, sed y tr no recibieron ninguna llamada'; fi
+  mal=$((mal + 1)); echo '✗ los envoltorios no recibieron ninguna llamada'; fi
+
+# Un jq que sale 1 sin escribir nada no dice que el comando esté vacío.
+JQ_MUDO="$D/jq-mudo"
+mkdir -p "$JQ_MUDO"
+printf '#!/bin/sh\nexit 1\n' >"$JQ_MUDO/jq"
+chmod +x "$JQ_MUDO/jq"
+probar_motivo 2 'jq|JSON' 'ls' env PATH="$JQ_MUDO:$PATH" bash "$HOOK"
 
 # Sin jq no hay cómo leer el comando: falla cerrado.
 SINJQ="$(mktemp -d)"
