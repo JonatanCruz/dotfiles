@@ -1,18 +1,74 @@
 # Vista decodificada de un comando de bash, para buscar en ella nombres de archivo.
 #
-#   uso: LC_ALL=C awk -f decodificar.awk < comando
+#   uso: LC_ALL=C awk -v prosa=<0|1> -f decodificar.awk < comando
 #
 # Resuelve lo que puede esconder un nombre: escapes (`\x2e`, `\056`, `\u002e`), `\`,
 # comillas, `$'…'`, `$"…"`, `/./`, `//` y llaves. Donde bash y otro intérprete leerían
 # cosas distintas salen las dos lecturas: sobra texto, no falta.
 #
-# Salida: el comando decodificado, con las llaves expandidas en su sitio.
+# Salida, una letra por línea:
+#   T<texto>    el comando decodificado, con las llaves expandidas en su sitio
+#   G<palabra>  un comodín que puede dar un nombre protegido
+#   X<palabra>  lo mismo, en una palabra que salió de expandir llaves
 # exit 3: pasó el presupuesto y la salida no está completa.
 #
+# prosa=1: el texto citado ya viene marcado con \037 en lugar de espacios.
 # Sólo awk POSIX: corre con mawk, gawk y el de BSD.
 
 function gasta(n) { pasos += n; if (pasos > MAX_PASOS) exit 3 }
 function ocupa(n) { bytes += n; if (bytes > MAX_BYTES) exit 3 }
+
+# ── Comodines citados ────────────────────────────────────────────────────────
+# Uno citado, escapado, en un comentario o en un heredoc no lo expande el shell que
+# corre el comando: `*`, `?` y `[` se cambian por \035, \034 y \033.
+function marca(t) { gsub(/\*/, "\035", t); gsub(/\?/, "\034", t); gsub(/\[/, "\033", t); return t }
+function sin_marca(t) { gsub(/\035/, "*", t); gsub(/\034/, "?", t); gsub(/\033/, "[", t); return t }
+
+# Posición de la línea que cierra un heredoc cuyo cuerpo empieza en p; 0 si no está.
+function cierre(s, p, delim,   largo, linea) {
+  while (p <= length(s)) {
+    largo = index(substr(s, p), "\n")
+    linea = largo ? substr(s, p, largo - 1) : substr(s, p)
+    gasta(1)
+    sub(/^\t+/, "", linea)
+    if (linea == delim) return p
+    if (!largo) return 0
+    p += largo
+  }
+  return 0
+}
+
+function marcar(s,   out, q, i, n, c, resto, delim, nd, k, p, largo) {
+  out = ""; q = ""; i = 1; n = length(s); nd = 0
+  while (i <= n) {
+    resto = substr(s, i); gasta(1)
+    if (!match(resto, q == "" ? "[\\\\'\"#<\n]" : "[\\\\'\"]")) { out = out (q == "" ? resto : marca(resto)); break }
+    c = substr(resto, 1, RSTART - 1); out = out (q == "" ? c : marca(c)); i += RSTART - 1
+    c = substr(s, i, 1)
+    if (c == "\\" && q != "'") { out = out c marca(substr(s, i + 1, 1)); i += 2; continue }
+    if (q != "") {
+      if (c == (q == "$" ? "'" : q)) q = ""
+      out = out c; i++; continue
+    }
+    if (c == "'" || c == "\"") { q = (c == "'" && substr(s, i - 1, 1) == "$") ? "$" : c; out = out c; i++; continue }
+    if (c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[ \t\n;|&(]/)) {
+      largo = index(substr(s, i), "\n"); if (!largo) largo = n - i + 2
+      out = out marca(substr(s, i, largo - 1)); i += largo - 1; continue
+    }
+    if (c == "<" && match(substr(s, i), /^<<<|^<<-?[ \t]*[\\'"]?[A-Za-z_][A-Za-z0-9_]*['"]?/)) {
+      delim = substr(s, i, RLENGTH); out = out delim; i += RLENGTH
+      if (delim != "<<<") { gsub(/^<<-?[ \t]*|[\\'"]/, "", delim); delims[++nd] = delim }
+      continue
+    }
+    out = out c; i++
+    if (c == "\n") {
+      for (k = 1; k <= nd; k++) if ((p = cierre(s, i, delims[k]))) { out = out marca(substr(s, i, p - i)); i = p }
+      nd = 0
+    }
+  }
+  # Una comilla sin cerrar dice que esta lectura se desfasó de la de bash.
+  return q == "" ? out : s
+}
 
 # ── Escapes numéricos ────────────────────────────────────────────────────────
 # Lee hasta max dígitos de t en esa base; deja LARGO y VALOR.
@@ -173,13 +229,107 @@ function expandir(w,   out, k) {
   return expandida ? substr(out, 2) : w
 }
 
+# ── Comodines que pueden dar un nombre protegido ─────────────────────────────
+# ¿Acepta la clase `[…]` (sin corchetes) al carácter c? \005 es una clase POSIX.
+function en_clase(cl, c,   neg, i, a, si) {
+  neg = cl ~ /^[!^]/; if (neg) cl = substr(cl, 2)
+  si = index(cl, "\005") > 0
+  for (i = 1; i <= length(cl) && !si; i++) {
+    a = substr(cl, i, 1)
+    if (substr(cl, i + 1, 1) == "-" && i + 2 <= length(cl)) { si = (c >= a && c <= substr(cl, i + 2, 1)); i += 2 }
+    else si = (c == a)
+  }
+  return neg ? !si || index(cl, "\005") > 0 : si
+}
+# ¿Puede el comodín g dar el nombre obj? Con abierto=1, obj es sólo el comienzo del
+# nombre. Un punto inicial se escribe: `*` y `?` no lo cubren, como en bash. En `.env.`
+# también el segundo, para que `.*rc` no cuente. Deja en LITERALES cuántos caracteres
+# de g no son comodín.
+function casa(g, obj, abierto,   n, i, j, largo, c, cl, clase, hay, punto, ok) {
+  largo = length(obj); n = length(g); LITERALES = 0; hay = 1
+  for (j = 0; j <= largo; j++) est[j] = (j == 0)
+  for (i = 1; i <= n && hay; i++) {
+    c = substr(g, i, 1); clase = 0; gasta(1)
+    if (c == "[" && match(substr(g, i + 1), /^[!^]?[^\/][^]\/]*\]/)) {
+      cl = substr(g, i + 1, RLENGTH - 1); i += RLENGTH; clase = 1
+    } else if (c != "*" && c != "?") LITERALES++
+    hay = (abierto && est[largo])
+    if (c == "*") {
+      for (j = 0; j < largo; j++) {
+        punto = substr(obj, j + 1, 1) == "." && (j == 0 || obj == ".env.")
+        if (est[j]) { hay = 1; if (!punto) est[j + 1] = 1 }
+      }
+      if (est[largo]) hay = 1
+      continue
+    }
+    if (!hay) est[largo] = 0
+    for (j = largo - 1; j >= 0; j--) {
+      if (est[j]) {
+        punto = substr(obj, j + 1, 1)
+        if (clase) ok = punto == "." && (j == 0 || obj == ".env.") ? (cl !~ /^[!^]/ && index(cl, ".") > 0) : en_clase(cl, punto)
+        else if (c == "?") ok = !(punto == "." && (j == 0 || obj == ".env."))
+        else ok = (c == punto)
+        if (ok) { est[j + 1] = 1; hay = 1 }
+      }
+      est[j] = 0
+    }
+  }
+  return est[largo]
+}
+# ¿El tramo de ruta lleva un comodín que cuenta? Uno citado, sólo con dos o más
+# caracteres literales delante: `'.*'` es una regex, `'.e*'` puede llegar a un shell.
+function cuenta(tramo,   c) {
+  if (!match(tramo, /[*?\[\033-\035]/)) return 0
+  c = substr(tramo, RSTART, 1)
+  return RSTART > 2 || (!prosa && c ~ /[*?\[]/)
+}
+function puede_dar(ruta,   n, p, k, a, b) {
+  n = split(ruta, comp, "/")
+  for (p = 1; p <= n; p++) {
+    a = sin_marca(comp[p])
+    if (p == n && cuenta(comp[p])) {
+      for (k = 1; k <= n_archivos; k++) if (casa(a, archivos[k], 0)) return 1
+      if (casa(a, ".env.", 1)) return 1
+    }
+    if (p == n - 1 && cuenta(comp[p] "/" comp[n])) {
+      b = sin_marca(comp[n])
+      if (casa(a, ".ssh", 0) && casa(b, "id_", 1)) return 1
+      if (casa(a, ".aws", 0) && casa(b, "credentials", 0)) return 1
+      if (casa(a, "claude-hooks", 0) && LITERALES && casa(b, "dueno.json", 0)) return 1
+    }
+    if (p < n && comp[p + 1] != "" && cuenta(comp[p])) {
+      if (casa(a, ".gnupg", 0)) return 1
+      if (casa(a, "secrets", 0) && LITERALES) return 1
+    }
+  }
+  return 0
+}
+function comodines(w, letra,   out, cl, n, k, trozo) {
+  if (w !~ /[*?\[\033-\035]/ || index(w, "\037")) return
+  # `${f%.*}` recorta una variable; no es una ruta.
+  gsub(/\$\{[A-Za-z0-9_@*!]+[%#\/][^{}]*\}/, "$", w)
+  gsub(/[\[\033][:=.][^]\/]*[:=.]\]/, "\005", w)
+  # Un separador dentro de una clase no parte la palabra.
+  out = ""
+  while (match(w, /[\[\033][^]\/]+\]/)) {
+    gasta(1)
+    cl = substr(w, RSTART, RLENGTH); gsub(/[=:,<>();&|`]/, "\006", cl)
+    out = out substr(w, 1, RSTART - 1) cl; w = substr(w, RSTART + RLENGTH)
+  }
+  n = split(out w, trozo, /[=:,<>();&|`]+/)
+  for (k = 1; k <= n; k++) if (puede_dar(trozo[k])) print letra sin_marca(trozo[k])
+}
+
 BEGIN {
   ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
   # Presupuesto: cabe con margen en el tope de bin/guardia.
   MAX_COMBINACIONES = 10000; MAX_BYTES = 2000000; MAX_PASOS = 400000
+  n_archivos = split(".env .env.local .env.dev .env.development .env.test .env.staging .env.prod .env.production .credentials.json", archivos, " ")
 }
 { s = s (NR > 1 ? "\n" : "") $0 }
 END {
+  gsub(/[\033-\036]/, " ", s)
+  if (!prosa) s = marcar(s)
   s = escapes(s)
   # `\n` y `\t` son letras fuera de `$'…'` y separan palabras dentro.
   if (s ~ /\\[abceEfnrtv]/) { t = s; gsub(/\\(c.|[abeEfnrtv])/, " ", t); s = s "\n" t }
@@ -190,11 +340,13 @@ END {
   s = juntar_barras(s)
   n = split(s, lineas, "\n")
   for (i = 1; i <= n; i++) {
-    np = split(lineas[i], palabras, /[ \t]+/); linea = ""
+    np = split(lineas[i], palabras, /[ \t]+/); linea = "T"
     for (j = 1; j <= np; j++) {
-      w = palabras[j]
+      w = palabras[j]; expandida = 0
       if (w ~ /\{.*(,|\.\.).*\}/) w = expandir(w)
-      linea = linea " " w
+      linea = linea " " sin_marca(w)
+      m = split(w, sueltas, " ")
+      for (k = 1; k <= m; k++) comodines(sueltas[k], expandida ? "X" : "G")
     }
     print linea
   }
