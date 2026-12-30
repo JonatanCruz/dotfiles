@@ -1,0 +1,201 @@
+# Vista decodificada de un comando de bash, para buscar en ella nombres de archivo.
+#
+#   uso: LC_ALL=C awk -f decodificar.awk < comando
+#
+# Resuelve lo que puede esconder un nombre: escapes (`\x2e`, `\056`, `\u002e`), `\`,
+# comillas, `$'…'`, `$"…"`, `/./`, `//` y llaves. Donde bash y otro intérprete leerían
+# cosas distintas salen las dos lecturas: sobra texto, no falta.
+#
+# Salida: el comando decodificado, con las llaves expandidas en su sitio.
+# exit 3: pasó el presupuesto y la salida no está completa.
+#
+# Sólo awk POSIX: corre con mawk, gawk y el de BSD.
+
+function gasta(n) { pasos += n; if (pasos > MAX_PASOS) exit 3 }
+function ocupa(n) { bytes += n; if (bytes > MAX_BYTES) exit 3 }
+
+# ── Escapes numéricos ────────────────────────────────────────────────────────
+# Lee hasta max dígitos de t en esa base; deja LARGO y VALOR.
+function digitos(t, max, base,   d) {
+  LARGO = 0; VALOR = 0
+  while (LARGO < max && (d = index("0123456789abcdef", tolower(substr(t, LARGO + 1, 1)))) && substr(t, LARGO + 1, 1) != "" && d <= base) {
+    VALOR = VALOR * base + d - 1; LARGO++
+  }
+}
+# Con cualquier número de barras delante: un `eval` o un `bash -c` se come una.
+# Un carácter de control termina el nombre (NUL) o separa palabras: sale un espacio.
+function escapes(s,   out, barras, d, usa) {
+  out = ""
+  while (match(s, /\\+/)) {
+    gasta(1)
+    out = out substr(s, 1, RSTART - 1); barras = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
+    d = substr(s, 1, 1); usa = 1
+    if (d == "x") digitos(substr(s, 2, 2), 2, 16)
+    else if (d == "u") digitos(substr(s, 2, 4), 4, 16)
+    else if (d == "U") digitos(substr(s, 2, 8), 8, 16)
+    else {
+      usa = 0; digitos(substr(s, 1, 3), 3, 8)
+      # `\0056` de echo -e y printf %b: el cero no cuenta entre los tres dígitos.
+      if (d == "0" && VALOR < 32 && substr(s, 4, 1) ~ /[0-7]/) digitos(substr(s, 1, 4), 4, 8)
+      VALOR %= 256
+    }
+    if (!LARGO) { out = out barras; continue }
+    out = out (VALOR < 33 || VALOR == 127 ? " " : (VALOR < 127 ? sprintf("%c", VALOR) : "%"))
+    s = substr(s, usa + LARGO + 1)
+  }
+  return out s
+}
+
+# ── Llaves ───────────────────────────────────────────────────────────────────
+# Lo citado, escapado o sustituido dentro de unas llaves no las parte ni las cierra:
+# `.e{n,' '}v`, `.e{n,'}'}v`, `.e{n,$(echo x y)}v`. Lee la palabra de la llave con que
+# empieza s siguiendo comillas desde ahí y cambia eso por `%`. Con anidada=1, `\"` abre
+# comillas: es lo que ve el shell de dentro en `bash -c "…"`.
+function palabra_citada(s, anidada,   i, out, q, c, d, prof, par, dol, tic, cambia, n, dentro) {
+  out = ""; q = ""; prof = par = dol = tic = cambia = 0; n = length(s)
+  for (i = 1; i <= n; i++) {
+    gasta(1)
+    c = substr(s, i, 1)
+    if (c == "\\") {
+      while (substr(s, i + 1, 1) == "\\") i++
+      d = substr(s, i + 1, 1)
+      if (d == "'" || d == "\"") { if (anidada) continue; cambia = 1 }
+      else if (d !~ /[ \t\n{},]/) continue
+      else { out = out "%"; cambia = 1 }
+      i++; continue
+    }
+    if (c == "'" || c == "\"") {
+      if (q == "") q = c
+      else if (q == c) q = ""
+      continue
+    }
+    dentro = (q != "" || par || dol || tic)
+    if (q != "'") {
+      if (c == "`") { tic = !tic; out = out "%"; continue }
+      if (c == "$" && substr(s, i + 1, 1) == "(") { par++; i++; out = out "%"; continue }
+      if (c == "$" && substr(s, i + 1, 1) == "{") { dol++; i++; out = out "%"; continue }
+      if (par && c == "(") { par++; continue }
+      if (par && c == ")") { par--; continue }
+      if (dol && c == "}") { dol--; continue }
+    }
+    if (c ~ /[ \t\n]/ && (!dentro || !prof)) break
+    if (!dentro && c ~ /[;&|<>()]/) break
+    if (dentro && c ~ /[ \t\n{},]/) { out = out "%"; cambia = 1; continue }
+    if (c == "{") prof++
+    else if (c == "}") prof--
+    out = out c
+  }
+  SIGUE = prof > 0 ? 0 : i
+  return cambia ? out : ""
+}
+# Las palabras con algo citado dentro de sus llaves, una por línea.
+function llaves_citadas(s,   out, k, w, v, pre, fin) {
+  out = ""; pre = ""
+  while ((k = index(s, "{"))) {
+    gasta(1)
+    pre = pre substr(s, 1, k - 1); s = substr(s, k)
+    match(pre, /[^ \t\n]*$/); pre = substr(pre, RSTART)
+    w = palabra_citada(s, 0); fin = SIGUE
+    v = palabra_citada(s, 1)
+    ocupa(length(pre w v))
+    if (w != "") out = out "\n" pre w
+    if (v != "" && v != w) out = out "\n" pre v
+    k = fin > 1 ? fin - 1 : 1
+    pre = pre substr(s, 1, k); s = substr(s, k + 1)
+  }
+  return out
+}
+
+# Alternativas de un rango `a..z`, `1..9` o `1..9..2`, en alt[]; devuelve cuántas.
+function rango(r,   p, n, a, b, paso, k) {
+  if (r !~ /^([A-Za-z]\.\.[A-Za-z]|-?[0-9]+\.\.-?[0-9]+)(\.\.-?[0-9]+)?$/) return 0
+  n = split(r, p, /\.\./)
+  paso = n == 3 ? p[3] + 0 : 1; if (paso < 0) paso = -paso; if (!paso) paso = 1
+  if (r ~ /^[A-Za-z]/) { a = index(ABC, p[1]); b = index(ABC, p[2]); paso = 1 }
+  else { a = p[1] + 0; b = p[2] + 0 }
+  if (a > b) { k = a; a = b; b = k }
+  if ((b - a) / paso > MAX_COMBINACIONES) exit 3
+  n = 0
+  for (k = a; k <= b; k += paso) alt[++n] = (r ~ /^[A-Za-z]/) ? substr(ABC, k, 1) : k
+  return n
+}
+function encolar(w) {
+  if (w in visto) return
+  visto[w] = 1
+  if (++combinaciones > MAX_COMBINACIONES) exit 3
+  ocupa(length(w))
+  cola[++fin_cola] = w
+}
+# Un paso sobre una palabra: la parte, o expande su primera llave, y encola lo que
+# sale. Devuelve 0 si no hay nada que expandir.
+# Ningún nombre protegido lleva `, = : ( < >`: fuera de las llaves parten la palabra, y
+# así una lista de objetos de JSON cuesta la suma de sus llaves y no su producto.
+function un_paso(w,   nt, i, k, m, c, prof, ult, n, pre, suf, pila, np, hallado) {
+  nt = 0; i = 1; np = 0
+  while (match(substr(w, i), /[{},=:(<>]/)) {
+    i += RSTART - 1; gasta(1)
+    c = substr(w, i, 1); tipo[++nt] = c; pos[nt] = i; par_de[nt] = 0; i++
+    if (c == "{") abierta[++np] = nt
+    else if (c == "}" && np) { par_de[nt] = abierta[np]; par_de[abierta[np]] = nt; np-- }
+  }
+  prof = 0; ult = 1; hallado = 0
+  for (k = 1; k <= nt; k++) {
+    if (tipo[k] == "{" && par_de[k]) prof++
+    else if (tipo[k] == "}" && par_de[k]) prof--
+    else if (!prof && tipo[k] !~ /[{}]/) { encolar(substr(w, ult, pos[k] - ult)); ult = pos[k] + 1; hallado = 1 }
+  }
+  if (hallado) { encolar(substr(w, ult)); return 1 }
+  for (k = 1; k <= nt; k++) {
+    if (tipo[k] != "{" || !par_de[k] || (pos[k] > 1 && substr(w, pos[k] - 1, 1) == "$")) continue
+    prof = 0; n = 0; ult = pos[k] + 1
+    for (m = k + 1; m < par_de[k]; m++) {
+      gasta(1)
+      if (tipo[m] == "{" && par_de[m]) prof++
+      else if (tipo[m] == "}" && par_de[m]) prof--
+      else if (tipo[m] == "," && !prof) { alt[++n] = substr(w, ult, pos[m] - ult); ult = pos[m] + 1 }
+    }
+    if (n) alt[++n] = substr(w, ult, pos[par_de[k]] - ult)
+    else n = rango(substr(w, ult, pos[par_de[k]] - ult))
+    if (!n) continue
+    pre = substr(w, 1, pos[k] - 1); suf = substr(w, pos[par_de[k]] + 1)
+    for (m = 1; m <= n; m++) encolar(pre alt[m] suf)
+    expandida = 1
+    return 1
+  }
+  return 0
+}
+function juntar_barras(w) { gsub(/\/(\.?\/)+/, "/", w); return w }
+# La palabra con sus llaves expandidas, separadas por espacios.
+function expandir(w,   out, k) {
+  out = ""; expandida = 0; fin_cola = 0; encolar(w)
+  for (k = 1; k <= fin_cola; k++)
+    if (!un_paso(cola[k])) out = out " " juntar_barras(cola[k])
+  return expandida ? substr(out, 2) : w
+}
+
+BEGIN {
+  ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+  # Presupuesto: cabe con margen en el tope de bin/guardia.
+  MAX_COMBINACIONES = 10000; MAX_BYTES = 2000000; MAX_PASOS = 400000
+}
+{ s = s (NR > 1 ? "\n" : "") $0 }
+END {
+  s = escapes(s)
+  # `\n` y `\t` son letras fuera de `$'…'` y separan palabras dentro.
+  if (s ~ /\\[abceEfnrtv]/) { t = s; gsub(/\\(c.|[abeEfnrtv])/, " ", t); s = s "\n" t }
+  s = s llaves_citadas(s)
+  gsub(/\$['"]/, "", s)
+  gsub(/\\[ \t]/, "%", s)
+  gsub(/[\\"']/, "", s)
+  s = juntar_barras(s)
+  n = split(s, lineas, "\n")
+  for (i = 1; i <= n; i++) {
+    np = split(lineas[i], palabras, /[ \t]+/); linea = ""
+    for (j = 1; j <= np; j++) {
+      w = palabras[j]
+      if (w ~ /\{.*(,|\.\.).*\}/) w = expandir(w)
+      linea = linea " " w
+    }
+    print linea
+  }
+}
