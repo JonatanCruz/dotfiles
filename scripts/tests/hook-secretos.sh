@@ -94,13 +94,13 @@ probar 0 "grep -n -E '^ *\$' notas.txt"
 probar 0 "grep -c 'x\$' a.txt; grep -c 'y\$' b.txt"
 probar 0 "grep -v '^#' ci.yml | grep -v '^\$'"
 probar 0 "printf %s \$'sin escapes'"
-# Con `\` en el cuerpo de CUALQUIER `$'`, bloquea: cada aparición se mira por
-# separado, para que un `'a$'` anterior no se trague al `$'\x2e…'` real.
+# Con `\` en el cuerpo cuenta el nombre decodificado, y un `'a$'` anterior no se
+# traga al `$'\x2e…'` real. `$'\n'` no nombra un secreto y pasa.
 probar 2 "echo 'a\$' \$'\\x2e\\x73\\x73\\x68/id_rsa'"
 probar 2 "bash -c 'cat \$'\\''\\x2e\\x73\\x73\\x68/id_rsa'\\'''"
 probar 2 "cat ~/\$'\\056ssh'/id_rsa"
 probar 2 "cat ~/\$'\\u002essh'/id_rsa"
-probar 2 "IFS=\$'\\n' read -r a"
+probar 0 "IFS=\$'\\n' read -r a"
 # Literal, sin barras: lo detecta la búsqueda de rutas.
 probar 2 "cat ~/\$'.ss'h/id_rsa"
 probar 2 "cat ~/\$'.ssh/id_rsa'"
@@ -147,16 +147,15 @@ probar 0 "grep -c 'x\$' a.txt # don't"
 # Lo que no debe romperse: prosa de un commit simple y comillas sin ruta.
 probar 0 "git commit -m \"no leer el .env ni ~/.ssh/id_rsa: usar con-env\""
 probar 0 "bash -c \"echo 'hola' && ls -la\""
-# \$"…" bloquea SIEMPRE: con TEXTDOMAIN y un catálogo propio, bash lo traduce a
-# cualquier texto, y el awk de comillas del hook se deja engañar (`bash -c 'cat
-# $"k"'`), así que no distingue un `$"` que abre de uno que cierra (`"x$"`).
-probar 2 "cat \$\"x\""
-probar 2 "grep -E \"x\$\" a.txt"
-probar 2 "cat \"a\"\$\"x\""
+# \$"…" no bloquea por sí mismo, abra o cierre una cadena: cuenta la ruta que el
+# comando nombra sin él.
+probar 0 "cat \$\"x\""
+probar 0 "grep -E \"x\$\" a.txt"
+probar 0 "cat \"a\"\$\"x\""
 probar 2 "cat \$\"~/.ssh/id_rsa\" \"x\$\""
-probar 2 "echo \"\$(cat \$\"x\")\" \"a\$\""
-probar 2 "grep \"x\$\" a.txt \"\${y:-\$\"z\"}\""
-probar 2 "grep \"x\$\" a.txt \"y"
+probar 0 "echo \"\$(cat \$\"x\")\" \"a\$\""
+probar 0 "grep \"x\$\" a.txt \"\${y:-\$\"z\"}\""
+probar 0 "grep \"x\$\" a.txt \"y"
 
 # ── Ronda 3: texto entrecomillado sin intérprete de la lista ────────────────
 probar 2 'watch -n1 "cat ~/.ssh/id_rsa"'
@@ -241,7 +240,8 @@ probar 2 'head -5 certs/server.pem'
 probar 2 'cat .gcp-credentials.json'
 probar 2 "python3 -c \"print(open('.env').read())\""
 probar 2 'cat .e*'
-probar 2 'cat .e?'
+# `.e?` sólo da nombres de tres caracteres.
+probar 0 'cat .e?'
 probar 2 'gcloud secrets versions access latest --secret=X'
 probar 2 'gcloud --project p secrets versions access --secret=X latest'
 probar 0 'gcloud secrets list'
@@ -314,6 +314,50 @@ HOOK="$HOOK_REAL"
 probar 2 $'ls\naws secretsmanager get-secret-value --secret-id x'
 probar 2 $'kubectl get secrets\nkubectl get secret x -o yaml'
 probar 0 $'kubectl get secrets\naws secretsmanager list-secrets'
+
+# ── Heredocs cuyo cuerpo no nombra un secreto ───────────────────────────────
+# Llaves de un dict de python.
+probar 0 $'python3 - <<\'PY\'\nimport json\nd={\'pedidos\':3,\'almacen\':2}\nprint(json.dumps(d), \'/tmp/x/datos.json\')\nPY'
+# Negritas de markdown tras un punto: `.**` no es un comodín de archivos ocultos.
+probar 0 $'cat > notas.md <<\'EOF\'\n**Listo.** Falta el folio.\nEOF'
+
+# ── Tamaño máximo medido y fallo cerrado, con su motivo ─────────────────────
+# probar_motivo <exit> <regex del stderr> <comando> <programa que recibe el JSON…>
+# El código solo no basta: bin/guardia también sale 2 cuando el hook se pasa del
+# tope, y un 2 por otra razón ocultaría el defecto.
+probar_motivo() {
+  local esperado="$1" patron="$2" comando="$3" motivo rc
+  shift 3
+  motivo="$(jq -nc --arg c "$comando" '{tool_name:"Bash",tool_input:{command:$c}}' | "$@" 2>&1 >/dev/null)"
+  rc=$?
+  if [ "$rc" = "$esperado" ] && [[ "$motivo" =~ $patron ]]; then
+    ok=$((ok + 1))
+  else
+    mal=$((mal + 1))
+    printf '✗ esperado=%s /%s/ obtenido=%s :: %q… :: %s\n' \
+      "$esperado" "$patron" "$rc" "${comando:0:60}" "${motivo%%$'\n'*}"
+  fi
+}
+# El tope es el de guardia por defecto, el mismo con el que corre en una sesión.
+CON_TOPE=(env -u GUARDIA_TOPE bash "$RAIZ/claude/.claude/hooks/bin/guardia" cerrado "$HOOK")
+
+# 3240 palabras: `ls` y 3239 archivos, 25.9 KB.
+palabras_max="ls$(printf ' %04d.ts' $(seq 3239))"
+probar_motivo 0 '' "$palabras_max" "${CON_TOPE[@]}"
+# 721 líneas, 26.7 KB.
+lineas_max="$(printf 'echo "renglon %04d del pedido nuevo"\n' $(seq 721))"
+probar_motivo 0 '' "$lineas_max" "${CON_TOPE[@]}"
+# El mismo comando largo con una lectura al final bloquea por la ruta, no por tiempo.
+probar_motivo 2 'nombra .*\.env' "$palabras_max; cat .env" "${CON_TOPE[@]}"
+
+# 531 441 combinaciones pasan el presupuesto de la decodificación.
+probar_motivo 2 'tope|presupuesto' 'echo {1..9}{1..9}{1..9}{1..9}{1..9}{1..9}' bash "$HOOK"
+# Sin awk no hay comando decodificado que mirar.
+AWK_ROTO="$D/awk-roto"
+mkdir -p "$AWK_ROTO"
+printf '#!/bin/sh\nexit 2\n' >"$AWK_ROTO/awk"
+chmod +x "$AWK_ROTO/awk"
+probar_motivo 2 'awk|decodific' "printf 'a\\n'" env PATH="$AWK_ROTO:$PATH" bash "$HOOK"
 
 # Sin jq no hay cómo leer el comando: falla cerrado.
 SINJQ="$(mktemp -d)"
