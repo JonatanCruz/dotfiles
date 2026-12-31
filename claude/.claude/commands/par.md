@@ -91,5 +91,6 @@ exige, es de la historia.
   - Objeciones del detractor: <A> aceptadas · <D> descartadas — `gh issue view <N> --json body -q .body | metricas-historia objeciones`, o `gh pr view` si ahí va `## Contrapeso` (carril corto: no aplica)
   ```
 
-- Después, `mem_session_summary` con lo que se hizo, lo descubierto y lo que sigue, y se le
-  dice al dueño que haga `/clear`: un hilo por historia. El modelo no puede hacerlo.
+- Después, el resumen de la sesión va a la memoria del proyecto (`CLAUDE.md` global
+  §Memoria) con lo que se hizo, lo descubierto y lo que sigue, y se le dice al dueño que
+  haga `/clear`: un hilo por historia. El modelo no puede hacerlo.

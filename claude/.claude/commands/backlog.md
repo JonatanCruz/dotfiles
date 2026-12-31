@@ -14,8 +14,8 @@ léelo antes de proponer el mapa.
 
 1. **Escucha el objetivo.** Lo que falte se pregunta, no se rellena. Aquí no se discute
    arquitectura, stack, patrones ni implementación.
-2. **Lee la memoria del proyecto** (Engram: `mem_search` del objetivo). Cada decisión o
-   regla del dueño vigente que condiciona el mapa se cita con su número.
+2. **Lee la memoria del proyecto** sobre el objetivo. Cada decisión o regla del
+   dueño vigente que condiciona el mapa se cita con su número.
 3. **Columna vertebral.** Las actividades que recorre quien recibe el valor, de punta a
    punta y en orden, una línea cada una, con su fuente (contrato, alcance, ADR o regla
    del dueño). Va a lo ancho y poco profundo: sin `archivo:línea`.

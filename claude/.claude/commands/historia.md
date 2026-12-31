@@ -12,7 +12,7 @@ reglas del flujo están en el `CLAUDE.md` global §Git y flujo. Antes del plan, 
 ## Pasos
 
 1. **Lee la historia** y su lugar en el mapa (la descripción del milestone), la memoria del
-   proyecto sobre lo que toca (Engram: `mem_search`), las instrucciones del proyecto
+   proyecto sobre lo que toca (`CLAUDE.md` global §Memoria), las instrucciones del proyecto
    (CLAUDE.md y los ADR que toca) y el código actual.
 2. **Mide lo que la historia afecta**, con citas `ruta:línea` (§Formato), y cada regla de
    negocio que aplica, con su fuente. No lo supongas.
@@ -109,7 +109,7 @@ Como <actor>, quiero <acción>, para <beneficio>.
 | <regla> | <ADR, contrato §, PRINCIPLES §> | <test, check o criterio; o "sin vigilar"> | <descripción con su evidencia: una cita, un comando con su resultado, o "nuevo"> |
 
 <una fila por cada "sí" del carril, cada regla de negocio y el ADR que se implementa, juzgado
-contra las reglas de hoy; la regla que sólo está en Engram va antes a su lugar>
+contra las reglas de hoy; la regla que sólo está en la memoria va antes a su lugar>
 
 ## Criterios de aceptación
 - [ ] Dado <contexto>, cuando <acción>, entonces <resultado>.
