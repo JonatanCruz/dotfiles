@@ -21,7 +21,6 @@ ls -la ~/.claude
 
 # Use the remaining commands
 /sc:analyze       # Code analysis
-/sc:design        # System design
 ```
 
 For complete documentation, see [docs/services/claude.md](../docs/services/claude.md)

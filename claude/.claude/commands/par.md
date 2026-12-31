@@ -58,7 +58,8 @@ exige, es de la historia.
 
 ### Detente de inmediato si
 
-- Necesitas una decisión de diseño que no está en el plan.
+- Necesitas una decisión de diseño que no está en el plan: sigue el `CLAUDE.md` global
+  §Decisiones de diseño.
 - Lo que aparece cambia el plan aprobado, o no lo exige ningún criterio.
 - Pasar un test exigiría cambiar, saltar o borrar un test.
 - Llevas dos intentos sin llegar a verde.
@@ -90,5 +91,6 @@ exige, es de la historia.
   - Objeciones del detractor: <A> aceptadas · <D> descartadas — `gh issue view <N> --json body -q .body | metricas-historia objeciones`, o `gh pr view` si ahí va `## Contrapeso` (carril corto: no aplica)
   ```
 
-- Después, `mem_session_summary` con lo que se hizo, lo descubierto y lo que sigue, y se le
-  dice al dueño que haga `/clear`: un hilo por historia. El modelo no puede hacerlo.
+- Después, el resumen de la sesión va a la memoria del proyecto (`CLAUDE.md` global
+  §Memoria) con lo que se hizo, lo descubierto y lo que sigue, y se le dice al dueño que
+  haga `/clear`: un hilo por historia. El modelo no puede hacerlo.

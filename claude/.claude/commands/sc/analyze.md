@@ -6,10 +6,10 @@ disable-model-invocation: true
 
 Analiza: $ARGUMENTS
 
-1. Mide antes de afirmar: código (codebase-memory, `rg`), datos, logs, `git log` y Engram.
-   Lo que no mediste, márcalo "no medido".
-2. Si la respuesta es una decisión de diseño, pásala por agentes especializados y el
-   detractor antes de responder.
+1. Mide antes de afirmar: código, datos, logs, `git log` y la memoria del
+   proyecto. Lo que no mediste, márcalo "no medido".
+2. Si la respuesta es una decisión de diseño, sigue el `CLAUDE.md` global §Decisiones de
+   diseño antes de responder.
 3. No cambies nada salvo que la pregunta lo pida.
 
 - `--introspect`: muestra tus supuestos, lo que descartaste y por qué, y dónde puede fallar

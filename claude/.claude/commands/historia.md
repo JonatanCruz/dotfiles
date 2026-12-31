@@ -12,7 +12,7 @@ reglas del flujo están en el `CLAUDE.md` global §Git y flujo. Antes del plan, 
 ## Pasos
 
 1. **Lee la historia** y su lugar en el mapa (la descripción del milestone), la memoria del
-   proyecto sobre lo que toca (Engram: `mem_search`), las instrucciones del proyecto
+   proyecto sobre lo que toca (`CLAUDE.md` global §Memoria), las instrucciones del proyecto
    (CLAUDE.md y los ADR que toca) y el código actual.
 2. **Mide lo que la historia afecta**, con citas `ruta:línea` (§Formato), y cada regla de
    negocio que aplica, con su fuente. No lo supongas.
@@ -32,15 +32,15 @@ reglas del flujo están en el `CLAUDE.md` global §Git y flujo. Antes del plan, 
 7. **Si no se pueden escribir criterios por falta de conocimiento**, propón un spike antes
    de la historia; sus criterios son las preguntas que responde.
 8. **Plan de 5 puntos como máximo**, sin código. Dice cómo atraviesa las capas y los
-   ambientes.
-9. **Especialistas**, sólo en el carril largo: agentes especializados en lo que el plan
-   toca, que no escribieron la ficha, lo revisan en una sola pasada, antes del contrapeso.
-   Lo que cambian va a la ficha y sus tipos a `Especialistas:`. `ninguno` sólo vale si el
-   plan no decide diseño. El rediseño que sale del contrapeso no repite este paso.
-10. **Contrapeso**, sólo en el carril largo: el detractor, una ronda, sobre la issue. Su
-    veredicto va en `## Contrapeso` con una fila por objeción y su resultado: `aceptada`
-    (cambió algo o abrió una propuesta) o `descartada` (no se sostuvo con la evidencia).
-    De esa columna sale el tercer número del cierre (`/par` §4).
+   ambientes. Lo que decide de diseño sigue el `CLAUDE.md` global §Decisiones de diseño;
+   los pasos 9 a 11 dicen qué deja cada revisión en la ficha.
+9. **Especialistas** sobre el plan, sólo en el carril largo: los de lo que toca, en una sola
+   pasada. Lo que cambian va a la ficha y sus tipos a `Especialistas:`. `ninguno` sólo vale
+   si el plan no decide diseño. El rediseño que sale del contrapeso no repite este paso.
+10. **Contrapeso**, sólo en el carril largo: el detractor, sobre la issue. Su veredicto va
+    en `## Contrapeso` con una fila por objeción y su resultado: `aceptada` (cambió algo o
+    abrió una propuesta) o `descartada` (no se sostuvo con la evidencia). De esa columna
+    sale el tercer número del cierre (`/par` §4).
 11. **Muéstrale la ficha al dueño, con `## Reglas y lineamientos`, y espera su aprobación.**
     Él decide el negocio; lo técnico llega decidido.
 
@@ -70,7 +70,7 @@ antes de los criterios, contestando en orden; el primer **sí** lo manda al larg
 | --- | --- | --- |
 | Issue | Ficha completa (§Formato) | Requisito medido, cambio y cómo se verifica |
 | ¿Debe existir? | Lo juzga el detractor | Lo juzga el revisor |
-| Especialistas | Una pasada sobre el plan | No |
+| Especialistas | Una pasada sobre el plan | No, salvo una decisión de diseño (`CLAUDE.md` global §Decisiones de diseño) |
 | Contrapeso (detractor) | Una ronda | No |
 | Tests | Lista aprobada y rojo antes del verde (`/par`) | Los existentes son la red; si cambia un comportamiento, su test se ve fallar antes del cambio |
 | Revisión independiente, con el objeto | Sí | Sí |
@@ -109,7 +109,7 @@ Como <actor>, quiero <acción>, para <beneficio>.
 | <regla> | <ADR, contrato §, PRINCIPLES §> | <test, check o criterio; o "sin vigilar"> | <descripción con su evidencia: una cita, un comando con su resultado, o "nuevo"> |
 
 <una fila por cada "sí" del carril, cada regla de negocio y el ADR que se implementa, juzgado
-contra las reglas de hoy; la regla que sólo está en Engram va antes a su lugar>
+contra las reglas de hoy; la regla que sólo está en la memoria va antes a su lugar>
 
 ## Criterios de aceptación
 - [ ] Dado <contexto>, cuando <acción>, entonces <resultado>.

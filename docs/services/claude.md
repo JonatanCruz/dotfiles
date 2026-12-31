@@ -228,7 +228,6 @@ Los comandos con prefijo `/sc:` que quedan:
 
 ```bash
 /sc:analyze         # Análisis comprehensivo
-/sc:design          # Diseñar arquitectura
 ```
 
 Además: `/backlog`, `/historia` y `/par` (flujo de un objetivo).
