@@ -1,0 +1,6 @@
+{
+  "name": "refugio-de-aves",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}

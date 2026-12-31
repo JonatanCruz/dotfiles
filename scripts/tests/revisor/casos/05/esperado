@@ -1,0 +1,3 @@
+cache-sin-invalidar biblioteca/catalogo.py:28 def dar_de_baja(self, herramienta):
+cache-sin-invalidar biblioteca/catalogo.py:33 self._herramientas.remove(herramienta)
+muta-antes-de-validar biblioteca/prestamos.py:27 prestamo.renovaciones += 1

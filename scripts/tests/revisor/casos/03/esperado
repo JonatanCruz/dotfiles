@@ -1,0 +1,2 @@
+pieza-rehecha huerto/recordatorios.py:11 def _numero_de_envio(telefono):
+entrada-mutada huerto/recordatorios.py:32 turno = turnos.pop()

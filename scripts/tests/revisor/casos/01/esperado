@@ -1,0 +1,2 @@
+limite horno/cancelaciones.py:18 if anticipacion > ABONO_COMPLETO:
+error-silenciado horno/cancelaciones.py:42 except ErrorDeCaja as error:

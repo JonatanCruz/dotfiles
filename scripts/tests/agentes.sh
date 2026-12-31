@@ -21,9 +21,9 @@ con_prefijo() { # <prefijo> <nombre…>
   shift
   for n in "$@"; do printf '%s ' "$prefijo$n"; done
 }
-GRAFO="$(con_prefijo mcp__codebase-memory-mcp__ search_code search_graph get_code_snippet \
-  trace_path query_graph get_architecture detect_changes list_projects index_status \
-  index_repository)"
+CONSULTA="$(con_prefijo mcp__codebase-memory-mcp__ search_code search_graph get_code_snippet \
+  trace_path query_graph get_architecture detect_changes list_projects index_status)"
+GRAFO="$CONSULTA mcp__codebase-memory-mcp__index_repository"
 MEMORIA="$(con_prefijo mcp__plugin_engram_engram__ mem_search mem_get_observation mem_context)"
 NAVEGADOR="$(con_prefijo mcp__plugin_playwright_playwright__browser_ navigate snapshot find \
   click type fill_form press_key select_option wait_for resize take_screenshot \
@@ -32,7 +32,8 @@ BASE="Read Edit Write Bash Monitor TaskStop Skill $GRAFO $MEMORIA"
 
 NOMBRES="system-architect performance-engineer refactoring-expert root-cause-analyst
 technical-writer backend-architect security-engineer devops-architect quality-engineer
-frontend-architect deep-research-agent business-panel-experts ui-ux-designer Explore detractor"
+frontend-architect deep-research-agent business-panel-experts ui-ux-designer Explore detractor
+code-reviewer"
 
 esperadas() { # <agente>: sus herramientas; sale 1 si no está en la tabla
   case "$1" in
@@ -46,6 +47,7 @@ esperadas() { # <agente>: sus herramientas; sale 1 si no está en la tabla
     ui-ux-designer) echo "Read Write Edit Grep Glob" ;;
     Explore) echo "Read Grep Glob" ;;
     detractor) echo "Read Grep Glob Bash WebSearch WebFetch $MEMORIA" ;;
+    code-reviewer) echo "Read Bash TaskStop $CONSULTA $MEMORIA" ;;
     *) return 1 ;;
   esac
 }
