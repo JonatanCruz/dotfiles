@@ -32,13 +32,22 @@ class PruebasDelListado(unittest.TestCase):
                 self.assertEqual(self.nombres(*orden), esperado)
         self.assertEqual(self.consultas, list(casos))
 
-    def test_a_igual_valor_ordena_por_id(self):
+    def test_a_iguales_puntos_ordena_por_id(self):
         # Con este índice SQLite lee antes a Eva que a Luis, que empatan en puntos.
         self.conexion.execute(
             "CREATE INDEX por_puntos ON socios (puntos, fecha_ingreso, nombre)"
         )
         self.assertEqual(self.nombres("puntos", "ascendente"), ["Luis", "Eva", "Ana"])
         self.assertEqual(self.nombres("puntos", "descendente"), ["Ana", "Luis", "Eva"])
+
+    def test_a_igual_ingreso_ordena_por_id(self):
+        agregar_socio(self.conexion, "Raúl", 1400, "2030-01-01")
+        # Con este índice SQLite lee antes a Raúl que a Eva, que ingresaron el mismo día.
+        self.conexion.execute(
+            "CREATE INDEX por_ingreso ON socios (fecha_ingreso, puntos, nombre)"
+        )
+        self.assertEqual(self.nombres("ingreso", "ascendente"), ["Eva", "Raúl", "Ana", "Luis"])
+        self.assertEqual(self.nombres("ingreso", "descendente"), ["Luis", "Ana", "Eva", "Raúl"])
 
     def test_entrega_los_datos_del_socio(self):
         socios = listar_socios(self.conexion, self.anotar)
