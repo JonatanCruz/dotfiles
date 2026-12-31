@@ -58,7 +58,8 @@ exige, es de la historia.
 
 ### Detente de inmediato si
 
-- Necesitas una decisión de diseño que no está en el plan.
+- Necesitas una decisión de diseño que no está en el plan: sigue el `CLAUDE.md` global
+  §Decisiones de diseño.
 - Lo que aparece cambia el plan aprobado, o no lo exige ningún criterio.
 - Pasar un test exigiría cambiar, saltar o borrar un test.
 - Llevas dos intentos sin llegar a verde.

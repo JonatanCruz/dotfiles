@@ -26,10 +26,20 @@ Lo de un proyecto va en su CLAUDE.md. Cada regla vive en un solo lugar.
   empresa ni persona; la de un proyecto, a su ADR con su test o a su `CLAUDE.md`. Antes se
   corrige la que exista. Engram guarda su cita y dónde quedó.
 <!-- Preguntas que el debate resolvía: Engram #2857, #2943, #1484. Opciones inventadas: #1092, #1612. -->
-## Antes de preguntar al dueño
-- "debatelo siempre antes de preguntarme": mide, lee la fuente de verdad y lleva la decisión
-  de diseño a agentes especializados. Al dueño llega el resultado y lo que sólo él decide
-  (negocio), una vez y con recomendación. No se inventan opciones de negocio.
+## Decisiones de diseño y preguntas al dueño
+"debatelo siempre antes de preguntarme": antes de cualquier pregunta se mide y se lee la
+fuente de verdad, y se le pregunta sólo lo que él decide (negocio), una vez, con
+recomendación y sin inventar opciones.
+Una decisión de diseño que no está en el plan aprobado, o que va al dueño, sigue este orden,
+también a mitad de una construcción:
+1. Medir. Quien diseña o revisa un diseño lee `~/.claude/PRINCIPLES.md`. Si la decisión
+   aparece a mitad, §Carril de `/historia` se vuelve a contestar con ella.
+2. La revisan agentes especializados que no escribieron la propuesta.
+3. En el carril largo, el detractor la ataca, una ronda: lo bloqueante se rediseña en ella o
+   va al dueño con la medición.
+4. Al dueño llega el resultado, una vez y con recomendación.
+
+El "¿debe existir?" va antes del plan (`/historia`, paso 4).
 <!-- Datos de agentes repetidos sin verificar: Engram #1438 §1. -->
 ## Verificar antes de escribir
 - "ya van varias veces que dices que ahora si lo vas a verificar contra el codigo y siempre
@@ -84,10 +94,6 @@ Lo de un proyecto va en su CLAUDE.md. Cada regla vive en un solo lugar.
 - Todo comando largo o en segundo plano corre bajo `timeout`, de 30 min como máximo.
 - "los 30 minutos son para las tareas, no para los agentes": el agente no lleva tope y termina
   su trabajo; al reportar, se detiene y no deja nada corriendo.
-- El detractor revisa el carril largo (`/historia` §Carril), una ronda: lo bloqueante se
-  rediseña en ella o va al dueño con la medición. Es aparte del debate previo a preguntarle
-  al dueño.
-- Al diseñar o revisar un diseño se leen los lineamientos de `~/.claude/PRINCIPLES.md`.
 <!-- Archivo de trabajo commiteado: Engram #2303. -->
 ## Archivos de trabajo
 - "no esta en claudedocs que no debe de estar en el historial? es un archivo de trabajo que
