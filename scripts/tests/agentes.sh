@@ -26,7 +26,7 @@ GRAFO="$(con_prefijo mcp__codebase-memory-mcp__ search_code search_graph get_cod
   index_repository)"
 MEMORIA="$(con_prefijo mcp__plugin_engram_engram__ mem_search mem_get_observation mem_context)"
 NAVEGADOR="$(con_prefijo mcp__plugin_playwright_playwright__browser_ navigate snapshot find \
-  click type fill_form press_key select_option wait_for resize evaluate take_screenshot \
+  click type fill_form press_key select_option wait_for resize take_screenshot \
   console_messages network_requests close)"
 BASE="Read Edit Write Bash Monitor TaskStop Skill $GRAFO $MEMORIA"
 
@@ -184,6 +184,7 @@ rechaza 1 'no declara' inventado 'tools:'
 rechaza 1 'no declara' inventado 'color: blue' 'tools: Read'
 rechaza 2 'cerrada: Raed' inventado 'tools: Raed, Bash'
 rechaza 2 'cerrada: read' inventado 'tools: read'
+rechaza 2 'browser_evaluate' inventado 'tools: mcp__plugin_playwright_playwright__browser_evaluate'
 rechaza 2 'browser_run_code_unsafe' inventado 'tools: mcp__plugin_playwright_playwright__browser_run_code_unsafe'
 rechaza 2 'mem_save' inventado 'tools: Read, mcp__plugin_engram_engram__mem_save'
 rechaza 3 'comodín: mcp__codebase-memory-mcp__*' inventado 'tools: Read, mcp__codebase-memory-mcp__*'
