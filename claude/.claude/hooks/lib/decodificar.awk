@@ -164,7 +164,17 @@ function digitos(t, max, base,   d) {
 }
 # Con cualquier número de barras delante: un `eval` o un `bash -c` se come una.
 # Un carácter de control termina el nombre (NUL) o separa palabras: sale un espacio.
-function escapes(s,   out, barras, d, usa) {
+# Por tramos que terminan en un espacio, que ningún escape cruza: en el awk de BSD cada
+# substr() recorre todo su texto.
+function escapes(s,   out, corte) {
+  out = ""
+  while (length(s) > 1000 && match(substr(s, 1, 1000), / [^ ]*$/)) {
+    # escapes_de() cambia RSTART.
+    corte = RSTART; out = out escapes_de(substr(s, 1, corte)); s = substr(s, corte + 1)
+  }
+  return out escapes_de(s)
+}
+function escapes_de(s,   out, barras, d, usa) {
   out = ""
   while (match(s, /\\+/)) {
     gasta(1)
@@ -339,10 +349,10 @@ function casa(g, obj, abierto,   n, i, j, largo, c, cl, clase, hay, punto, ok) {
   # Casi siempre basta el primer carácter: miles de comodines caben en el tope.
   c = substr(g, 1, 1)
   if (c != substr(obj, 1, 1) && c != "*" && c != "?" && c != "[") return 0
-  # Y si no, lo que sigue al último comodín, que tiene que ser el final del nombre.
-  if (!abierto) {
-    if (g != de_final) { de_final = g; match(g, /[^]*?\[]*$/); final = substr(g, RSTART) }
-    if (length(final) > largo || substr(obj, largo - length(final) + 1) != final) return 0
+  # Y si no, cada trozo escrito entre comodines tiene que estar en el nombre.
+  if (!abierto && !index(g, "[")) {
+    if (g != partido) { partido = g; n_tramos = split(g, tramos, /[*?]+/) }
+    for (i = 1; i <= n_tramos; i++) if (tramos[i] != "" && !index(obj, tramos[i])) return 0
   }
   for (j = 0; j <= largo; j++) est[j] = (j == 0)
   for (i = 1; i <= n && hay; i++) {
