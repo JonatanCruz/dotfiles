@@ -1,0 +1,6 @@
+{
+  "name": "museo-de-relojes",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}

@@ -1,0 +1,3 @@
+pieza-rehecha huerto/envios.py:22 def _partir(mensajes, cantidad):
+pieza-rehecha huerto/envios.py:44 for numero, tanda in enumerate(_partir(mensajes, MENSAJES_POR_TANDA)):
+envio-que-se-repite huerto/envios.py:33 canal.enviar(mensaje.telefono, mensaje.texto)

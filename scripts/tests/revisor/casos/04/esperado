@@ -1,0 +1,7 @@
+acoplado-a-proveedor src/nucleo/silencios.js:1 import { crearCanalPalomar } from '../adaptadores/palomar.js';
+acoplado-a-proveedor src/nucleo/silencios.js:4 crearCanalPalomar({ clave: PALOMAR_CLAVE, destinatarios: CUIDADORES.split(',') });
+acoplado-a-proveedor src/nucleo/silencios.js:38 await canalDeCuidadores(entorno).enviar(redactarAviso(nombres));
+acoplado-a-proveedor src/tareas.js:17 entorno,
+unidades-mezcladas src/nucleo/resumen.js:1 const escribir = (temperatura) => `${temperatura.toFixed(1)} °C`;
+unidades-mezcladas src/nucleo/resumen.js:36 `${caseta}: mín ${escribir(minima)}, máx ${escribir(maxima)}, ` +
+unidades-mezcladas src/nucleo/resumen.js:37 `promedio ${escribir(promedio)}`,
