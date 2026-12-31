@@ -57,7 +57,6 @@ CERRADA="$BASE Grep Glob WebFetch WebSearch $NAVEGADOR"
 # herramientas <archivo>: las de `tools:` del frontmatter, una por línea.
 herramientas() {
   awk '
-    { sub(/\r$/, "") }
     NR == 1 { if ($0 != "---") exit; next }
     $0 == "---" { exit }
     /^tools:/ {
@@ -70,6 +69,30 @@ herramientas() {
     }' "$1"
 }
 
+# forma <archivo>: una violación por cada línea del frontmatter que no sea `clave: valor`
+# con una clave conocida y sin repetir. Así ninguna otra línea amplía lo que dice `tools`:
+# ni una continuación, ni otra escritura de la clave, ni `mcpServers`. `---` tampoco va
+# dentro de un valor: el validador de Claude Code corta ahí el frontmatter.
+forma() {
+  awk -v agente="$(basename "$1" .md)" '
+    NR == 1 { if ($0 != "---") exit; next }
+    $0 == "---" { cierra = 1; exit }
+    !/^(name|description|tools|category|model|effort):( |$)/ || /---|\r/ {
+      print "0 línea no admitida: " $0
+      next
+    }
+    {
+      clave = $0
+      sub(/:.*/, "", clave)
+      if (vistas[clave]++) print "0 clave repetida: " clave
+      if (clave == "name") nombre = substr($0, 7)
+    }
+    END {
+      if (!cierra) print "0 sin --- de cierre"
+      if (nombre != agente) print "0 name no es el del archivo: " nombre
+    }' "$1"
+}
+
 ordenar() { tr -s ' ' '\n' | grep . | LC_ALL=C sort; }
 
 # comprobar <archivo>: una línea "<número de test> <detalle>" por violación.
@@ -78,6 +101,7 @@ comprobar() {
   agente="$(basename "$archivo" .md)"
   lista="$(herramientas "$archivo")"
 
+  forma "$archivo"
   [ -n "$lista" ] || echo "1 no declara tools, o está vacío"
 
   while IFS= read -r h; do
@@ -124,6 +148,15 @@ comprobar() {
   fi
 }
 
+# comprobar_carpeta <carpeta>: lo mismo por cada agente, con su nombre tras el número.
+# Incluye las subcarpetas: Claude Code también carga los agentes que hay en ellas.
+comprobar_carpeta() {
+  local archivo
+  find -L "$1" -type f -name '*.md' | LC_ALL=C sort | while IFS= read -r archivo; do
+    comprobar "$archivo" | sed "s/^\([0-6]\) /\1 $(basename "$archivo" .md): /"
+  done
+}
+
 registrar() { # <nombre> <detalle: vacío si pasa>
   if [ -z "$2" ]; then
     ok=$((ok + 1))
@@ -135,15 +168,12 @@ registrar() { # <nombre> <detalle: vacío si pasa>
 }
 
 # ── Agentes reales ──────────────────────────────────────────────────────────
-: >"$TMP/violaciones"
-for archivo in "$AGENTES"/*.md; do
-  [ -f "$archivo" ] || continue
-  comprobar "$archivo" | sed "s/^\([1-6]\) /\1 $(basename "$archivo" .md): /" >>"$TMP/violaciones"
-done
+comprobar_carpeta "$AGENTES" >"$TMP/violaciones"
 for n in $NOMBRES; do
   [ -f "$AGENTES/$n.md" ] || echo "6 $n: está en la tabla y no existe" >>"$TMP/violaciones"
 done
 real() { registrar "$1 $2" "$(sed -n "s/^$1 //p" "$TMP/violaciones")"; }
+real 0 "el frontmatter sólo trae claves conocidas, una vez, y name es el del archivo"
 real 1 "cada agente declara tools y no está vacío"
 real 2 "cada herramienta está en la lista cerrada"
 real 3 "ningún agente declara un comodín de MCP"
@@ -167,7 +197,7 @@ rechaza() {
     registrar "el comprobador rechaza ($1, $2) «$4»" "obtenido: ${salida:-nada}"
   fi
 }
-# acepta <agente> <línea del frontmatter>: nada que objetar en 1 a 5; en 6, sólo que un
+# acepta <agente> <línea del frontmatter>: nada que objetar en 0 a 5; en 6, sólo que un
 # agente inventado no está en la tabla.
 acepta() {
   local salida
@@ -202,6 +232,37 @@ rechaza 5 'Skill sin Bash' inventado 'tools: Skill, Read'
 rechaza 6 'falta Glob' Explore 'tools: Read, Grep'
 rechaza 6 'sobra Write' Explore 'tools: Read, Grep, Glob, Write'
 rechaza 6 'no está en la tabla' inventado 'tools: Read'
+
+# Sobre una lista por lo demás correcta (Explore): lo que la amplía por otra vía.
+BUENA='tools: Read, Grep, Glob'
+rechaza 0 'línea no admitida:   Agent, Artifact' inventado $'tools: Read, WebFetch,\n  Agent, Artifact'
+rechaza 0 'línea no admitida: tools : Agent' Explore "$BUENA"$'\ntools : Agent'
+rechaza 0 'línea no admitida: "tools": Agent' Explore "$BUENA"$'\n"tools": Agent'
+rechaza 0 'clave repetida: tools' Explore "$BUENA"$'\ntools: Read'
+rechaza 0 'línea no admitida: description: a --- b' Explore $'description: a --- b\n'"$BUENA"
+for clave in 'disallowedTools: Read' 'memory: user' 'mcpServers: otro'; do
+  rechaza 0 "línea no admitida: $clave" Explore "$BUENA"$'\n'"$clave"
+done
+
+inventar otro "$BUENA"
+mv "$TMP/otro.md" "$TMP/Explore.md"
+salida="$(comprobar "$TMP/Explore.md")"
+detalle="obtenido: ${salida:-nada}"
+if [ "$salida" = '0 name no es el del archivo: otro' ]; then detalle=""; fi
+registrar "el comprobador rechaza un name distinto del archivo" "$detalle"
+
+printf -- '---\nname: Explore\n%s\n' "$BUENA" >"$TMP/Explore.md"
+salida="$(comprobar "$TMP/Explore.md")"
+detalle="obtenido: ${salida:-nada}"
+if grep -qx '0 sin --- de cierre' <<<"$salida"; then detalle=""; fi
+registrar "el comprobador rechaza un frontmatter sin cierre" "$detalle"
+
+mkdir -p "$TMP/agentes/sub"
+printf -- '---\nname: suelto\n---\n' >"$TMP/agentes/sub/suelto.md"
+salida="$(comprobar_carpeta "$TMP/agentes")"
+detalle="obtenido: ${salida:-nada}"
+if grep -q '^1 suelto: no declara' <<<"$salida"; then detalle=""; fi
+registrar "el comprobador recorre las subcarpetas" "$detalle"
 
 printf '%s pasan, %s fallan\n' "$ok" "$mal"
 [ "$mal" -eq 0 ]
