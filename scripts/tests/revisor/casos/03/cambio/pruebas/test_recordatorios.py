@@ -23,9 +23,9 @@ class PruebasDeRecordatorios(unittest.TestCase):
 
     def test_un_mensaje_por_vecino_con_sus_parcelas_en_orden(self):
         mensajes = self.recordar(
-            Turno(MANANA, time(18), "B2", "v1"),
+            Turno(MANANA, time(18), "A1", "v1"),
             Turno(MANANA, time(9), "C1", "v2"),
-            Turno(MANANA, time(7, 30), "A1", "v1"),
+            Turno(MANANA, time(7, 30), "B2", "v1"),
         )
         self.assertEqual(
             mensajes,
@@ -33,7 +33,7 @@ class PruebasDeRecordatorios(unittest.TestCase):
                 Mensaje(
                     "v1",
                     "+525500000001",
-                    "Hola, Ana. Mañana te toca regar: A1 a las 07:30 y B2 a las 18:00.",
+                    "Hola, Ana. Mañana te toca regar: B2 a las 07:30 y A1 a las 18:00.",
                 ),
                 Mensaje(
                     "v2",

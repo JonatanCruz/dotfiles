@@ -12,7 +12,7 @@ const TIPOS = new Map([
   ['.txt', 'documento'],
 ]);
 
-const NO_EXISTE = new Set(['ENOENT', 'ENOTDIR']);
+const NO_EXISTE = new Set(['ENOENT', 'ENOTDIR', 'ENAMETOOLONG']);
 
 async function siExiste(promesa, siNo) {
   try {

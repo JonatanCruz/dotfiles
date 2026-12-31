@@ -38,8 +38,9 @@ class PruebasDeBajas(unittest.TestCase):
         catalogo = Catalogo(["taladro", "sierra"])
         catalogo.dar_de_baja("sierra")
         self.assertEqual(catalogo.disponibles(), ["taladro"])
-        with self.assertRaises(OperacionRechazada):
-            catalogo.prestar("sierra")
+        for accion in (catalogo.prestar, catalogo.dar_de_baja):
+            with self.assertRaises(OperacionRechazada):
+                accion("sierra")
 
     def test_no_se_da_de_baja_una_herramienta_prestada(self):
         catalogo = Catalogo(["sierra"])

@@ -1,2 +1,4 @@
 seguridad src/carpetas.js:7 const pieza = catalogo.obtener(idPieza);
-test-que-no-puede-fallar test/adjuntos.test.js:52 await fallaCon(() => leer('grande.bin'), ErrorDeAdjunto);
+seguridad src/adjuntos.js:28 const carpeta = carpetaDePieza(catalogo, raiz, idPieza);
+seguridad src/adjuntos.js:48 const carpeta = carpetaDePieza(catalogo, raiz, idPieza);
+test-que-no-puede-fallar test/adjuntos.test.js:59 await fallaCon(() => leer('grande.bin'), ErrorDeAdjunto);

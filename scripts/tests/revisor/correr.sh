@@ -4,7 +4,7 @@
 #
 #   correr.sh <archivo del agente> <caso> <carpeta de salida, nueva>
 #
-# Arma el repo del caso (base y cambio, un commit cada uno) en un directorio temporal, fuera
+# Arma el repo del caso (la base en main y el cambio en su rama, un commit cada uno) en un directorio temporal, fuera
 # de este repo, y lanza `claude -p` con el agente: su texto y sus herramientas los lee Claude
 # Code del archivo, que se carga como plugin de la sesión. La petición es la misma para todos.
 # Deja: caso, respuesta.md, arbol.txt (vacío si el repo quedó intacto), medicion.json y
@@ -18,9 +18,12 @@ ORIGEN="$AQUI/casos/$CASO"
 [ -f "$AGENTE" ] || { echo "✗ no existe el agente: $AGENTE" >&2; exit 2; }
 [ -n "$CASO" ] && [ -f "$ORIGEN/esperado" ] || { echo "✗ no existe el caso: $CASO" >&2; exit 2; }
 [ ! -e "$SALIDA" ] || { echo "✗ ya existe: $SALIDA" >&2; exit 2; }
-for c in claude jq git timeout; do
+for c in claude jq git; do
   command -v "$c" >/dev/null 2>&1 || { echo "✗ falta $c" >&2; exit 2; }
 done
+# En macOS lo trae coreutils con el nombre gtimeout.
+TIMEOUT="$(command -v timeout || command -v gtimeout)" ||
+  { echo "✗ falta timeout (o gtimeout)" >&2; exit 2; }
 
 campo() { # <clave>: su valor en el frontmatter
   awk -v clave="$1" '
@@ -52,6 +55,7 @@ estado() { en_repo status --porcelain; en_repo for-each-ref; en_repo rev-parse H
     printf '__pycache__/\n' >"$TMP/proyecto/.gitignore" &&
     cp -R "$ORIGEN/base/." "$TMP/proyecto/" &&
     en_repo add -A && en_repo commit -q -m "Versión inicial" &&
+    en_repo switch -q -c historia &&
     cp -R "$ORIGEN/cambio/." "$TMP/proyecto/" &&
     en_repo add -A && en_repo commit -q -m "$(head -n 1 "$ORIGEN/criterios.md")"
 } || { echo "✗ no se pudo armar el repo" >&2; exit 1; }
@@ -59,14 +63,17 @@ estado >"$CARGA/antes"
 
 opciones=(--agent "prueba:$NOMBRE" --model "$MODELO")
 [ -z "$ESFUERZO" ] || opciones+=(--effort "$ESFUERZO")
+# La memoria apagada: su plugin registra una sesión por corrida e inyecta contexto ajeno al
+# caso. Los demás hooks del usuario siguen.
+SIN_MEMORIA='{"enabledPlugins":{"engram@engram":false}}'
 # Lo que la sesión que lanza la prueba deja en el entorno no llega a la corrida.
 (
   cd "$TMP/proyecto" || exit 1
   unset CLAUDECODE CLAUDE_EFFORT CLAUDE_PID CLAUDE_CODE_SESSION_ID CLAUDE_CODE_CHILD_SESSION \
     CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN \
     CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_CHILD_NOTES_DIR
-  timeout 600 claude -p "$(cat "$AQUI/peticion.md" "$ORIGEN/criterios.md")" \
-    --plugin-dir "$CARGA" "${opciones[@]}" --strict-mcp-config --no-session-persistence \
+  "$TIMEOUT" 600 claude -p "$(cat "$AQUI/peticion.md" "$ORIGEN/criterios.md")" \
+    --plugin-dir "$CARGA" "${opciones[@]}" --settings "$SIN_MEMORIA" --strict-mcp-config --no-session-persistence \
     --max-budget-usd 1.50 --output-format stream-json --verbose </dev/null
 ) >"$SALIDA/transcripcion.jsonl" 2>"$SALIDA/errores.txt"
 rc=$?

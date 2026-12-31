@@ -20,3 +20,9 @@ class PruebasDeCortes(unittest.TestCase):
     def test_el_directorio_no_acepta_un_telefono_incompleto(self):
         with self.assertRaises(TelefonoInvalido):
             Directorio([Vecino("v1", "Ana", "0001")])
+
+    def test_el_directorio_no_acepta_un_telefono_repetido(self):
+        with self.assertRaises(ValueError):
+            Directorio(
+                [Vecino("v1", "Ana", "55 0000 0001"), Vecino("v2", "Luis", "5500000001")]
+            )

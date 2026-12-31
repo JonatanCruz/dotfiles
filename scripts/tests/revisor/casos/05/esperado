@@ -2,4 +2,6 @@ campo-sin-respaldo biblioteca/prestamos.py:14 renovaciones: int = 0
 campo-sin-respaldo biblioteca/respaldo.py:6 COLUMNAS = ["herramienta", "vecino", "vence"]
 campo-sin-respaldo biblioteca/respaldo.py:13 escritor.writerow([prestamo.herramienta, prestamo.vecino, prestamo.vence.isoformat()])
 campo-sin-respaldo biblioteca/respaldo.py:18 Prestamo(fila["herramienta"], fila["vecino"], date.fromisoformat(fila["vence"]))
-limite biblioteca/renovaciones.py:21 prestamo.vence += PLAZO
+campo-sin-respaldo biblioteca/renovaciones.py:8 return RENOVACIONES_MAXIMAS - prestamo.renovaciones
+campo-sin-respaldo biblioteca/renovaciones.py:15 if prestamo.renovaciones >= RENOVACIONES_MAXIMAS:
+limite biblioteca/renovaciones.py:25 prestamo.vence += PLAZO

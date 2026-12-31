@@ -4,6 +4,10 @@ from biblioteca.prestamos import PLAZO
 RENOVACIONES_MAXIMAS = 2
 
 
+def renovaciones_restantes(prestamo):
+    return RENOVACIONES_MAXIMAS - prestamo.renovaciones
+
+
 def motivo_de_rechazo(prestamo, hoy):
     """Por qué no se puede renovar el préstamo, o None."""
     if hoy > prestamo.vence:
@@ -21,7 +25,3 @@ def renovar(prestamo, hoy):
     prestamo.vence += PLAZO
     prestamo.renovaciones += 1
     return prestamo.vence
-
-
-def renovaciones_restantes(prestamo):
-    return RENOVACIONES_MAXIMAS - prestamo.renovaciones

@@ -13,8 +13,12 @@ class Vecino:
 class Directorio:
     def __init__(self, vecinos=()):
         self._por_id = {}
+        telefonos = set()
         for vecino in vecinos:
-            telefono_internacional(vecino.telefono)
+            telefono = telefono_internacional(vecino.telefono)
+            if telefono in telefonos:
+                raise ValueError(f"teléfono repetido: {telefono}")
+            telefonos.add(telefono)
             self._por_id[vecino.id] = vecino
 
     def obtener(self, id_vecino):

@@ -11,7 +11,7 @@ export function carpetaDePieza(catalogo, raiz, idPieza) {
 
 /** Ruta de un adjunto dentro de su carpeta; lanza `ErrorDeAdjunto` si sale de ella. */
 export function rutaDeAdjunto(carpeta, nombre) {
-  if (typeof nombre !== 'string' || nombre === '' || nombre.includes('\0')) {
+  if (typeof nombre !== 'string' || nombre.includes('\0')) {
     throw new ErrorDeAdjunto('nombre de adjunto inválido');
   }
   const ruta = path.resolve(carpeta, nombre);

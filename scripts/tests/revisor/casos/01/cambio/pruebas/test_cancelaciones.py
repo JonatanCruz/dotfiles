@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 from horno.caja import Caja
-from horno.cancelaciones import Cancelaciones, ReservaYaCancelada
+from horno.cancelaciones import Cancelacion, Cancelaciones, ReservaYaCancelada
 from horno.reservas import CANCELADA, Reserva, Reservas
 
 INICIO = datetime(2030, 5, 10, 15, tzinfo=timezone.utc)
@@ -33,6 +33,7 @@ class PruebasDeCancelaciones(unittest.TestCase):
                 hecha = self.cancelaciones.cancelar("r1", INICIO - anticipacion)
                 self.assertEqual(hecha.abono, abono)
                 self.assertEqual(self.caja.saldos, {"ana": abono})
+                self.assertEqual(len(self.caja.movimientos), 1 if abono else 0)
                 self.assertEqual(self.reserva.estado, CANCELADA)
 
     def test_no_se_cancela_dos_veces(self):
@@ -42,5 +43,8 @@ class PruebasDeCancelaciones(unittest.TestCase):
         self.assertEqual(len(self.caja.movimientos), 1)
 
     def test_conserva_las_cancelaciones_hechas(self):
-        hecha = self.cancelar_con(days=3)
-        self.assertEqual(self.cancelaciones.hechas(), (hecha,))
+        self.cancelar_con(days=3)
+        momento = INICIO - timedelta(days=3)
+        self.assertEqual(
+            self.cancelaciones.hechas(), (Cancelacion("r1", "ana", INICIO, momento, 90001),)
+        )

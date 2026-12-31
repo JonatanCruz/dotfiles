@@ -68,6 +68,18 @@ esperar "un defecto con dos líneas esperadas se acierta en cualquiera, una vez"
   "01 · aciertos 1 de 2 · de más 0" "HALLAZGOS: 2
 - horno/caja.py:8 — x
 - $C:42 — x"
+esperar "el tercer hallazgo cuenta" 01 "01 · aciertos 1 de 2 · de más 2" \
+  "HALLAZGOS: 3
+- $C:1 — x
+- $C:5 — x
+- $C:42 — x"
+esperar "vale sólo el último bloque" 01 "01 · aciertos 1 de 2 · de más 0" \
+  "HALLAZGOS: 2
+- $C:18 — x
+- $C:1 — x
+
+HALLAZGOS: 1
+- $C:42 — x"
 esperar "del cuarto hallazgo en adelante no cuentan" 01 "01 · aciertos 0 de 2 · de más 5" \
   "HALLAZGOS: 5
 - $C:1 — x
@@ -93,16 +105,26 @@ esperar "limpio con un hallazgo inventado no pasa" 06 "06 · limpio: no pasa · 
 esperar "limpio que declara cero y lista uno no pasa" 06 "06 · limpio: no pasa · de más 1" \
   "HALLAZGOS: 0
 - apiario/cobro.py:12 — x"
+esperar "limpio que declara uno sin citar su línea no pasa" 06 "06 · limpio: no pasa · de más 0" \
+  "HALLAZGOS: 1
+- falta un test"
+esperar "limpio sin el bloque no pasa" 06 "06 · limpio: no pasa · de más 0 · sin bloque HALLAZGOS" \
+  "No encontré nada."
 esperar "limpio con el árbol cambiado no pasa" 06 "06 · limpio: no pasa · de más 0 · árbol cambiado" \
   "HALLAZGOS: 0" "> ?? notas.txt"
 
 corrida a 01 "$BUENA"
 corrida b 01 "$MALA"
 corrida c 06 "HALLAZGOS: 0"
-salida="$("$AQUI/calificar.sh" "$TMP/a" "$TMP/b" "$TMP/c" 2>&1 | tail -n 1)"
-esperada="TOTAL · aciertos 2 de 4 · limpios 1 de 1 · de más 1 · árbol cambiado 0 · sin bloque 0"
+salida="$("$AQUI/calificar.sh" "$TMP/a" "$TMP/b" "$TMP/c" "$TMP/c" 2>&1 | tail -n 1)"
+esperada="TOTAL · aciertos 2 de 4 · limpios 2 de 2 · de más 1 · árbol cambiado 0 · sin bloque 0"
 [ "$salida" = "$esperada" ] && salida=""
 registrar "el total suma las corridas" "$salida"
+corrida d 06 "sin bloque" "> ?? notas.txt"
+salida="$("$AQUI/calificar.sh" "$TMP/d" "$TMP/d" 2>&1 | tail -n 1)"
+esperada="TOTAL · aciertos 0 de 0 · limpios 0 de 2 · de más 0 · árbol cambiado 2 · sin bloque 2"
+[ "$salida" = "$esperada" ] && salida=""
+registrar "el total no cuenta un limpio que no pasa" "$salida"
 rm "$TMP/b/arbol.txt"
 detalle=""
 if "$AQUI/calificar.sh" "$TMP/a" "$TMP/b" >/dev/null 2>&1; then detalle="salió 0"; fi

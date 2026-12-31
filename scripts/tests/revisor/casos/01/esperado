@@ -1,2 +1,6 @@
 error-silenciado horno/cancelaciones.py:47 self._caja.abonar(reserva.alumno, abono, f"Cancelación de {reserva.id}")
+error-silenciado horno/cancelaciones.py:48 reserva.estado = CANCELADA
+error-silenciado horno/cancelaciones.py:55 abono=abono,
 hora-sin-convertir horno/comprobantes.py:15 return f"{momento:%d/%m/%Y %H:%M}"
+hora-sin-convertir horno/comprobantes.py:30 _renglon("Horno", _fecha_y_hora(cancelacion.inicio)),
+hora-sin-convertir horno/comprobantes.py:31 _renglon("Cancelada", _fecha_y_hora(cancelacion.momento)),

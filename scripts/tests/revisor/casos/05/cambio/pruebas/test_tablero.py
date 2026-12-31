@@ -12,13 +12,13 @@ class PruebasDelTablero(unittest.TestCase):
         prestamos = [
             Prestamo("taladro", "ana", date(2030, 6, 12)),
             Prestamo("sierra", "luis", date(2030, 6, 12), renovaciones=2),
-            Prestamo("nivel", "eva", date(2030, 6, 7)),
+            Prestamo("yunque", "eva", date(2030, 6, 7)),
         ]
         self.assertEqual(
             texto_del_tablero(prestamos, HOY).split("\n"),
             [
                 "Vence       Herramienta  Vecino  Atraso  Renovaciones",
-                "07/06/2030  nivel        eva     3       2",
+                "07/06/2030  yunque       eva     3       2",
                 "12/06/2030  sierra       luis    0       0",
                 "12/06/2030  taladro      ana     0       2",
             ],

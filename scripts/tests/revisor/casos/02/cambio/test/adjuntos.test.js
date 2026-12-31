@@ -34,17 +34,24 @@ test('entrega el adjunto de la pieza', async () => {
 });
 
 test('sin pieza o sin adjunto es null', async () => {
-  assert.equal(await leer('caja.txt'), null);
+  for (const nombre of ['caja.txt', 'esfera.txt/x', 'x'.repeat(300)]) {
+    assert.equal(await leer(nombre), null);
+  }
   assert.equal(await leerAdjunto(catalogo, raiz, '99', 'esfera.txt'), null);
 });
 
 test('rechaza un nombre que sale de la carpeta de la pieza', async () => {
-  for (const nombre of ['../123/ajeno.txt', '/etc/hostname', '..', '.', '']) {
+  for (const nombre of ['../123/ajeno.txt', '/etc/hostname', '..', '', 'a\0b', undefined]) {
     await assert.rejects(leer(nombre), ErrorDeAdjunto);
   }
 });
 
+test('rechaza una carpeta', async () => {
+  await assert.rejects(leer('borradores'), ErrorDeAdjunto);
+});
+
 test('entrega un adjunto del tamaño máximo', async () => {
+  assert.equal(TAMANO_MAXIMO, 5 * 1024 * 1024);
   assert.equal((await leer('justo.bin')).length, TAMANO_MAXIMO);
 });
 
@@ -67,6 +74,7 @@ test('una pieza sin carpeta no tiene adjuntos y una que no existe es null', asyn
 
 test('el tipo sale de la extensión, sin distinguir mayúsculas', () => {
   assert.equal(tipoDeAdjunto('Esfera.JPG'), 'imagen');
+  assert.equal(tipoDeAdjunto('esfera.png'), 'imagen');
   assert.equal(tipoDeAdjunto('acta.pdf'), 'documento');
   assert.equal(tipoDeAdjunto('sin-extension'), 'otro');
 });

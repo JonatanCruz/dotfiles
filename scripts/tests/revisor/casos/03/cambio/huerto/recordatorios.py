@@ -24,8 +24,8 @@ def _turnos_por_vecino(agenda, fecha):
         if not turno.cancelado:
             por_vecino.setdefault(turno.id_vecino, []).append(turno)
     return {
-        id_vecino: sorted(suyos, key=lambda turno: (turno.hora, turno.parcela))
-        for id_vecino, suyos in sorted(por_vecino.items())
+        id_vecino: sorted(suyos, key=lambda turno: turno.hora)
+        for id_vecino, suyos in por_vecino.items()
     }
 
 
