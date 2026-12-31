@@ -20,7 +20,9 @@ test('reparte de la más reciente a la más antigua, 20 por página', () => {
   assert.equal(primera.paginas, 3);
   assert.deepEqual(ids(primera), Array.from({ length: 20 }, (_, i) => 41 - i));
   assert.deepEqual(ids(paginar(lista, 2)), Array.from({ length: 20 }, (_, i) => 21 - i));
-  assert.deepEqual(ids(paginar(lista, 3)), [1]);
+  const ultima = paginar(lista, 3);
+  assert.equal(ultima.pagina, 3);
+  assert.deepEqual(ids(ultima), [1]);
 });
 
 test('una página exacta no abre otra', () => {
