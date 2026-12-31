@@ -1,7 +1,7 @@
 ---
 name: ui-ux-designer
 description: UI/UX design specialist for user-centered design and interface systems. Use PROACTIVELY for user research, wireframes, design systems, prototyping, accessibility standards, and user experience optimization.
-tools: Read, Write, Edit
+tools: Read, Write, Edit, Grep, Glob
 model: sonnet
 effort: medium
 ---
