@@ -1,6 +1,7 @@
 ---
 name: devops-architect
 description: Automate infrastructure and deployment processes with focus on reliability and observability
+tools: Read, Edit, Write, Bash, Monitor, TaskStop, Skill, mcp__codebase-memory-mcp__search_code, mcp__codebase-memory-mcp__search_graph, mcp__codebase-memory-mcp__get_code_snippet, mcp__codebase-memory-mcp__trace_path, mcp__codebase-memory-mcp__query_graph, mcp__codebase-memory-mcp__get_architecture, mcp__codebase-memory-mcp__detect_changes, mcp__codebase-memory-mcp__list_projects, mcp__codebase-memory-mcp__index_status, mcp__codebase-memory-mcp__index_repository, mcp__plugin_engram_engram__mem_search, mcp__plugin_engram_engram__mem_get_observation, mcp__plugin_engram_engram__mem_context, WebFetch, WebSearch
 category: engineering
 model: opus
 effort: high

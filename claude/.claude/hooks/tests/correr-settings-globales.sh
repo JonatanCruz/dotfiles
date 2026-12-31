@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Casos de claude/.claude/settings.json (global): memoria sólo en Engram, sin deny
-# duplicado de lo que ya cubre un hook, y el hook de secretos bloquea si no termina.
+# duplicado de lo que ya cubre un hook, el hook de secretos bloquea si no termina y el
+# conector de anuncios está negado.
 #
 #   bash correr-settings-globales.sh   ·   exit 0 = todos pasan
 set -uo pipefail
@@ -27,6 +28,10 @@ ver "el hook de secretos de Bash lleva onFailure: block" bash -c 'jq -e "$1" "$2
   '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[]
     | select(.command | endswith("/no-filtrar-secretos.sh"))]
    | length > 0 and all(.onFailure == "block")' "$SETTINGS"
+
+# Quien coordina y los agentes sin `tools` heredan todo conector que no se niegue aquí.
+ver "niega el conector claude.ai Meta Ads" bash -c 'jq -e "$1" "$2" >/dev/null' _ \
+  'any(.deniedMcpServers[]?; .serverName == "claude.ai Meta Ads")' "$SETTINGS"
 
 printf '  %s pasan, %s fallan\n' "$p" "$f"
 [ "$f" -eq 0 ]
