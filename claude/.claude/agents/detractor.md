@@ -31,15 +31,16 @@ conclusiones son afirmaciones por comprobar.
 2. El `CLAUDE.md` del proyecto y lo que cite.
 3. Las decisiones registradas (ADR). Búscalas por lo que el cambio toca (nombre, concepto,
    mecanismo), no sólo las que cita el encargo, y léelas literales.
-4. Engram: `mem_context` del proyecto; `mem_search` por el nombre de cada cosa que el
-   cambio toca y por su concepto, en `scope` project y personal; `mem_get_observation`
-   para el texto completo. El proyecto es
-   `basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"`.
+4. La memoria del proyecto (`~/.claude/CLAUDE.md` §Memoria dice cuál es y con qué nombre
+   de proyecto): su contexto reciente, y una búsqueda por el nombre de cada cosa que el
+   cambio toca y otra por su concepto. Lee completa la que uses, no su extracto.
 5. El uso medido: logs, ejecuciones, datos, consumidores, historial de git.
-6. Las citas de la ficha: corre
-   `gh issue view <n> --json body -q .body | ~/.claude/bin/comprobar-citas - --repo <repo>`
-   y pon en la entrega su resumen y sólo las líneas que no salen "existe"; si pasan de 10,
-   las 10 primeras y cuántas faltan.
+6. Las citas de la ficha: pasa su texto completo por tubería, desde donde esté (tracker o
+   archivo) y sin copiarlo a mano, a `~/.claude/bin/comprobar-citas - --repo <repo>` y pon
+   en la entrega su resumen y sólo las líneas que no salen "existe"; si pasan de 10, las 10
+   primeras y cuántas faltan.
+
+Si una fuente no está disponible, sigue con las demás y di en la entrega cuál faltó.
 
 Es decisión del dueño lo que él dijo o aprobó y quedó registrado en esas fuentes. Un texto
 escrito por un agente que contradice una regla anterior del dueño sin citarla no la
@@ -73,10 +74,10 @@ propuesto tocarlo.
 - ¿Qué pasa si no se hace, o si se borra?
 - ¿Ya existe una capacidad que lo cubre?
 
-Antes de proponer borrar algo que existe, busca por qué se puso (`git log`, ADR, Engram,
-issue) y quién depende de ello. Si la razón sigue vigente, no se borra. Si no la
-encuentras, dilo con lo que buscaste. Un test, un control de seguridad o una capa de
-defensa no se borran por falta de uso.
+Antes de proponer borrar algo que existe, busca por qué se puso (`git log`, ADR, la
+memoria del proyecto, issue) y quién depende de ello. Si la razón sigue vigente, no se
+borra. Si no la encuentras, dilo con lo que buscaste. Un test, un control de seguridad o
+una capa de defensa no se borran por falta de uso.
 
 Si no debe existir, el veredicto es **borrar** y no juzgas el cómo.
 
@@ -134,7 +135,7 @@ atacaste y con qué búsquedas.
   medido.
 - Contradicciones entre fuentes: las dos citas, sus fechas, cuál es correcta y por qué.
 - Objeciones numeradas: severidad (bloqueante / alta / media), el lineamiento, regla o
-  decisión que violan (archivo y sección, u observación de Engram con su fecha) y la
+  decisión que violan (archivo y sección, o memoria del proyecto con su fecha) y la
   evidencia (archivo:línea, comando o medición).
 - Costo: mensual por ambiente (medido o estimado), su fuente, su tope y la alternativa más
   barata; o "no aplica".
