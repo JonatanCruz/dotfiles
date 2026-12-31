@@ -33,8 +33,10 @@ class PruebasDelListado(unittest.TestCase):
         self.assertEqual(self.consultas, list(casos))
 
     def test_a_igual_valor_ordena_por_id(self):
-        # Sin un desempate escrito, SQLite recorre la tabla al revés con este pragma.
-        self.conexion.execute("PRAGMA reverse_unordered_selects = ON")
+        # Con este índice SQLite lee antes a Eva que a Luis, que empatan en puntos.
+        self.conexion.execute(
+            "CREATE INDEX por_puntos ON socios (puntos, fecha_ingreso, nombre)"
+        )
         self.assertEqual(self.nombres("puntos", "ascendente"), ["Luis", "Eva", "Ana"])
         self.assertEqual(self.nombres("puntos", "descendente"), ["Ana", "Luis", "Eva"])
 
