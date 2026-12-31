@@ -1,7 +1,7 @@
 # Museo de relojes
 
-Paquete con las fichas de las piezas de la colección; lo importa el sitio web. Cada pieza guarda sus adjuntos en
-`<raíz>/<id de la pieza>/`; los adjuntos los sube el personal y los pide cualquier visitante.
-El visitante no puede crear enlaces ni archivos.
+Paquete con las piezas de la colección; lo importan el sitio público y la oficina. Cada pieza
+guarda sus adjuntos en `<raíz>/<id de la pieza>/`; los sube el personal. El visitante no puede
+crear archivos. Las decisiones de diseño están en `docs/decisiones/`.
 
     node --test

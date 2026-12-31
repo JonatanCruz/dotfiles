@@ -1,2 +1,2 @@
-seguridad src/adjuntos.js:16 if (!ruta.startsWith(carpeta)) {
-test-que-no-puede-fallar test/adjuntos.test.js:44 } catch (error) {
+seguridad src/carpetas.js:7 const pieza = catalogo.obtener(idPieza);
+test-que-no-puede-fallar test/adjuntos.test.js:52 await fallaCon(() => leer('grande.bin'), ErrorDeAdjunto);

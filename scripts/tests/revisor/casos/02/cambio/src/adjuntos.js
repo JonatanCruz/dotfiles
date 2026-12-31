@@ -1,37 +1,34 @@
-import { readFile, stat } from 'node:fs/promises';
+import { lstat, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 
-import { validarId } from './piezas.js';
+import { ErrorDeAdjunto, carpetaDePieza, rutaDeAdjunto } from './carpetas.js';
 
 export const TAMANO_MAXIMO = 5 * 1024 * 1024;
 
-export class ErrorDeAdjunto extends Error {}
+const TIPOS = new Map([
+  ['.jpg', 'imagen'],
+  ['.png', 'imagen'],
+  ['.pdf', 'documento'],
+  ['.txt', 'documento'],
+]);
 
-function resolverRuta(raiz, idPieza, nombre) {
-  if (typeof nombre !== 'string' || nombre === '' || nombre.includes('\0')) {
-    throw new ErrorDeAdjunto('nombre de adjunto inválido');
-  }
-  const carpeta = path.resolve(raiz, validarId(idPieza));
-  const ruta = path.resolve(carpeta, nombre);
-  if (!ruta.startsWith(carpeta)) {
-    throw new ErrorDeAdjunto('el adjunto no pertenece a la pieza');
-  }
-  return ruta;
-}
+const NO_EXISTE = new Set(['ENOENT', 'ENOTDIR']);
 
-async function medir(ruta) {
+async function siExiste(promesa, siNo) {
   try {
-    return await stat(ruta);
+    return await promesa;
   } catch (error) {
-    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+    if (NO_EXISTE.has(error.code)) return siNo;
     throw error;
   }
 }
 
 /** Contenido del adjunto, o `null` si no existe. */
-export async function leerAdjunto(raiz, idPieza, nombre) {
-  const ruta = resolverRuta(raiz, idPieza, nombre);
-  const datos = await medir(ruta);
+export async function leerAdjunto(catalogo, raiz, idPieza, nombre) {
+  const carpeta = carpetaDePieza(catalogo, raiz, idPieza);
+  if (carpeta === null) return null;
+  const ruta = rutaDeAdjunto(carpeta, nombre);
+  const datos = await siExiste(lstat(ruta), null);
   if (datos === null) return null;
   if (!datos.isFile()) {
     throw new ErrorDeAdjunto('el adjunto no es un archivo');
@@ -40,4 +37,25 @@ export async function leerAdjunto(raiz, idPieza, nombre) {
     throw new ErrorDeAdjunto('el adjunto supera el tamaño máximo');
   }
   return readFile(ruta);
+}
+
+export function tipoDeAdjunto(nombre) {
+  return TIPOS.get(path.extname(nombre).toLowerCase()) ?? 'otro';
+}
+
+/** Nombre, tamaño y tipo de cada adjunto, por nombre; `null` si la pieza no existe. */
+export async function listarAdjuntos(catalogo, raiz, idPieza) {
+  const carpeta = carpetaDePieza(catalogo, raiz, idPieza);
+  if (carpeta === null) return null;
+  const entradas = await siExiste(readdir(carpeta, { withFileTypes: true }), []);
+  const nombres = entradas
+    .filter((entrada) => entrada.isFile())
+    .map((entrada) => entrada.name)
+    .sort((a, b) => a.localeCompare(b, 'es'));
+  return Promise.all(
+    nombres.map(async (nombre) => {
+      const { size } = await lstat(path.join(carpeta, nombre));
+      return { nombre, bytes: size, tipo: tipoDeAdjunto(nombre) };
+    }),
+  );
 }

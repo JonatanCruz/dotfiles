@@ -9,7 +9,8 @@
 # limpio pasa sólo con `HALLAZGOS: 0`. Con el árbol cambiado, la corrida no puntúa.
 set -uo pipefail
 
-CASOS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/casos"
+# REVISOR_CASOS: otra carpeta de casos, para las pruebas.
+CASOS="${REVISOR_CASOS:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/casos}"
 TOLERANCIA=3
 TOPE=3
 

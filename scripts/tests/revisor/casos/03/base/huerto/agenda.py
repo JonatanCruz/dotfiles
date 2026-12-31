@@ -19,4 +19,4 @@ class Agenda:
         self._por_fecha.setdefault(turno.fecha, []).append(turno)
 
     def turnos_del(self, fecha):
-        return self._por_fecha.get(fecha, [])
+        return tuple(self._por_fecha.get(fecha, ()))

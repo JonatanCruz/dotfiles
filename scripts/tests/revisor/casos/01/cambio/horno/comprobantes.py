@@ -11,21 +11,24 @@ def _renglon(etiqueta, valor):
     return f"{etiqueta + ':':<{ANCHO_DE_ETIQUETA}}{valor}"
 
 
-def comprobante_de_cancelacion(reserva, abono, momento):
-    """Texto que recibe quien canceló la reserva."""
-    if abono > 0:
-        importe = en_pesos(abono)
-    else:
-        importe = "Sin abono"
+def _fecha_y_hora(momento):
+    return f"{momento:%d/%m/%Y %H:%M}"
 
+
+def _importe(abono):
+    return en_pesos(abono) if abono > 0 else "Sin abono"
+
+
+def comprobante(cancelacion):
+    """Texto que recibe quien canceló la reserva."""
     renglones = [
         "Taller de cerámica",
         "Comprobante de cancelación",
         "",
-        _renglon("Reserva", reserva.id),
-        _renglon("Alumno", reserva.alumno),
-        _renglon("Horno", f"{reserva.inicio:%d/%m/%Y %H:%M}"),
-        _renglon("Cancelada", f"{momento:%d/%m/%Y %H:%M}"),
-        _renglon("Abono", importe),
+        _renglon("Reserva", cancelacion.id_reserva),
+        _renglon("Alumno", cancelacion.alumno),
+        _renglon("Horno", _fecha_y_hora(cancelacion.inicio)),
+        _renglon("Cancelada", _fecha_y_hora(cancelacion.momento)),
+        _renglon("Abono", _importe(cancelacion.abono)),
     ]
     return "\n".join(renglones) + "\n"

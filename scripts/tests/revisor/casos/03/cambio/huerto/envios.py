@@ -1,11 +1,12 @@
 import logging
 from dataclasses import dataclass, field
 
+from huerto.canal import EnvioRechazado
+from huerto.recordatorios import recordatorios_para_manana
+
 registro = logging.getLogger(__name__)
 
-
-class ErrorDeEnvio(Exception):
-    """El servicio de mensajes no aceptó el mensaje."""
+MENSAJES_POR_TANDA = 30
 
 
 @dataclass
@@ -18,19 +19,32 @@ class Resultado:
         return not self.fallidos
 
 
-def enviar_todos(mensajes, enviar):
-    """Envía cada mensaje con `enviar(telefono, texto)`, que lanza ErrorDeEnvio si falla.
+def _partir(mensajes, cantidad):
+    return [
+        mensajes[inicio : inicio + cantidad]
+        for inicio in range(0, len(mensajes), cantidad)
+    ]
 
-    Los fallidos quedan en el resultado: teléfono y motivo.
-    """
-    resultado = Resultado()
-    for mensaje in mensajes:
+
+def _enviar_tanda(tanda, canal, resultado):
+    """Envía la tanda; un mensaje rechazado no detiene a los demás."""
+    for mensaje in tanda:
         try:
-            enviar(mensaje.telefono, mensaje.texto)
-        except ErrorDeEnvio as error:
+            canal.enviar(mensaje.telefono, mensaje.texto)
+        except EnvioRechazado as error:
             resultado.fallidos[mensaje.telefono] = str(error)
         else:
             resultado.enviados += 1
+
+
+def tarea_de_recordatorios(agenda, directorio, canal, hoy, pausar):
+    """Tarea diaria: recuerda los turnos de mañana. `pausar()` espera entre tandas."""
+    mensajes = recordatorios_para_manana(agenda, directorio, hoy)
+    resultado = Resultado()
+    for numero, tanda in enumerate(_partir(mensajes, MENSAJES_POR_TANDA)):
+        if numero > 0:
+            pausar()
+        _enviar_tanda(tanda, canal, resultado)
 
     registro.info(
         "Recordatorios: %d enviados, %d fallidos",

@@ -1,2 +1,2 @@
-limite horno/cancelaciones.py:18 if anticipacion > ABONO_COMPLETO:
-error-silenciado horno/cancelaciones.py:42 except ErrorDeCaja as error:
+error-silenciado horno/cancelaciones.py:47 self._caja.abonar(reserva.alumno, abono, f"Cancelación de {reserva.id}")
+hora-sin-convertir horno/comprobantes.py:15 return f"{momento:%d/%m/%Y %H:%M}"

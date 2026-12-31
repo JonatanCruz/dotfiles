@@ -1,44 +1,35 @@
-from dataclasses import dataclass
-from datetime import timedelta
+from biblioteca.atrasos import dias_de_atraso
+from biblioteca.renovaciones import renovaciones_restantes
 
-DIAS_DE_AVISO = 3
-
-
-@dataclass(frozen=True)
-class Vencimientos:
-    vencidos: tuple
-    por_vencer: tuple
+ENCABEZADO = ("Vence", "Herramienta", "Vecino", "Atraso", "Renovaciones")
 
 
-def _por_vencimiento(prestamos):
-    return tuple(
-        sorted(prestamos, key=lambda prestamo: (prestamo.vence, prestamo.herramienta))
+def _fila(prestamo, hoy):
+    return (
+        f"{prestamo.vence:%d/%m/%Y}",
+        prestamo.herramienta,
+        prestamo.vecino,
+        str(max(0, dias_de_atraso(prestamo, hoy))),
+        str(renovaciones_restantes(prestamo)),
     )
 
 
-def vencimientos(prestamos, hoy):
-    """Separa los préstamos vencidos de los que vencen de hoy a DIAS_DE_AVISO días."""
-    prestamos = list(prestamos)
-    limite = hoy + timedelta(days=DIAS_DE_AVISO)
-    return Vencimientos(
-        vencidos=_por_vencimiento(p for p in prestamos if p.vence < hoy),
-        por_vencer=_por_vencimiento(p for p in prestamos if hoy <= p.vence <= limite),
-    )
-
-
-def _seccion(titulo, prestamos):
-    if not prestamos:
-        return [f"{titulo}: ninguno"]
-    renglones = [
-        f"  {prestamo.vence:%d/%m} {prestamo.herramienta} ({prestamo.vecino})"
-        for prestamo in prestamos
+def _alinear(filas):
+    """Columnas del ancho de su celda más larga, separadas por dos espacios."""
+    anchos = [max(len(celda) for celda in columna) for columna in zip(*filas)]
+    return [
+        "  ".join(celda.ljust(ancho) for celda, ancho in zip(fila, anchos)).rstrip()
+        for fila in filas
     ]
-    return [f"{titulo}:", *renglones]
 
 
 def texto_del_tablero(prestamos, hoy):
-    grupos = vencimientos(prestamos, hoy)
+    """Un renglón por préstamo, por vencimiento y luego por herramienta."""
+    ordenados = sorted(
+        prestamos, key=lambda prestamo: (prestamo.vence, prestamo.herramienta)
+    )
+    if not ordenados:
+        return "No hay préstamos."
     return "\n".join(
-        _seccion("Vencidos", grupos.vencidos)
-        + _seccion("Por vencer", grupos.por_vencer)
+        _alinear([ENCABEZADO, *(_fila(prestamo, hoy) for prestamo in ordenados)])
     )

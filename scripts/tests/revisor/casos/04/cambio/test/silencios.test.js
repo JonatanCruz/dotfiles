@@ -3,8 +3,8 @@ import { test } from 'node:test';
 
 import { avisarSilencios, casetasEnSilencio, redactarAviso } from '../src/nucleo/silencios.js';
 
+const HORA = 60 * 60 * 1000;
 const AHORA = Date.UTC(2030, 0, 15, 12);
-const OCHO_HORAS_ANTES = Date.UTC(2030, 0, 15, 4);
 
 const casetas = [
   { nombre: 'sur', activa: true },
@@ -15,9 +15,9 @@ const casetas = [
 
 test('incluye las casetas con la última lectura atrasada o sin lecturas', () => {
   const lecturas = [
-    { caseta: 'sur', grados: 9, momento: OCHO_HORAS_ANTES },
-    { caseta: 'norte', grados: 9, momento: OCHO_HORAS_ANTES },
-    { caseta: 'norte', grados: 8, momento: AHORA },
+    { caseta: 'sur', temperatura: 9, momento: AHORA - 6 * HORA - 1 },
+    { caseta: 'norte', temperatura: 9, momento: AHORA - 8 * HORA },
+    { caseta: 'norte', temperatura: 8, momento: AHORA - 6 * HORA },
   ];
   assert.deepEqual(casetasEnSilencio({ casetas, lecturas, ahora: AHORA }), ['ámbar', 'sur']);
 });
@@ -30,7 +30,7 @@ test('todas las casetas van en un solo aviso', () => {
 });
 
 test('sin casetas en silencio no avisa', async () => {
-  const lecturas = [{ caseta: 'norte', grados: 8, momento: AHORA }];
+  const lecturas = [{ caseta: 'norte', temperatura: 8, momento: AHORA }];
   const total = await avisarSilencios({
     casetas: [{ nombre: 'norte', activa: true }],
     lecturas,

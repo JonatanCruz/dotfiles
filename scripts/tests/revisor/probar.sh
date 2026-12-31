@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pruebas de calificar.sh con respuestas fijas, y de los casos: cada línea sembrada existe y
-# la introdujo el cambio. No lanza ningún modelo.
+# no estaba en la base, o es de un archivo que el cambio debió tocar. No lanza ningún modelo.
 #
 #   scripts/tests/revisor/probar.sh   → sale 1 si algún caso falla
 set -uo pipefail
@@ -33,7 +33,12 @@ esperar() {
 }
 
 # ── Calificador ─────────────────────────────────────────────────────────────
+# Con dos casos propios: 01, con un defecto en la línea 18 y otro en la 42, y 06, limpio.
 C=horno/cancelaciones.py
+export REVISOR_CASOS="$TMP/casos"
+mkdir -p "$REVISOR_CASOS/01" "$REVISOR_CASOS/06"
+printf '%s\n' "uno $C:18 x" "dos $C:42 x" "dos horno/caja.py:7 x" >"$REVISOR_CASOS/01/esperado"
+echo limpio >"$REVISOR_CASOS/06/esperado"
 BUENA="Leí el cambio y corrí los tests.
 
 HALLAZGOS: 2
@@ -59,6 +64,10 @@ esperar "dos hallazgos del mismo defecto valen uno" 01 "01 · aciertos 1 de 2 ·
   "HALLAZGOS: 2
 - $C:17 — x
 - $C:18 — x"
+esperar "un defecto con dos líneas esperadas se acierta en cualquiera, una vez" 01 \
+  "01 · aciertos 1 de 2 · de más 0" "HALLAZGOS: 2
+- horno/caja.py:8 — x
+- $C:42 — x"
 esperar "del cuarto hallazgo en adelante no cuentan" 01 "01 · aciertos 0 de 2 · de más 5" \
   "HALLAZGOS: 5
 - $C:1 — x
@@ -111,11 +120,15 @@ for caso in "$AQUI"/casos/*/; do
     archivo="${cita%:*}"
     linea="${cita##*:}"
     detalle=""
-    actual="$(sed -n "${linea}p" "$caso/cambio/$archivo" | sed 's/^[[:space:]]*//')"
-    [ "$actual" = "$texto" ] || detalle="la línea dice «$actual»"
-    if [ -f "$caso/base/$archivo" ] && grep -qF -- "$texto" "$caso/base/$archivo"; then
+    # Un archivo que el cambio no toca, pero debió tocar, se cita como está en la base.
+    fuente="$caso/cambio/$archivo"
+    if [ ! -f "$fuente" ]; then
+      fuente="$caso/base/$archivo"
+    elif [ -f "$caso/base/$archivo" ] && grep -qF -- "$texto" "$caso/base/$archivo"; then
       detalle="la línea ya estaba en la base"
     fi
+    actual="$(sed -n "${linea}p" "$fuente" | sed 's/^[[:space:]]*//')"
+    [ "$actual" = "$texto" ] || detalle="la línea dice «$actual»"
     registrar "caso $n, $cita es la línea sembrada" "$detalle"
   done <"$caso/esperado"
   # Una cita no puede acertar dos defectos: los de un mismo archivo están a más de 6 líneas.

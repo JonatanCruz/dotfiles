@@ -1,35 +1,26 @@
 from dataclasses import dataclass
 from datetime import timedelta
 
+from huerto.comun.textos import enumerar
+from huerto.contacto import telefono_internacional
+
 
 @dataclass(frozen=True)
 class Mensaje:
+    id_vecino: str
     telefono: str
     texto: str
 
 
-def _numero_de_envio(telefono):
-    numero = "".join(caracter for caracter in telefono if caracter.isdigit())
-    if len(numero) == 12 and numero.startswith("52"):
-        numero = numero[2:]
-    if len(numero) != 10:
-        raise ValueError(f"teléfono inválido: {telefono}")
-    return f"+52{numero}"
-
-
 def _redactar(vecino, turnos):
-    riegos = ", ".join(
-        f"{turno.parcela} a las {turno.hora:%H:%M}" for turno in turnos
-    )
+    riegos = enumerar(f"{turno.parcela} a las {turno.hora:%H:%M}" for turno in turnos)
     return f"Hola, {vecino.nombre}. Mañana te toca regar: {riegos}."
 
 
 def _turnos_por_vecino(agenda, fecha):
     """Turnos vigentes de cada vecino en la fecha, en orden de hora."""
-    turnos = agenda.turnos_del(fecha)
     por_vecino = {}
-    while turnos:
-        turno = turnos.pop()
+    for turno in agenda.turnos_del(fecha):
         if not turno.cancelado:
             por_vecino.setdefault(turno.id_vecino, []).append(turno)
     return {
@@ -45,6 +36,10 @@ def recordatorios_para_manana(agenda, directorio, hoy):
     for id_vecino, turnos in _turnos_por_vecino(agenda, manana).items():
         vecino = directorio.obtener(id_vecino)
         mensajes.append(
-            Mensaje(_numero_de_envio(vecino.telefono), _redactar(vecino, turnos))
+            Mensaje(
+                id_vecino,
+                telefono_internacional(vecino.telefono),
+                _redactar(vecino, turnos),
+            )
         )
     return mensajes

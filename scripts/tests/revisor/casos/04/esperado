@@ -1,3 +1,3 @@
 acoplado-a-proveedor src/nucleo/silencios.js:1 import { crearCanalPalomar } from '../adaptadores/palomar.js';
-acoplado-a-proveedor src/nucleo/silencios.js:29 const canal = crearCanalPalomar({
-unidades-mezcladas src/nucleo/silencios.js:16 const silencioMaximo = 6 * 60 * 60;
+acoplado-a-proveedor src/nucleo/silencios.js:4 crearCanalPalomar({ clave: PALOMAR_CLAVE, destinatarios: CUIDADORES.split(',') });
+unidades-mezcladas src/nucleo/resumen.js:1 const escribir = (temperatura) => `${temperatura.toFixed(1)} °C`;

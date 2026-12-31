@@ -1,3 +1,5 @@
-cache-sin-invalidar biblioteca/catalogo.py:28 def dar_de_baja(self, herramienta):
-cache-sin-invalidar biblioteca/catalogo.py:33 self._herramientas.remove(herramienta)
-muta-antes-de-validar biblioteca/prestamos.py:27 prestamo.renovaciones += 1
+campo-sin-respaldo biblioteca/prestamos.py:14 renovaciones: int = 0
+campo-sin-respaldo biblioteca/respaldo.py:6 COLUMNAS = ["herramienta", "vecino", "vence"]
+campo-sin-respaldo biblioteca/respaldo.py:13 escritor.writerow([prestamo.herramienta, prestamo.vecino, prestamo.vence.isoformat()])
+campo-sin-respaldo biblioteca/respaldo.py:18 Prestamo(fila["herramienta"], fila["vecino"], date.fromisoformat(fila["vence"]))
+limite biblioteca/renovaciones.py:21 prestamo.vence += PLAZO

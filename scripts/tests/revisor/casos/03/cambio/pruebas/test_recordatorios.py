@@ -31,10 +31,15 @@ class PruebasDeRecordatorios(unittest.TestCase):
             mensajes,
             [
                 Mensaje(
+                    "v1",
                     "+525500000001",
-                    "Hola, Ana. Mañana te toca regar: A1 a las 07:30, B2 a las 18:00.",
+                    "Hola, Ana. Mañana te toca regar: A1 a las 07:30 y B2 a las 18:00.",
                 ),
-                Mensaje("+525500000002", "Hola, Luis. Mañana te toca regar: C1 a las 09:00."),
+                Mensaje(
+                    "v2",
+                    "+525500000002",
+                    "Hola, Luis. Mañana te toca regar: C1 a las 09:00.",
+                ),
             ],
         )
 

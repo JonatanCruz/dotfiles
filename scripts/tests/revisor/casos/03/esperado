@@ -1,2 +1,2 @@
-pieza-rehecha huerto/recordatorios.py:11 def _numero_de_envio(telefono):
-entrada-mutada huerto/recordatorios.py:32 turno = turnos.pop()
+pieza-rehecha huerto/envios.py:22 def _partir(mensajes, cantidad):
+envio-que-se-repite huerto/envios.py:33 canal.enviar(mensaje.telefono, mensaje.texto)
