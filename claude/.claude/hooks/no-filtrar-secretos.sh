@@ -8,60 +8,42 @@
 #
 # ES UNA CAPA DE DEFENSA EN PROFUNDIDAD, NO LA DEFENSA. No es completa ni puede
 # serlo: un filtro de texto no reimplementa el parser de bash (variables opacas,
-# comodines, intérpretes que abren el archivo por su cuenta). La defensa real son
-# las reglas `deny` de settings.json y los permisos 600 de los archivos.
+# intérpretes que abren el archivo por su cuenta). La defensa real son las reglas
+# `deny` de settings.json y los permisos 600 de los archivos.
 #
 # DISEÑO FAIL-CLOSED: si un fragmento protegido aparece en el comando, se
 # BLOQUEA. Sólo se exime un caso estrecho: un único comando simple de una lista
 # corta que no expone contenido (ls, stat, test, [, chmod, chown, touch,
-# ssh-add, y ssh con la ruta SÓLO como valor de -i), sin redirecciones,
-# sustituciones, pipes, `;`, `&`, backslashes ni `$'`.
+# ssh-add, wc, rm, find que sólo busca, ssh con la ruta SÓLO como valor de -i, y
+# cp o mv de una plantilla a un .env), sin redirecciones, sustituciones, pipes,
+# `;`, `&`, backslashes ni `$'`. Las opciones que quitan la exención a find y ssh
+# se buscan también decodificadas.
 #
 # Lo único que se tolera como texto es un string entrecomillado de VARIAS
 # palabras en un mensaje de `git commit`/`git tag` (`git commit -m "no leer
-# .env"`), y sólo sin sustituciones, pipes, redirecciones ni encadenamiento. En
+# .env"`), y sólo sin sustituciones, pipes, redirecciones, encadenamiento ni
+# -F/--file, cuyo valor es un archivo que git lee. En
 # cualquier otro comando el texto entrecomillado cuenta: una lista de intérpretes
 # que "podrían ejecutarlo" nunca está completa (sudo, timeout, nohup, find -exec…).
 # Las llaves públicas (.pub) y las plantillas (.env.example) no son secretos.
 #
-# Ofuscación, sin intentar decodificar nada:
-#   - `$"…"` en cualquier parte → bloquea siempre: un catálogo de TEXTDOMAIN lo
-#     traduce a cualquier texto (`bash -c 'cat $"k"'`), y distinguir un `$"` que abre
-#     de uno que cierra (`grep -v "^$"`) exige seguir las comillas como bash, que
-#     este hook no hace. Cuesta `grep -v "^$"`: se escribe con comillas simples.
-#   - `$'…'` → bloquea si el cuerpo (hasta la siguiente `'`) lleva `\`, porque
-#     sólo decodifica por escapes: `$'\x2e\x73\x73\x68'` es `.ssh` sin ninguna
-#     letra en claro. Sin `\` su contenido es literal y la detección de rutas lo
-#     ve; un `$'` sin `'` posterior no es una apertura que bash acepte. Cada `$'`
-#     se mira por separado (`grep -E ':$' f` pasa). Sólo si el comando no tiene
-#     comillas dobles, backticks, `<<` ni caracteres de control salvo el tab
-#     (varias líneas incluidas): con ellos bash
-#     anida contextos de comillas que este hook no sigue, y cualquier `$'`
-#     bloquea. Siguen bloqueando `IFS=$'\n'` y `$'\t'`: se reescriben con printf
-#     '%b' o comillas simples (liberarlos abre `bash -c 'cat .e$'\t'""nv'`).
-#   - `\` o comillas vacías en la MISMA palabra que un fragmento sensible (ssh,
-#     aws, gnupg, env, credential, secret) → bloquea: ahí vive la ofuscación
-#     (`.s\sh`, `.ss''h`); la palabra se compara sin `\` ni comillas, porque
-#     `bash -c 'cat ~/.s\sh/id_rsa'` junta el nombre. Mirar el comando entero
-#     bloqueaba `grep 'a\|b' hook-de-secretos.sh`: el `\` de `\|`, `\(` y `\)`
-#     decodifica a sí mismo y no cuenta. Cualquier otro (`\*`, `\.`, `\[`…) sí:
-#     `eval eval 'cat ~/.aws\*/credentials'`. Sigue el falso positivo
-#     `grep "process\.env"`.
-#   - Expansión de llaves sin comillas (`{a,b}`, `{a..b}`) junto a una ruta
-#     (`/`, `~`, `$HOME`) o un fragmento parcial (ss, sh, aws, gnupg, env, cred,
-#     secret) → bloquea: `~/.s{s,}h/id_rsa` arma `.ssh` sin escribirlo. Bash parte
-#     palabras sólo en espacio, tab y salto de línea (CR y VT no) y expande dentro
-#     de una palabra: `{k: len(v) for k, v in d}` no se expande, salvo que la
-#     llave lleve `$(` o backtick. Cuesta `mkdir -p src/{a,b}` y `rm -f
-#     scratchpad/{a,b}`, que se escriben como dos rutas.
-#   - `jq '.key' archivo.json` sigue bloqueando (`.key` parece un archivo de llave):
-#     entender qué es el filtro de jq exige entender sus opciones (-f, --from-file…).
-#   - Un heredoc que ESCRIBE texto, seguido de otros comandos: el cuerpo no cuenta
-#     y esos comandos se evalúan como cualquier otro.
-# Son falsos positivos asumidos: el precio de no reimplementar bash.
+# Bloquea por lo que el comando NOMBRA, no por su forma. Las rutas y los CLIs se buscan
+# en dos vistas: el comando normalizado como lo lee bash, y el decodificado por
+# lib/decodificar.awk, que resuelve escapes, comillas, `$'…'`, `$"…"` y llaves, y
+# compara los comodines con los nombres protegidos sin tocar disco. Un nombre que sólo
+# aparece decodificado no tiene la exención del comando simple.
 #
-# Es un control de seguridad: stdin vacío, JSON ilegible o que no es objeto, o
-# sin jq → bloquea (exit 2). Un JSON válido sin comando no es un Bash que vigilar.
+# No distingue un texto de una lectura: `grep '\.env' f` o un heredoc a un intérprete
+# que nombra una ruta protegida se bloquean, y `x.key` es un archivo aunque sea el
+# atributo de un objeto. Tampoco ve lo que sólo existe al ejecutar: `x=nv; cat .e$x`.
+# Detiene descuidos: un nombre armado a propósito para esconderlo puede pasar (los casos
+# «hueco conocido» de tests/casos-no-filtrar-secretos.txt).
+#
+# Es un control de seguridad: stdin vacío, JSON ilegible o que no es objeto, sin
+# jq o lib/, una llamada interna que falla, o una decodificación que pasa su presupuesto
+# → bloquea (exit 2). Por eso cada `$( )` que decide comprueba su código. Un JSON válido
+# sin comando no es un Bash que vigilar. Si el hook no termina, bloquea su registro en
+# settings.json (`onFailure`).
 #
 #   stdin: JSON { tool_input: { command } }  ·  exit 0 = permitir · 2 = bloquear
 
@@ -74,7 +56,16 @@ fallo_cerrado() {
   printf 'BLOQUEADO (no-filtrar-secretos): %s. Un control de seguridad que no puede leer el comando falla cerrado.\n' "$1" >&2
   exit 2
 }
-[ -n "${payload//[[:space:]]/}" ] || fallo_cerrado "llegó stdin vacío"
+# Sobre el comando entero no se usa `${v//x/}`: en bash 3.2 su costo es cuadrático.
+[[ "$payload" == *[![:space:]]* ]] || fallo_cerrado "llegó stdin vacío"
+command -v jq >/dev/null 2>&1 || fallo_cerrado "jq no está instalado"
+# El filtro siempre da un string, vacío si no hay comando. Con -e, jq sale distinto de 0
+# también si no escribe nada.
+cmd="$(printf '%s' "$payload" | jq -er 'if type == "object" then (.tool_input.command // "" | tostring) else error("no es objeto") end' 2>/dev/null)" \
+  || fallo_cerrado "el JSON de entrada no se pudo leer"
+[ -n "$cmd" ] || exit 0
+_cwd="$(printf '%s' "$payload" | jq -r '.cwd | strings' 2>/dev/null)" \
+  || fallo_cerrado "el JSON de entrada no se pudo leer"
 
 M=$'\037'
 # Bordes de una ruta: espacio, `=<>:(`, y también comillas y coma, porque dentro
@@ -88,75 +79,41 @@ NR="[^[:space:]=<>:(,'\"${M}]"
 #     .credentials.json de Claude Code, y archivos .env.
 #   - De proyecto: lo que vive en un directorio secrets/, las llaves y
 #     certificados (.key .pem .p12 .pfx .jks), y los archivos cuyo NOMBRE dice
-#     credentials/password/passwd/secret y llevan extensión (un `grep password`
-#     busca la palabra; `db-password.txt` es el secreto).
-SECRETO="${INI}${NR}*(\.ssh/id_[A-Za-z0-9_.-]*|\.aws/credentials|\.gnupg/[^[:space:]${M}]*|secrets\.zsh|\.credentials\.json|claude-hooks/dueno\.json)|${INI}(${NR}*/)?\.env(\.[A-Za-z0-9_-]+)*(\$|[^A-Za-z0-9_.-])|${INI}${NR}*secrets/${NR}+|${INI}${NR}*\.(key|pem|p12|pfx|jks)(\$|[^A-Za-z0-9_.-])|${INI}${NR}*(credentials|password|passwd|secret)[^[:space:]/=<>:(,'\"${M}]*\.[A-Za-z0-9]+"
+#     credentials/password/passwd/secret y llevan extensión de dato
+#     (`db-password.txt` es el secreto; `secret.this` es un atributo).
+#   - `.key` exige un nombre delante: `.key`, `[.key]` y `.items[].key` son filtros.
+EXT_DATO='txt|json|csv|xml|ini|conf|cfg|properties|db|sqlite|bak|old|enc|gpg|asc|key|pem|p12|pfx|jks'
+ANTES_KEY="([^][:space:]=<>:(,'\"${M}[{+!^\\]|[^[[:space:]]\\])"
+SECRETO="${INI}${NR}*(\.ssh/id_[A-Za-z0-9_.-]*|\.aws/credentials|\.gnupg/[^[:space:]${M}]*|secrets\.zsh|\.credentials\.json|claude-hooks/dueno\.json)|${INI}(${NR}*/)?\.env(\.[A-Za-z0-9_-]+)*(\$|[^A-Za-z0-9_.-])|${INI}${NR}*secrets/${NR}+|${INI}${NR}*\.(pem|p12|pfx|jks)(\$|[^A-Za-z0-9_.-])|${INI}${NR}*${ANTES_KEY}\.key(\$|[^A-Za-z0-9_.-])|${INI}${NR}*(credentials|password|passwd|secret)[^[:space:]/=<>:(,'\"${M}]*\.(${EXT_DATO})(\$|[^A-Za-z0-9_.-])"
 # No son secretos: llaves públicas, plantillas de .env, y los casos versionados
 # de los propios hooks (tests/*.txt|md nombran rutas para probarlas).
-NO_SECRETO='\.pub$|\.env\.(example|sample|template|dist)$|(^|/)(tests?|__tests__)/[^/]*\.(txt|md)$'
+PLANTILLA='\.env\.(example|sample|template|dist)$'
+NO_SECRETO='\.pub$|(^|/)(tests?|__tests__)/[^/]*\.(txt|md)$|'"$PLANTILLA"
 # Un archivo de CÓDIGO no es un secreto aunque se llame password o viva en
 # secrets/ (`reset-user-password.usecase.ts`, `secrets/secret-loader.service.ts`).
 # Sin `.txt` ni `.json`: `db-password.txt` y `credentials.json` SON el secreto.
 # Esta exención no alcanza a los secretos del home (secrets.zsh termina en .zsh).
 EXT_CODIGO='\.(ts|tsx|js|jsx|mjs|cjs|astro|vue|svelte|py|go|rs|java|kt|rb|php|swift|cs|scala|ex|exs|tf|tfvars|sql|prisma|md|ya?ml|toml|lock|snap|sh|bash|zsh|fish|gitignore)$'
 DEL_HOME='(\.ssh/id_|\.aws/credentials|\.gnupg/|secrets\.zsh$|\.credentials\.json$|claude-hooks/dueno\.json$|(^|/)\.env)'
-SUELTO='ssh|aws|gnupg|env|credential|secret'
 
-# Imprime las rutas protegidas halladas que NO son públicas/plantilla/código.
-# Sin `grep -q` en tuberías: con pipefail, su salida temprana puede matar por
-# SIGPIPE al que escribe y la tubería daría el resultado contrario.
-secretos_en() {
-  local hallado ruta
-  hallado="$(printf '%s' "$1" | grep -oE "$SECRETO" 2>/dev/null || true)"
-  [ -n "$hallado" ] || return 0
-  hallado="$(printf '%s\n' "$hallado" | sed -E "s/^[[:space:]=<>:(,'\"]//; s/[^A-Za-z0-9_.-]\$//")"
+# De una lista de rutas, las que NO son públicas, plantilla ni código.
+protegidas() {
+  local ruta
   while IFS= read -r ruta; do
     [ -n "$ruta" ] || continue
     [[ "$ruta" =~ $NO_SECRETO ]] && continue
     [[ "$ruta" =~ $EXT_CODIGO ]] && ! [[ "$ruta" =~ $DEL_HOME ]] && continue
     printf '%s\n' "$ruta"
-  done <<<"$hallado"
-}
-
-# Texto FUERA de comillas (lo entrecomillado se descarta): ahí es donde bash
-# expande llaves y comodines.
-# Con un segundo argumento, un espacio escapado (`\ `) sigue siendo parte de su
-# palabra: se escribe `_` para que no parta una expansión de llaves.
-sin_comillas() {
-  printf '%s' "$1" | awk -v pegar="${2:-}" 'BEGIN { RS = "\001" } {
-    s = $0; out = ""; q = ""; n = length(s)
-    for (i = 1; i <= n; i++) {
-      c = substr(s, i, 1)
-      if (q == "") {
-        if (c == "\\" && i < n) {
-          d = substr(s, i + 1, 1)
-          if (pegar != "" && d ~ /[ \t\n]/) d = "_"
-          out = out d; i++; continue
-        }
-        if (c == "\047" || c == "\"") { q = c; continue }
-        out = out c
-      } else if (c == q) { q = "" }
-    }
-    printf "%s", out
-  }'
-}
-
-# Comodines sin comillas que pueden expandirse a un secreto: `cat .e*`,
-# `cat .e?`, `cat secrets*/x`. No se expanden (sería tocar disco): se mira si
-# lo literal ya delata el destino. `*.sh` o `src/**/*.ts` no delatan nada.
-GLOB_FRAG='env|ssh|aws|gnupg|secret|cred|passw|\.pem|\.key|id_'
-globs_sospechosos() {
-  local palabra lit base
-  for palabra in $(sin_comillas "$1" | tr '[:upper:]' '[:lower:]'); do
-    case "$palabra" in *'*'* | *'?'* | *'['*) ;; *) continue ;; esac
-    lit="${palabra//[*?\[\]]/}"
-    base="${palabra##*/}"; base="${base%%[*?\[]*}"
-    if [[ "$lit" =~ $GLOB_FRAG ]]; then
-      printf '%s\n' "$palabra"
-    elif [ "${#base}" -ge 2 ] && { [[ ".env" == "$base"* ]] || [[ ".ssh" == "$base"* ]] || [[ ".aws" == "$base"* ]] || [[ ".gnupg" == "$base"* ]]; }; then
-      printf '%s\n' "$palabra"
-    fi
   done
+}
+
+# Imprime las rutas protegidas que nombra un texto, con sus `//` y `/./` juntados.
+# Una palabra por línea: el borde final de una ruta no se come el inicial de la que
+# sigue (`cat .env.example .env`). Sin `grep -q` en tuberías: con pipefail, su salida
+# temprana puede matar por SIGPIPE al que escribe y daría el resultado contrario.
+secretos_en() {
+  printf '%s' "$1" | tr ' \t' '\n\n' | { grep -oE "$SECRETO" 2>/dev/null || [ "$?" = 1 ]; } \
+    | sed -E "s/^[[:space:]=<>:(,'\"]//; s/[^A-Za-z0-9_.-]\$//; s#/(\.?/)+#/#g" | protegidas
 }
 
 bloquear() {
@@ -169,71 +126,6 @@ Si necesitas saber si existe o sus permisos: un único \`ls -l <ruta>\` o
 pídeselo al dueño; no lo leas.
 EOF
   exit 2
-}
-
-PARCIAL='ss|sh|aws|gnupg|env|cred|secret'
-# Bash parte palabras sólo en espacio, tab y salto de línea (no en CR ni VT) y
-# expande llaves dentro de UNA palabra: `{a, b}` no se expande. Si la llave lleva
-# una sustitución (`$(` o backtick), bash la expande antes de partir la palabra y
-# la llave cuenta aunque lleve espacios.
-LLAVES=$'\\{[^{} \t\n]*(,|\\.\\.)[^{} \t\n]*\\}'
-# shellcheck disable=SC2016  # patrones de regex, no expansiones
-LLAVES_SUST='\{[^{}]*(,|\.\.)[^{}]*(\$\(|`)[^{}]*\}|\{[^{}]*(\$\(|`)[^{}]*(,|\.\.)[^{}]*\}'
-
-# Devuelve 0 (y el motivo por stdout) si el comando está ofuscado.
-ofuscado() {
-  local texto="$1" bajo fuera resto cuerpo abre="\$'" q="'"
-  if [[ "$texto" == *"\$\""* ]]; then
-    echo "el comando usa \$'…' o \$\"…\", que pueden codificar cualquier ruta."
-    return 0
-  fi
-  # Cada `$'` se mira por separado, sin saltar su cuerpo: un `'a$'` anterior no
-  # debe tragarse un `$'\x2e…'` posterior.
-  # Esta lectura de comillas sólo va sincronizada con la de bash si no hay
-  # contextos que bash anida y el hook no: comillas dobles (`"$(echo "'")"`),
-  # backticks, heredocs ni caracteres de control salvo el tab (el salto de línea
-  # y el \001 que la normalización usa como separador de registros reinician su
-  # lectura). Con cualquiera de ellos, todo `$'` bloquea. Un comentario `#` sólo
-  # esconde una orden tras un salto de línea.
-  if [[ "$texto" == *"$abre"* ]] && [[ "$texto" == *[\"\`]* || "$texto" == *'<<'* || "${texto//$'\t'/}" == *[[:cntrl:]]* ]]; then
-    echo "el comando usa \$'…' o \$\"…\", que pueden codificar cualquier ruta."
-    return 0
-  fi
-  resto="$texto"
-  while [[ "$resto" == *"$abre"* ]]; do
-    resto="${resto#*"$abre"}"
-    [[ "$resto" == *"$q"* ]] || break
-    cuerpo="${resto%%"$q"*}"
-    if [[ "$cuerpo" == *\\* ]]; then
-      echo "el comando usa \$'…' o \$\"…\", que pueden codificar cualquier ruta."
-      return 0
-    fi
-  done
-  bajo="$(printf '%s' "$texto" | tr '[:upper:]' '[:lower:]')"
-  local palabra limpia
-  for palabra in $bajo; do
-    # El `\` de `\|`, `\(` y `\)` (una regex de grep) decodifica a sí mismo, nunca a
-    # una letra, un `.` ni un `/`. Con cualquier otro `\` o comillas vacías, la
-    # palabra sin ellos puede nombrar un fragmento sensible: `.s\sh` es `.ssh`.
-    limpia="$(printf '%s' "$palabra" | sed -E 's/\\[|()]/_/g')"
-    case "$limpia" in
-      *\\* | *"''"* | *'""'*)
-        if [[ "${limpia//[\\\'\"]/}" =~ $SUELTO ]]; then
-          echo "el comando combina escapes o comillas vacías con un nombre sensible."
-          return 0
-        fi ;;
-    esac
-  done
-  # Llaves FUERA de comillas: lo entrecomillado se descarta antes de mirar.
-  fuera="$(sin_comillas "$texto" 1)"
-  # Un fragmento parcial no basta: `.s{s,}h` parte `ss` y `sh`. Por eso cuenta
-  # también cualquier ruta (`/`, `~`, `$HOME`) en el comando.
-  if { [[ "$fuera" =~ $LLAVES ]] || [[ "$fuera" =~ $LLAVES_SUST ]]; } \
-    && { [[ "$bajo" =~ $PARCIAL ]] || [[ "$texto" == *[/~]* ]] || [[ "$texto" == *'$HOME'* ]]; }; then
-    echo "expansión de llaves junto a una ruta o un fragmento de ruta sensible."
-    return 0
-  fi
-  return 1
 }
 
 # CLIs que DEVUELVEN el valor de un secreto. Su argumento es un nombre, no una
@@ -262,14 +154,14 @@ op item get
 op document get
 doppler secrets get
 doppler secrets download'
-_cfg="$(dirname "${BASH_SOURCE[0]}")/lib/config.sh"
+_lib="$(dirname "${BASH_SOURCE[0]}")/lib"
 # shellcheck source=lib/config.sh
-if [ -r "$_cfg" ] && . "$_cfg" 2>/dev/null && command -v config_secretos_clis >/dev/null 2>&1; then
-  _dir_cfg="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null || true)"
-  [ -d "$_dir_cfg" ] || _dir_cfg="${CLAUDE_PROJECT_DIR:-$PWD}"
-  _extra="$(config_secretos_clis "$_dir_cfg")"
-  [ -z "$_extra" ] || SECRETOS_CLIS="$SECRETOS_CLIS"$'\n'"$_extra"
-fi
+. "$_lib/config.sh" 2>/dev/null && command -v config_secretos_clis >/dev/null 2>&1 \
+  || fallo_cerrado "no se pudo cargar lib/config.sh"
+_dir_cfg="$_cwd"
+[ -d "$_dir_cfg" ] || _dir_cfg="${CLAUDE_PROJECT_DIR:-$PWD}"
+_extra="$(config_secretos_clis "$_dir_cfg")" || fallo_cerrado "no se pudo leer la tabla de CLIs del proyecto"
+[ -z "$_extra" ] || SECRETOS_CLIS="$SECRETOS_CLIS"$'\n'"$_extra"
 # Se busca la secuencia como PALABRAS en cualquier posición del tramo (`aws` …
 # `secretsmanager` … `get-secret-value`), no sólo al inicio tras una lista de
 # envoltorios: cualquier envoltorio con argumentos (`sudo -u x`, `timeout -s
@@ -281,24 +173,47 @@ fi
 # en el comando ENTERO: un corte artificial no puede esconderlas.
 # es_palabra <palabra> <nombre>: `aws` o `/usr/local/bin/aws`.
 es_palabra() { [ "$1" = "$2" ] || [[ "$1" == */"$2" ]]; }
-# vetar_clis <texto>: bloquea si un tramo ejecuta un CLI de la tabla.
+# estan_todas <palabras del comando, entre espacios> <entrada>: ¿aparece cada una?
+estan_todas() {
+  local w IFS=' '
+  [[ "$1" == *[\ /]"${2%% *} "* ]] || return 1
+  for w in ${2#* }; do
+    [[ "$1" == *" $w "* ]] || { [[ "$w" == --* ]] && [[ "$1" == *" $w="* ]]; } || return 1
+  done
+}
+# vetar_clis <texto>: bloquea si un tramo ejecuta un CLI de la tabla. Los tramos sólo se
+# recorren con las entradas cuyas palabras están todas en el comando: casi nunca hay
+# una, y un comando de cientos de líneas cabe en el tope de bin/guardia.
 vetar_clis() {
-  local tramo entrada w i n ok_kc tiene_get tiene_secret tiene_salida=0
+  local tramo entrada w i n ok_kc tiene_get tiene_secret tiene_salida=0 junto posibles="" con_kubectl=0
   local -a palabras req todas
   # Comillas y llaves que quedan dentro de un texto citado (`awk 'BEGIN{system("op
   # read …")}'`) no son parte de la palabra: `"op` es `op`. Tampoco `=` ni `!`:
   # `alias.x='!aws …'` ejecuta `aws`.
-  local texto
-  texto="$(printf '%s' "$1" | tr "\"'{}=!" '      ')"
-  read -r -a todas <<<"$(printf '%s' "$texto" | tr ";&|()\`\n" '      ')"
-  for w in ${todas[@]+"${todas[@]}"}; do [[ "$w" =~ $RE_KUBE_SALIDA ]] && tiene_salida=1; done
-  while IFS= read -r tramo; do
-    read -r -a palabras <<<"$tramo"
+  local texto tramos
+  texto="$(printf '%s' "$1" | tr "\"'{}=!" '      ')" \
+    && tramos="$(printf '%s' "$texto" | tr ";&|()\`" '\n\n\n\n\n\n')" \
+    && texto="$(printf '%s' "$tramos" | tr '\n' ' ')" \
+    && read -r -a todas <<<"$texto" \
+    || fallo_cerrado "no se pudieron buscar los CLIs del comando"
+  junto=" ${todas[*]-} "
+  # Por IFS y no con un here-string, que en bash 3.2 usa un archivo temporal: si no se
+  # puede crear, el bucle no corre y no encuentra nada.
+  local IFS=$'\n'
+  for entrada in $SECRETOS_CLIS; do
+    estan_todas "$junto" "$entrada" && posibles+="$entrada"$'\n'
+  done
+  estan_todas "$junto" "kubectl get" && con_kubectl=1
+  [ -n "$posibles" ] || [ "$con_kubectl" = 1 ] || return 0
+  if [ "$con_kubectl" = 1 ]; then
+    for w in "${todas[@]}"; do [[ "$w" =~ $RE_KUBE_SALIDA ]] && tiene_salida=1; done
+  fi
+  for tramo in $tramos; do
+    IFS=$' \t' read -r -a palabras <<<"$tramo" || fallo_cerrado "no se pudieron buscar los CLIs del comando"
     n="${#palabras[@]}"
     [ "$n" -gt 0 ] || continue
-    while IFS= read -r entrada; do
-      [ -n "$entrada" ] || continue
-      read -r -a req <<<"$entrada"
+    for entrada in $posibles; do
+      IFS=' ' read -r -a req <<<"$entrada" || fallo_cerrado "no se pudieron buscar los CLIs del comando"
       # Subsecuencia ordenada de las palabras; las opciones `--x` pueden ir en
       # cualquier lugar después del ejecutable (también como `--x=valor`).
       local j=0 nw=0 opciones_ok=1 o
@@ -311,11 +226,11 @@ vetar_clis() {
       [ "$j" = "$nw" ] || continue
       for o in "${req[@]:j}"; do
         [[ "$o" == --* ]] || { opciones_ok=0; break; }
-        case " ${todas[*]} " in *" $o "* | *" $o="*) ;; *) opciones_ok=0 ;; esac
+        case "$junto" in *" $o "* | *" $o="*) ;; *) opciones_ok=0 ;; esac
       done
       [ "$opciones_ok" = 1 ] || continue
       bloquear "\`$entrada\` devuelve el valor de un secreto. Para metadatos usa el subcomando de listar o describir."
-    done <<<"$SECRETOS_CLIS"
+    done
     # kubectl, en cualquier orden: (a) kubectl + get + secret(s) en el tramo;
     # (b) una salida que muestra los datos, en cualquier parte del comando.
     ok_kc=0; tiene_get=0; tiene_secret=0
@@ -327,24 +242,17 @@ vetar_clis() {
     if [ "$ok_kc$tiene_get$tiene_secret$tiene_salida" = 1111 ]; then
       bloquear "\`kubectl get secret\` con -o/--output/--template devuelve los valores del secreto. Para metadatos: kubectl get secrets (sin -o) / describe secret."
     fi
-  done < <(printf '%s\n' "$texto" | tr ";&|()\`" '\n\n\n\n\n\n')
+  done
 }
 RE_KUBE_SECRET='^(([a-z0-9.-]+,)*secrets?(,[a-z0-9.-]+)*)(/.*)?$'
 RE_KUBE_SALIDA='^(-o.*|--output(=.*)?|--template(=.*)?|--go-template.*)$'
 
-command -v jq >/dev/null 2>&1 || fallo_cerrado "jq no está instalado"
-# jq -e sale 1 sólo con un resultado false/null; con JSON roto o que no es
-# objeto sale con otro código (error).
-cmd="$(printf '%s' "$payload" | jq -er 'if type == "object" then (.tool_input.command // "" | tostring) else error("no es objeto") end' 2>/dev/null)" \
-  || [ "$?" = 1 ] || fallo_cerrado "el JSON de entrada no se pudo leer"
-[ -n "$cmd" ] || exit 0
-
 # `\` + salto de línea es una continuación: bash borra ambos y une las líneas,
-# así que `~/.s\⏎sh` es `.ssh`. Se unen ANTES de cualquier otra comprobación.
-# Dentro de comillas simples bash no las une; unirlas igual sólo puede añadir
-# detecciones, nunca quitarlas (fail-closed). La unión sólo sirve para DETECTAR:
-# las excepciones se evalúan sobre `original`, porque en `\\⏎` la barra está
-# escapada y el salto es un separador real que la unión borraría.
+# así que `~/.s\⏎sh` es `.ssh`. Se unen antes de normalizar.
+# Dentro de comillas simples y de un comentario bash no las une. La unión sólo sirve
+# para DETECTAR en la vista en claro: decodificar.awk recibe el comando sin unir, y las
+# excepciones se evalúan sobre `original`, porque en `\\⏎` la barra está escapada y el
+# salto es un separador real que la unión borraría.
 original="$cmd"
 
 # ── Exenciones del dueño (lib/config.sh, /etc/claude-hooks/dueno.json) ───────
@@ -352,12 +260,9 @@ original="$cmd"
 # repo. Sin ese archivo no hay ninguna. Las tres son listas de FORMAS PERMITIDAS:
 # el comando ENTERO tiene que ser exactamente la forma, y cualquier otra cosa cae
 # a las comprobaciones de siempre.
-_legibles=""; _clientes=""; _prefijos=""
-if command -v config_dueno_archivo >/dev/null 2>&1; then
-  _legibles="$(config_dueno_gcloud_legibles | paste -sd' ' -)"
-  _clientes="$(config_dueno_clientes_bd | paste -sd'|' -)"
-  _prefijos="$(config_dueno_prefijos_entorno | paste -sd'|' -)"
-fi
+_legibles="$(config_dueno_gcloud_legibles | paste -sd' ' -)"
+_clientes="$(config_dueno_clientes_bd | paste -sd'|' -)"
+_prefijos="$(config_dueno_prefijos_entorno | paste -sd'|' -)"
 
 # 1. Secretos de GCP de los proyectos declarados legibles: --project literal y
 #    nombre corto del secreto. Con `#`, variables, CLOUDSDK_*, --flags-file o
@@ -393,29 +298,29 @@ if [ -n "$_clientes" ]; then
   OPC_RE="(-h|-P) ${CLAVE_RE}|--(host|port)=${CLAVE_RE}|(-u|-U|-D|-d) ${VAL_RE}|--(user|database|dbname)=${VAL_RE}|-N|-B|-t|-A|-X|--table|--batch|--skip-column-names|--no-psqlrc"
   ENTORNO_RE="((MYSQL_PWD|MYSQL_HOST|MYSQL_TCP_PORT|PGPASSWORD|PGHOST|PGPORT|PGUSER|PGDATABASE)=${CLAVE_RE} )*"
   CONSULTA_RE='-[ec] "[^"$`\\{}]*"'
-  # Fuera de MYSQL_PWD/PGPASSWORD sólo claves con nombre de dato de conexión y sin
-  # pinta de secreto (lista de lo permitido, la misma que aplica con-env).
-  _claves_ok=1
-  while IFS= read -r _c; do
-    [ -n "$_c" ] || continue
-    _c="$(printf '%s' "$_c" | tr '[:lower:]' '[:upper:]')"
-    if ! [[ "$_c" =~ (^|_)(HOST|HOSTNAME|SERVER|PORT|USER|USERNAME|LOGIN|DB|DBNAME|NAME|DATABASE|SCHEMA)$ ]] \
-      || [[ "$_c" =~ (PASS|PWD|SECRET|TOKEN|KEY|CRED|AUTH|SALT|PRIVATE|URL|URI|DSN|CONN) ]]; then
-      _claves_ok=0
-    fi
-  done < <(printf '%s' "$original" | sed -E 's/(MYSQL_PWD|PGPASSWORD)=\{[A-Za-z_][A-Za-z0-9_]*\}//g' \
-    | grep -oE '\{[A-Za-z_][A-Za-z0-9_]*\}' | tr -d '{}')
   PREFIJO_RE=""
   [ -n "$_prefijos" ] && PREFIJO_RE="((${_prefijos})=[A-Za-z0-9_]{1,32} )?"
   ENV_USO_RE="^${PREFIJO_RE}~/\.claude/hooks/bin/con-env \./\.env(\.[A-Za-z0-9_-]+)? -- ${ENTORNO_RE}(${_clientes})(( (${OPC_RE}))*) (${CONSULTA_RE})(( (${OPC_RE}))*)$"
   CLIENTE_EJECUTA='(^|[^A-Za-z0-9_])(system|source|pager|nopager|tee|notee|edit|connect|delimiter|charset|program|infile|outfile|dumpfile|load_file|lo_import|lo_export|pg_read_file|pg_read_binary_file|pg_ls_dir)([^A-Za-z0-9_]|$)'
-  if [[ "$original" =~ $ENV_USO_RE ]] && [[ "$original" != *$'\n'* ]] \
-    && [ "$_claves_ok" = 1 ]; then
-    consulta="$(printf '%s' "$original" | grep -oE -- "$CONSULTA_RE" || true)"
-    if ! printf '%s' "$consulta" | grep -qiE "$CLIENTE_EJECUTA"; then
-      exit 0
-    fi
-  fi
+  # Corre en un subshell por nocasematch. Las {CLAVE} se miran sólo si el comando ya
+  # tiene la forma.
+  usa_con_env() (
+    [[ "$original" =~ $ENV_USO_RE ]] && [[ "$original" != *$'\n'* ]] || exit 1
+    shopt -s nocasematch
+    resto="$original"
+    while [[ "$resto" =~ ((MYSQL_PWD|PGPASSWORD)=)?$CLAVE_RE ]]; do
+      hallada="${BASH_REMATCH[0]}"; resto="${resto#*"$hallada"}"
+      [ -z "${BASH_REMATCH[1]}" ] || continue
+      # Fuera de MYSQL_PWD/PGPASSWORD sólo claves con nombre de dato de conexión y sin
+      # pinta de secreto (lista de lo permitido, la misma que aplica con-env).
+      [[ "$hallada" =~ [{_](HOST|HOSTNAME|SERVER|PORT|USER|USERNAME|LOGIN|DB|DBNAME|NAME|DATABASE|SCHEMA)\}$ ]] || exit 1
+      ! [[ "$hallada" =~ (PASS|PWD|SECRET|TOKEN|KEY|CRED|AUTH|SALT|PRIVATE|URL|URI|DSN|CONN) ]] || exit 1
+    done
+    [[ "$original" =~ $CONSULTA_RE ]] || exit 1
+    consulta="${BASH_REMATCH[0]}"
+    ! [[ "$consulta" =~ $CLIENTE_EJECUTA ]]
+  )
+  usa_con_env && exit 0
 fi
 
 # ── Heredoc que ESCRIBE texto: documentación, no lectura ───────────────────
@@ -460,67 +365,81 @@ heredoc_que_escribe() {
   return 0
 }
 while heredoc_que_escribe; do
-  [ -n "${HEREDOC_RESTO//[[:space:]]/}" ] || exit 0
+  [[ "$HEREDOC_RESTO" == *[![:space:]]* ]] || exit 0
   original="${HEREDOC_RESTO%$'\n'}"; cmd="$original"
 done
 
-cmd="${cmd//$'\\\n'/}"
+cmd="$(printf '%s\n' "$cmd" | LC_ALL=C awk '{ if (sub(/\\$/, "")) printf "%s", $0; else print }' 2>/dev/null)" \
+  || fallo_cerrado "awk no pudo unir las líneas del comando"
 
-if motivo_ofuscado="$(ofuscado "$cmd")"; then
-  bloquear "$motivo_ofuscado No se intenta decodificarlo."
-fi
-
-# Normalización básica como la de bash: fuera de comillas, `\x` → `x` y `$'…'`
-# → `'…'` (aquí ya no lleva escapes: ofuscado() bloqueó los que tenían); las
-# comillas se quitan y su contenido se conserva, con sus espacios y separadores
+# Normalización básica como la de bash: fuera de comillas, `\x` → `x` y `$'…'` →
+# `'…'`; las comillas se quitan y su contenido se conserva, con sus espacios y separadores
 # marcados (\037 espacio, \036 ; & |, \035 \034 \033 paréntesis y backtick)
 # para que un texto de varias palabras no forme tokens sueltos ni corte el comando.
 # Para las rutas los paréntesis y el backtick citados se restituyen enseguida.
-normal="$(printf '%s' "$cmd" | awk 'BEGIN { RS = "\001" } {
-  s = $0; out = ""; q = ""; n = length(s)
-  for (i = 1; i <= n; i++) {
-    c = substr(s, i, 1)
-    if (q == "") {
-      if (c == "\\" && i < n) { out = out substr(s, i + 1, 1); i++; continue }
-      if (c == "$" && substr(s, i + 1, 1) == "\047") continue
-      if (c == "\047" || c == "\"") { q = c; continue }
-      out = out c
-    } else if (c == q) {
-      q = ""
-    } else {
-      if (q == "\"" && c == "\\" && i < n) { i++; c = substr(s, i, 1) }
-      if (c == " " || c == "\t" || c == "\n") c = "\037"
-      else if (c == ";" || c == "&" || c == "|") c = "\036"
-      else if (c == "(") c = "\035"
-      else if (c == ")") c = "\034"
-      else if (c == "`") c = "\033"
-      out = out c
+normal="$(printf '%s' "$cmd" | LC_ALL=C awk '
+function citado(t) {
+  gsub(/[ \t\n]/, "\037", t); gsub(/[;&|]/, "\036", t)
+  gsub(/\(/, "\035", t); gsub(/\)/, "\034", t); gsub(/`/, "\033", t)
+  return t
+}
+BEGIN { RS = "\001" }
+# Por tramos y no por carácter: en el awk de BSD, juntar 26 KB de a uno tarda segundos.
+{
+  s = $0; q = ""
+  while (match(s, q == "" ? "[\\\\$\047\"]" : (q == "\"" ? "[\\\\\"]" : "\047"))) {
+    t = substr(s, 1, RSTART - 1); c = substr(s, RSTART, 1); s = substr(s, RSTART + 1)
+    printf "%s", (q == "" ? t : citado(t))
+    if (c == "\\") {
+      t = (s == "") ? c : substr(s, 1, 1); s = substr(s, 2)
+      printf "%s", (q == "" ? t : citado(t))
     }
+    else if (c == "$") { if (substr(s, 1, 1) != "\047") printf "%s", c }
+    else q = (q == "") ? c : ""
   }
-  printf "%s", out
-}')"
+  printf "%s", (q == "" ? s : citado(s))
+}' 2>/dev/null)" || fallo_cerrado "awk no pudo normalizar el comando"
 
 # El texto entrecomillado cuenta como tokens (sus espacios son bordes), salvo
 # en el mensaje de un git commit/tag simple: ahí es prosa y no se ejecuta.
 SIMPLE_RE='[`;&|<>]|\$\('
 normal_citado="$normal"
-normal="$(printf '%s' "$normal" | tr '\035\034\033' '()`')"
+normal="$(printf '%s' "$normal" | tr '\035\034\033' '()`')" \
+  || fallo_cerrado "tr no pudo normalizar el comando"
 commit_simple=0
+# El archivo de -F/--file no es prosa: con él no hay mensaje que eximir.
+ARCHIVO_RE='[[:space:]](-[aeinopqsvz]*F|--fil)'
 if [[ "$original" =~ ^[[:space:]]*git[[:space:]]+(commit|tag)([[:space:]]|$) ]] \
    && ! [[ "$original" =~ $SIMPLE_RE ]] && [[ "$original" != *$'\n'* ]] \
-   && [[ "$original" != *\\* ]]; then
+   && [[ "$original" != *\\* ]] && ! [[ "$normal" =~ $ARCHIVO_RE ]]; then
   commit_simple=1
 else
-  normal="$(printf '%s' "$normal" | tr '\037\036' ' ;')"
+  normal="$(printf '%s' "$normal" | tr '\037\036' ' ;')" \
+    || fallo_cerrado "tr no pudo normalizar el comando"
 fi
 
-# CLIs de secretos: el texto citado cuenta partido en palabras y SIN cortes (un
-# `(` o un `;` citados no separan comandos), salvo en el commit simple.
-if [ "$commit_simple" = 1 ]; then
-  vetar_clis "$normal_citado"
-else
-  vetar_clis "$(printf '%s' "$normal_citado" | tr '\037\036\035\034\033' '     ')"
+# El mensaje de un commit simple va marcado, como en `normal`; ahí no hay escapes.
+por_decodificar="$original"
+[ "$commit_simple" = 0 ] || por_decodificar="$normal"
+decodificado="$(printf '%s' "$por_decodificar" \
+  | LC_ALL=C awk -v prosa="$commit_simple" -f "$_lib/decodificar.awk" 2>/dev/null)"
+case "$?" in
+  0) ;;
+  3) fallo_cerrado "la decodificación pasó su presupuesto (llaves con demasiadas combinaciones o un texto muy anidado)" ;;
+  *) fallo_cerrado "awk no pudo decodificar el comando" ;;
+esac
+# de_clase <letra>: las líneas de esa clase en la salida de decodificar.awk.
+de_clase() { printf '%s\n' "$decodificado" | sed -n "s/^$1//p"; }
+texto_decodificado="$(de_clase T)" || fallo_cerrado "sed no pudo leer el comando decodificado"
+
+# CLIs de secretos, en las dos vistas: el texto citado cuenta partido en palabras y SIN
+# cortes (un `(` o un `;` citados no separan comandos), salvo en el commit simple.
+if [ "$commit_simple" = 0 ]; then
+  normal_citado="$(printf '%s' "$normal_citado" | tr '\037\036\035\034\033' '     ')" \
+    || fallo_cerrado "tr no pudo normalizar el comando"
 fi
+vetar_clis "$normal_citado"
+vetar_clis "$texto_decodificado"
 
 # Una DIRECCIÓN de Terraform (`module.x["k"].google_secret_manager_secret.this`)
 # no es un archivo: tofu no la abre. La regla de "nombre con secret y extensión"
@@ -529,9 +448,9 @@ fi
 # `state`; nunca en un tramo con $(…), backticks, <(…) o >(…), ni si la palabra
 # existe como archivo (relativa al cwd que dejan cd/pushd literales y -chdir).
 TF_DIR='^(module\.[A-Za-z0-9_-]+(\[[^]]*\])?\.)*((data\.)?[a-z][a-z0-9]*_[a-z0-9_]+\.[A-Za-z0-9_-]+(\[[^]]*\])?|module\.[A-Za-z0-9_-]+(\[[^]]*\])?)$'
-_cwd_tf="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null || true)"
 sin_direcciones_tf() {
-  printf '%s\n' "$1" | TF_DIR="$TF_DIR" TF_CWD="${_cwd_tf:-$PWD}" TF_HOME="$HOME" awk '
+  case "$1" in *tofu* | *terraform*) ;; *) printf '%s\n' "$1"; return ;; esac
+  printf '%s\n' "$1" | TF_DIR="$TF_DIR" TF_CWD="${_cwd:-$PWD}" TF_HOME="$HOME" awk '
     function abs(d, base) { if (d ~ /^~(\/|$)/) d = home substr(d, 2); if (d ~ /^\//) return d; return (base == "") ? "" : base "/" d }
     function direccion(v,   ruta, x) {
       if (v !~ re || dir == "") return 0
@@ -569,36 +488,46 @@ sin_direcciones_tf() {
       print out
     }'
 }
-# Vista aplanada: sin ninguna comilla ni el `$` de un `$'`/`$"`. Un texto citado
-# que otro intérprete vuelve a leer (`bash -c "cat ~/.ss'h'/id_rsa"`, `eval`,
-# `"$(cat .e$'nv')"`) junta ahí los trozos que las comillas internas parten.
-# Supone que la normalización va sincronizada con bash; donde un apóstrofo
-# suelto la desfasa (comentario o heredoc de varias líneas), ofuscado() ya
-# bloqueó cualquier `$'`.
-aplanado="$(printf '%s' "$normal" | sed -E "s/[\$](['\"])/\1/g; s/['\"]//g")"
-hallados="$(
-  for _vista in "$normal" "$aplanado"; do
-    secretos_en "$(sin_direcciones_tf "$(printf '%s' "$_vista" | sed -E 's/([;&|]+)/ \1 /g')")"
-  done
-  globs_sospechosos "$cmd"
-)"
-[ -n "${hallados//[[:space:]]/}" ] || exit 0
+# Las rutas protegidas que nombra una vista, sin las direcciones de Terraform.
+rutas_de() {
+  local texto
+  texto="$(printf '%s' "$1" | sed -E 's/([;&|]+)/ \1 /g')" || return 1
+  texto="$(sin_direcciones_tf "$texto")" || return 1
+  secretos_en "$texto"
+}
+
+claros="$(rutas_de "$normal" && de_clase G | protegidas)" \
+  || fallo_cerrado "no se pudieron buscar las rutas del comando"
+ocultos="$(rutas_de "$texto_decodificado" && de_clase X | protegidas)" \
+  || fallo_cerrado "no se pudieron buscar las rutas del comando"
+# Sólo los que la vista en claro no nombra.
+ocultos="$(printf '%s\n\001\n%s\n' "$claros" "$ocultos" | LC_ALL=C awk '
+  $0 == "\001" { segunda = 1; next }
+  !segunda { visto[$0] = 1; next }
+  $0 != "" && !($0 in visto)')" || fallo_cerrado "awk no pudo comparar las rutas del comando"
+[ -n "$claros$ocultos" ] || exit 0
 
 # ── Única exención: un comando simple de la lista corta ────────────────────
-motivo="nombra $(printf '%s\n' "$hallados" | head -1)."
+motivo="${claros:-$ocultos}"
+motivo="nombra ${motivo%%$'\n'*}."
+[ -z "$ocultos" ] || bloquear "$motivo Un nombre armado con escapes, comillas o llaves no tiene exención."
 case "$original" in
   *'<'* | *'>'* | *'|'* | *';'* | *'&'* | *'$('* | *'`'* | *\\* | *"\$'"* | *$'\n'*)
     bloquear "$motivo Con redirecciones, pipes, sustituciones o varios comandos no hay exención." ;;
 esac
 
-read -r -a palabras <<<"$normal"
+read -r -a palabras <<<"$normal" || fallo_cerrado "no se pudo partir el comando en palabras"
 ejecutable="${palabras[0]:-}"
+# Las opciones de find y ssh se buscan también en el comando decodificado: unas llaves o
+# un `$"…"` arman `-exec` u `-o` sin escribirlos.
+opciones=" ${palabras[*]} $texto_decodificado "
+opciones="${opciones//$'\n'/ }"
 case "${ejecutable##*/}" in
   # wc cuenta líneas/bytes: dice el tamaño, no el contenido. rm borra sin leer.
   ls | stat | test | '[' | chmod | chown | touch | ssh-add | wc | rm) exit 0 ;;
   find)
     # find sólo nombra rutas; con estas acciones ejecuta, borra o escribe.
-    case " ${palabras[*]} " in
+    case "$opciones" in
       *' -exec'* | *' -ok'* | *' -delete '* | *' -fprint'* | *' -fls '*)
         bloquear "$motivo find con -exec/-ok/-delete/-fprint no tiene exención." ;;
     esac
@@ -606,15 +535,27 @@ case "${ejecutable##*/}" in
   ssh)
     # Cada ruta protegida tiene que ser exactamente el valor de un `-i`, y sin
     # -o/-F: ProxyCommand y LocalCommand ejecutan comandos locales.
+    case "$opciones" in
+      *' -o'* | *' -F'*) bloquear "$motivo En ssh con la llave no se admiten -o ni -F." ;;
+    esac
+    resto=""
     for ((k = 1; k < ${#palabras[@]}; k++)); do
-      case "${palabras[k]}" in
-        -o* | -F*) bloquear "$motivo En ssh con la llave no se admiten -o ni -F." ;;
-      esac
-      if [ -n "$(secretos_en "${palabras[k]}")" ] && [ "${palabras[k - 1]}" != "-i" ]; then
-        bloquear "$motivo En ssh sólo se admite la llave como valor de -i."
-      fi
+      [ "${palabras[k - 1]}" = "-i" ] || resto+=" ${palabras[k]}"
     done
+    resto="$(secretos_en "$resto")" || fallo_cerrado "no se pudieron buscar las rutas del comando"
+    [ -z "$resto" ] || bloquear "$motivo En ssh sólo se admite la llave como valor de -i."
     exit 0 ;;
+  cp | mv)
+    # Copiar una plantilla a un .env no muestra nada. Las dos rutas van escritas, sin
+    # comodines ni variables, y las opciones delante: en macOS, detrás son otro operando.
+    RUTA_RE='((~?/)?[A-Za-z0-9_.][A-Za-z0-9_./-]*)'
+    COPIA_RE="^(-[nifvp]+ )*${RUTA_RE} ${RUTA_RE}\$"
+    ENV_RE='(^|/)\.env(\.[A-Za-z0-9_-]+)?$'
+    if [[ "${palabras[*]:1}" =~ $COPIA_RE ]]; then
+      origen="${BASH_REMATCH[2]}"; destino="${BASH_REMATCH[4]}"
+      [[ "$origen" =~ $PLANTILLA ]] && [[ "$destino" =~ $ENV_RE ]] && exit 0
+    fi
+    bloquear "$motivo Con cp y mv sólo se admite una plantilla (.env.example, .sample, .template o .dist) hacia un .env o .env.x: dos rutas literales y, delante, sólo -n, -i, -f, -v o -p." ;;
 esac
 
 bloquear "$motivo"

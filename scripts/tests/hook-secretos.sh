@@ -88,19 +88,19 @@ probar 2 'cat ~/.ss{h..h}/id_rsa'
 
 # ── Ronda 6: $'…' sólo codifica con barras invertidas ───────────────────────
 # Sin `\` en su cuerpo, un $'…' es texto literal que la detección de rutas ve
-# igual. El `$'` que cierra una regex entrecomillada no es ofuscación.
+# igual. El `$'` que cierra una regex entrecomillada no abre nada que decodificar.
 probar 0 "grep -E ':\$' ci.yml"
 probar 0 "grep -n -E '^ *\$' notas.txt"
 probar 0 "grep -c 'x\$' a.txt; grep -c 'y\$' b.txt"
 probar 0 "grep -v '^#' ci.yml | grep -v '^\$'"
 probar 0 "printf %s \$'sin escapes'"
-# Con `\` en el cuerpo de CUALQUIER `$'`, bloquea: cada aparición se mira por
-# separado, para que un `'a$'` anterior no se trague al `$'\x2e…'` real.
+# Con `\` en el cuerpo cuenta el nombre decodificado, y un `'a$'` anterior no se
+# traga al `$'\x2e…'` real. `$'\n'` no nombra un secreto y pasa.
 probar 2 "echo 'a\$' \$'\\x2e\\x73\\x73\\x68/id_rsa'"
 probar 2 "bash -c 'cat \$'\\''\\x2e\\x73\\x73\\x68/id_rsa'\\'''"
 probar 2 "cat ~/\$'\\056ssh'/id_rsa"
 probar 2 "cat ~/\$'\\u002essh'/id_rsa"
-probar 2 "IFS=\$'\\n' read -r a"
+probar 0 "IFS=\$'\\n' read -r a"
 # Literal, sin barras: lo detecta la búsqueda de rutas.
 probar 2 "cat ~/\$'.ss'h/id_rsa"
 probar 2 "cat ~/\$'.ssh/id_rsa'"
@@ -147,16 +147,15 @@ probar 0 "grep -c 'x\$' a.txt # don't"
 # Lo que no debe romperse: prosa de un commit simple y comillas sin ruta.
 probar 0 "git commit -m \"no leer el .env ni ~/.ssh/id_rsa: usar con-env\""
 probar 0 "bash -c \"echo 'hola' && ls -la\""
-# \$"…" bloquea SIEMPRE: con TEXTDOMAIN y un catálogo propio, bash lo traduce a
-# cualquier texto, y el awk de comillas del hook se deja engañar (`bash -c 'cat
-# $"k"'`), así que no distingue un `$"` que abre de uno que cierra (`"x$"`).
-probar 2 "cat \$\"x\""
-probar 2 "grep -E \"x\$\" a.txt"
-probar 2 "cat \"a\"\$\"x\""
+# \$"…" no bloquea por sí mismo, abra o cierre una cadena: cuenta la ruta que el
+# comando nombra sin él.
+probar 0 "cat \$\"x\""
+probar 0 "grep -E \"x\$\" a.txt"
+probar 0 "cat \"a\"\$\"x\""
 probar 2 "cat \$\"~/.ssh/id_rsa\" \"x\$\""
-probar 2 "echo \"\$(cat \$\"x\")\" \"a\$\""
-probar 2 "grep \"x\$\" a.txt \"\${y:-\$\"z\"}\""
-probar 2 "grep \"x\$\" a.txt \"y"
+probar 0 "echo \"\$(cat \$\"x\")\" \"a\$\""
+probar 0 "grep \"x\$\" a.txt \"\${y:-\$\"z\"}\""
+probar 0 "grep \"x\$\" a.txt \"y"
 
 # ── Ronda 3: texto entrecomillado sin intérprete de la lista ────────────────
 probar 2 'watch -n1 "cat ~/.ssh/id_rsa"'
@@ -241,7 +240,8 @@ probar 2 'head -5 certs/server.pem'
 probar 2 'cat .gcp-credentials.json'
 probar 2 "python3 -c \"print(open('.env').read())\""
 probar 2 'cat .e*'
-probar 2 'cat .e?'
+# `.e?` sólo da nombres de tres caracteres.
+probar 0 'cat .e?'
 probar 2 'gcloud secrets versions access latest --secret=X'
 probar 2 'gcloud --project p secrets versions access --secret=X latest'
 probar 0 'gcloud secrets list'
@@ -314,6 +314,147 @@ HOOK="$HOOK_REAL"
 probar 2 $'ls\naws secretsmanager get-secret-value --secret-id x'
 probar 2 $'kubectl get secrets\nkubectl get secret x -o yaml'
 probar 0 $'kubectl get secrets\naws secretsmanager list-secrets'
+
+# ── Heredocs cuyo cuerpo no nombra un secreto ───────────────────────────────
+# Llaves de un dict de python.
+probar 0 $'python3 - <<\'PY\'\nimport json\nd={\'pedidos\':3,\'almacen\':2}\nprint(json.dumps(d), \'/tmp/x/datos.json\')\nPY'
+# Negritas de markdown tras un punto: `.**` no es un comodín de archivos ocultos.
+probar 0 $'cat >> notas.md <<\'EOF\'\n**Listo (con folio).** Falta el aviso.\nEOF'
+
+# ── Tamaño máximo medido y fallo cerrado, con su motivo ─────────────────────
+# probar_motivo <exit> <regex del stderr> <comando> <programa que recibe el JSON…>
+# El código solo no basta: bin/guardia también sale 2 cuando el hook se pasa del
+# tope, y un 2 por otra razón ocultaría el defecto. El tiempo se mide aquí porque
+# guardia no pone tope donde no hay `timeout` ni `gtimeout`. SECONDS cuenta segundos
+# enteros: 4.5 s pueden verse como 5.
+probar_motivo() {
+  local esperado="$1" patron="$2" comando="$3" motivo rc inicio=$SECONDS tardo
+  shift 3
+  motivo="$(jq -nc --arg c "$comando" '{tool_name:"Bash",tool_input:{command:$c}}' | "$@" 2>&1 >/dev/null)"
+  rc=$?
+  tardo=$((SECONDS - inicio))
+  if [ "$rc" = "$esperado" ] && [[ "$motivo" =~ $patron ]] && [ "$tardo" -le 5 ]; then
+    ok=$((ok + 1))
+  else
+    mal=$((mal + 1))
+    printf '✗ esperado=%s /%s/ obtenido=%s en %s s :: %q… :: %s\n' \
+      "$esperado" "$patron" "$rc" "$tardo" "${comando:0:60}" "${motivo%%$'\n'*}"
+  fi
+}
+# El tope es el de guardia por defecto, el mismo con el que corre en una sesión.
+CON_TOPE=(env -u GUARDIA_TOPE bash "$RAIZ/claude/.claude/hooks/bin/guardia" cerrado "$HOOK")
+
+# 3240 palabras: `ls` y 3239 archivos, 25.9 KB.
+palabras_max="ls$(printf ' %04d.ts' $(seq 3239))"
+probar_motivo 0 '^$' "$palabras_max" "${CON_TOPE[@]}"
+# 721 líneas, 26.7 KB.
+lineas_max="$(printf 'echo "renglon %04d del pedido nuevo"\n' $(seq 721))"
+probar_motivo 0 '^$' "$lineas_max" "${CON_TOPE[@]}"
+# El mismo comando largo con una lectura al final bloquea por la ruta, no por tiempo.
+probar_motivo 2 'nombra .*\.env' "$palabras_max; cat .env" "${CON_TOPE[@]}"
+
+# 531 441 combinaciones pasan el presupuesto de la decodificación.
+probar_motivo 2 'tope|presupuesto' 'echo {1..9}{1..9}{1..9}{1..9}{1..9}{1..9}' bash "$HOOK"
+# Sin awk no hay comando decodificado que mirar.
+AWK_ROTO="$D/awk-roto"
+mkdir -p "$AWK_ROTO"
+printf '#!/bin/sh\nexit 2\n' >"$AWK_ROTO/awk"
+chmod +x "$AWK_ROTO/awk"
+probar_motivo 2 'awk|decodific' "printf 'a\\n'" env PATH="$AWK_ROTO:$PATH" bash "$HOOK"
+
+# Mil llaves abiertas pasan el tope de pasos sin ninguna combinación.
+probar_motivo 2 'tope|presupuesto' "echo $(printf '%1000s' '' | tr ' ' '{')" bash "$HOOK"
+
+# Con clientes de base de datos declarados el hook busca además las {CLAVE} del
+# comando: los textos largos con llaves caben igual en el tope.
+rm "$D/etc/claude-hooks/dueno.json"
+mv "$D/dueno-real.json" "$D/etc/claude-hooks/dueno.json"
+HOOK="$D/usuario/no-filtrar-secretos.sh"
+probar 0 "$GCP" # el archivo del dueño está activo
+CON_DUENO=(env -u GUARDIA_TOPE bash "$RAIZ/claude/.claude/hooks/bin/guardia" cerrado "$HOOK")
+probar_motivo 0 '^$' "$(awk 'BEGIN { printf "ls"; for (i = 1; i <= 3239; i++) printf " a{b}" }')" "${CON_DUENO[@]}"
+# shellcheck disable=SC2016  # las ${…} son texto del heredoc
+probar_motivo 0 '^$' "$(awk 'BEGIN { print "python3 - <<\047PY\047"; for (i = 1; i <= 721; i++) printf "log(\"${a%d}-${b}\")\n", i; print "PY" }')" "${CON_DUENO[@]}"
+HOOK="$HOOK_REAL"
+
+# ── Un comentario y un heredoc no esconden la línea siguiente ───────────────
+# En bash una `\` al final de un comentario no une las líneas.
+probar 2 $'# nota \\\ncat .[e]nv'
+# El delimitador es `A.B`: la línea `A` no cierra nada.
+probar 2 $'cat <<A.B\nx\nA.B\ncat .[e]nv\nA'
+
+# ── Falla cerrado si muere una sola llamada interna ─────────────────────────
+# Envoltorios en el PATH que numeran sus llamadas (mkdir es atómico: dos procesos de
+# una tubería no toman el mismo número) y mueren en la que dice MUERE.
+MUERTES="$D/muertes"
+mkdir -p "$MUERTES/bin"
+for b in grep sed tr head jq git wc; do
+  cat >"$MUERTES/bin/$b" <<EOF
+#!/bin/sh
+n=1
+while ! mkdir "$MUERTES/n/$b.\$n" 2>/dev/null; do n=\$((n + 1)); done
+[ "$b.\$n" != "\$MUERE" ] || kill -KILL \$\$
+exec $(command -v "$b") "\$@"
+EOF
+  chmod +x "$MUERTES/bin/$b"
+done
+llamadas=0
+probar_muertes() { # <herramienta> <comando>: bloquea muera la llamada que muera
+  local h="$1" comando="$2" n=0 rc pasan=""
+  while :; do
+    n=$((n + 1))
+    rm -rf "$MUERTES/n"
+    mkdir "$MUERTES/n"
+    jq -nc --arg c "$comando" '{tool_name:"Bash",tool_input:{command:$c}}' \
+      | MUERE="$h.$n" PATH="$MUERTES/bin:$PATH" bash "$HOOK" >/dev/null 2>&1
+    rc=$?
+    # El hook no llega a la llamada n: ya se probaron todas.
+    [ -d "$MUERTES/n/$h.$n" ] || break
+    [ "$rc" = 2 ] || pasan="$pasan $n"
+  done
+  llamadas=$((llamadas + n - 1))
+  if [ -z "$pasan" ]; then ok=$((ok + 1)); else
+    mal=$((mal + 1)); printf '✗ deja pasar %q si muere su %s número:%s (de %s)\n' "$comando" "$h" "$pasan" "$((n - 1))"; fi
+}
+probar_muertes grep 'cat ~/.s{s,}h/id_rsa'
+probar_muertes sed 'cat ~/.s{s,}h/id_rsa'
+probar_muertes tr 'op read op://a/b/c'
+# La tabla de CLIs del proyecto: si no se puede leer, su CLI no pasa inadvertido.
+PROYECTO="$D/proyecto"
+mkdir -p "$PROYECTO/.claude"
+git -C "$PROYECTO" init -q
+echo '{"secretos":{"clis":["mycli secret reveal"]}}' >"$PROYECTO/.claude/hooks.json"
+CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$PROYECTO" probar 2 'mycli secret reveal x'
+CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$PROYECTO" probar 0 'mycli secret list'
+for h in head jq git grep sed tr wc; do
+  CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$PROYECTO" probar_muertes "$h" 'mycli secret reveal x'
+done
+# Que no haya tabla no es un fallo: fuera de un repo, sin hooks.json o con uno ilegible
+# quedan los valores por defecto.
+mkdir -p "$D/sin-repo" "$D/sin-tabla" "$D/ilegible/.claude"
+git -C "$D/sin-tabla" init -q
+git -C "$D/ilegible" init -q
+echo '{' >"$D/ilegible/.claude/hooks.json"
+for d in sin-repo sin-tabla ilegible; do
+  CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$D/$d" probar 0 'ls'
+  CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$D/$d" probar 2 'op read op://a/b/c'
+done
+# Un git que sale 1 equivale a no tener git: bloquear todo impediría repararlo.
+GIT_ROTO="$D/git-roto"
+mkdir -p "$GIT_ROTO"
+printf '#!/bin/sh\nexit 1\n' >"$GIT_ROTO/git"
+chmod +x "$GIT_ROTO/git"
+CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$PROYECTO" PATH="$GIT_ROTO:$PATH" probar 0 'ls -la'
+CLAUDE_HOOKS_CONFIG='' CLAUDE_PROJECT_DIR="$PROYECTO" PATH="$GIT_ROTO:$PATH" probar 2 'cat .env'
+if [ "$llamadas" -gt 0 ]; then ok=$((ok + 1)); else
+  mal=$((mal + 1)); echo '✗ los envoltorios no recibieron ninguna llamada'; fi
+
+# Un jq que sale 1 sin escribir nada no dice que el comando esté vacío.
+JQ_MUDO="$D/jq-mudo"
+mkdir -p "$JQ_MUDO"
+printf '#!/bin/sh\nexit 1\n' >"$JQ_MUDO/jq"
+chmod +x "$JQ_MUDO/jq"
+probar_motivo 2 'jq|JSON' 'ls' env PATH="$JQ_MUDO:$PATH" bash "$HOOK"
 
 # Sin jq no hay cómo leer el comando: falla cerrado.
 SINJQ="$(mktemp -d)"

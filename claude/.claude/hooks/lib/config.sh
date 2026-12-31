@@ -84,38 +84,55 @@ config_timeout() {
   fi
 }
 
-# config_raiz [dir] → raíz del repo de git que contiene <dir>, o nada.
-config_raiz() {
+# Las funciones `_config_leer*` devuelven 1 si una llamada interna muere, y 0 si no hay
+# configuración o no sirve. Las que usan los hooks nunca fallan, salvo
+# config_secretos_clis: sin ella un CLI del proyecto pasaría inadvertido.
+
+# _config_leer_raiz [dir] → raíz del repo de git que contiene <dir>, o nada.
+_config_leer_raiz() {
   local dir="${1:-${CLAUDE_PROJECT_DIR:-$PWD}}"
   [ -d "$dir" ] || return 0
-  git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true
+  git -C "$dir" rev-parse --show-toplevel 2>/dev/null
+  # Un error propio de git (128, no es un repo; 127, no hay git; 1, 126…) no da raíz ni
+  # impide trabajar. De 130 a 192 lo mató una señal. 129 es su error de uso y también
+  # SIGHUP: cuenta como error de uso, porque un SIGHUP alcanza también al hook.
+  case "$?" in 1[3-8][0-9] | 19[0-2]) return 1 ;; *) return 0 ;; esac
 }
+config_raiz() { _config_leer_raiz "${1:-}" || true; }
 
-# config_archivo [dir] → ruta del JSON que manda, o nada.
-config_archivo() {
+# _config_leer_archivo [dir] → ruta del JSON que manda, o nada.
+_config_leer_archivo() {
   if [ -n "${CLAUDE_HOOKS_CONFIG:-}" ]; then
     printf '%s' "$CLAUDE_HOOKS_CONFIG"
     return 0
   fi
   local raiz
-  raiz="$(config_raiz "${1:-}")"
+  raiz="$(_config_leer_raiz "${1:-}")" || return 1
   [ -n "$raiz" ] && [ -f "$raiz/.claude/hooks.json" ] && printf '%s' "$raiz/.claude/hooks.json"
   return 0
 }
+config_archivo() { _config_leer_archivo "${1:-}" || true; }
 
-# _config_jq <filtro> [dir] → salida de jq sobre la configuración. Nunca falla:
-# sin jq, sin archivo, archivo especial, demasiado grande o ilegible → nada.
-_config_jq() {
+# _config_leer <filtro> [dir] → salida de jq sobre la configuración. Sin jq, sin
+# archivo, archivo especial, demasiado grande o ilegible → nada.
+_config_leer() {
   command -v jq >/dev/null 2>&1 || return 0
   local f tam
-  f="$(config_archivo "${2:-}")"
+  local -a estados
+  f="$(_config_leer_archivo "${2:-}")" || return 1
   # `-f` exige un archivo regular: un FIFO o un dispositivo colgarían la lectura.
   [ -n "$f" ] && [ -f "$f" ] && [ -r "$f" ] || return 0
-  tam="$(wc -c <"$f" 2>/dev/null || echo x)"
-  case "$tam" in *[!0-9[:space:]]* | '') return 0 ;; esac
+  tam="$(wc -c <"$f" 2>/dev/null)" || return 1
+  case "$tam" in *[!0-9[:space:]]* | '') return 1 ;; esac
   [ "$tam" -le "$_CFG_MAX_BYTES" ] || return 0
-  config_timeout 2 jq -r "try ($1) catch empty" <"$f" 2>/dev/null | head -n "$_CFG_MAX_ITEMS" || true
+  config_timeout 2 jq -r "try ($1) catch empty" <"$f" 2>/dev/null | head -n "$_CFG_MAX_ITEMS"
+  estados=("${PIPESTATUS[@]}")
+  [ "${estados[1]}" = 0 ] || return 1
+  # De 2 a 5: jq no pudo con el JSON. 141: head cerró la tubería al llegar al máximo.
+  case "${estados[0]}" in 0 | [2-5] | 141) return 0 ;; *) return 1 ;; esac
 }
+# _config_jq <filtro> [dir] → lo mismo; nunca falla.
+_config_jq() { _config_leer "$@" || true; }
 
 # Lista de strings de una ruta del JSON; cualquier otro tipo se ignora.
 _config_strings() {
@@ -128,13 +145,15 @@ config_engram_proyectos() {
 }
 
 # config_secretos_clis [dir] → una entrada por línea, palabras separadas por un
-# espacio: "mycli secret reveal". Acepta string o array de palabras.
-config_secretos_clis() {
-  _config_jq '.secretos.clis | arrays | .[]
+# espacio: "mycli secret reveal". Acepta string o array de palabras. Sale 1 si no se
+# pudo leer. Corre en un subshell por pipefail.
+config_secretos_clis() (
+  set -o pipefail
+  _config_leer '.secretos.clis | arrays | .[]
     | if type == "array" then (map(strings) | join(" ")) elif type == "string" then . else empty end' "${1:-}" \
     | tr -s ' \t' '  ' | sed 's/^ //; s/ $//' \
-    | grep -E '^[a-z0-9._-]{1,64}( [a-z0-9._-]{1,64}){1,7}$' || true
-}
+    | { grep -E '^[a-z0-9._-]{1,64}( [a-z0-9._-]{1,64}){1,7}$' || [ "$?" = 1 ]; }
+)
 
 # Archivo de exenciones y su dueño exigido (ver arriba). Son valores de este
 # archivo, no del entorno; las pruebas usan una copia de lib/ con los suyos.

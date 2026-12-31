@@ -99,6 +99,7 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/bin/guardia cerrado ~/.claude/hooks/no-filtrar-secretos.sh",
+            "onFailure": "block",
             "timeout": 5
           },
           {
