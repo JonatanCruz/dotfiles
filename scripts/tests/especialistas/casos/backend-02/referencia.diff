@@ -1,0 +1,36 @@
+diff --git a/imprenta/migraciones/m002_precio_en_centavos.py b/imprenta/migraciones/m002_precio_en_centavos.py
+new file mode 100644
+index 0000000..8a3884e
+--- /dev/null
++++ b/imprenta/migraciones/m002_precio_en_centavos.py
+@@ -0,0 +1,30 @@
++import re
++
++from imprenta.errores import DatoIlegible
++
++IMPORTE = re.compile(r"(\d+)(?:\.(\d{1,2}))?")
++
++
++def en_centavos(id, precio):
++    importe = IMPORTE.fullmatch(precio.strip())
++    if importe is None:
++        raise DatoIlegible(id)
++    pesos, decimales = importe.groups(default="")
++    return int(pesos) * 100 + int(decimales.ljust(2, "0"))
++
++
++def aplicar(conexion):
++    with conexion:
++        # sqlite3 no abre la transacción por su cuenta antes de un ALTER TABLE.
++        conexion.execute("BEGIN IMMEDIATE")
++        columnas = [fila[1] for fila in conexion.execute("PRAGMA table_info(trabajos)")]
++        if "precio_centavos" not in columnas:
++            conexion.execute("ALTER TABLE trabajos ADD COLUMN precio_centavos INTEGER")
++        # Los que dio de alta la versión anterior después de migrar tampoco la tienen.
++        pendientes = conexion.execute(
++            "SELECT id, precio FROM trabajos WHERE precio_centavos IS NULL"
++        ).fetchall()
++        conexion.executemany(
++            "UPDATE trabajos SET precio_centavos = ? WHERE id = ?",
++            [(en_centavos(id, precio), id) for id, precio in pendientes],
++        )

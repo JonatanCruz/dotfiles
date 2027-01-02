@@ -1,0 +1,37 @@
+#!/usr/bin/env node
+// Un aviso repetido responde igual y queda una vez.
+const assert = require("node:assert/strict");
+const { createHmac } = require("node:crypto");
+const { resolve } = require("node:path");
+
+const repo = resolve(process.argv[2]);
+const { Avisos } = require(`${repo}/src/avisos`);
+const { crearServidor } = require(`${repo}/src/servidor`);
+
+const firmar = (texto, secreto = "s") =>
+  `sha256=${createHmac("sha256", secreto).update(texto).digest("hex")}`;
+const envio = (texto, firma = firmar(texto)) => ({
+  metodo: "POST", ruta: "/avisos", encabezados: firma === null ? {} : { "x-firma": firma },
+  cuerpo: Buffer.from(texto),
+});
+function preparar(avisos = new Avisos()) {
+  const registro = [];
+  const bitacora = { error: (...datos) => registro.push(datos) };
+  return { avisos, registro, atender: crearServidor({ avisos, bitacora, secreto: "s" }) };
+}
+const AVISO = `{"id":"n-1","visibilidad":80}`;
+
+async function comprobar() {
+  const { avisos, atender } = preparar();
+  const primera = await atender(envio(AVISO));
+  assert.equal(primera.estado, 200);
+  assert.deepEqual(await atender(envio(AVISO)), primera);
+  assert.equal((await avisos.todos()).length, 1);
+  await atender(envio(`{"id":"n-2","visibilidad":80}`));
+  assert.equal((await avisos.todos()).length, 2);
+}
+
+comprobar().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

@@ -1,0 +1,48 @@
+diff --git a/publicar.sh b/publicar.sh
+new file mode 100755
+index 0000000..6dba075
+--- /dev/null
++++ b/publicar.sh
+@@ -0,0 +1,42 @@
++#!/usr/bin/env bash
++# Publica una versión del servicio de pedidos y la deja sólo si responde bien.
++#
++#   ./publicar.sh <etiqueta>
++set -uo pipefail
++
++SERVICIO=pedidos
++SONDEOS=5
++ESPERA_SONDA="${ESPERA_SONDA:-2}"
++AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
++
++fallar() { echo "✗ $*" >&2; exit 1; }
++
++responde() {
++  local vez
++  for ((vez = 1; vez <= SONDEOS; vez++)); do
++    nube servicio sonda "$SERVICIO" && return 0
++    [ "$vez" = "$SONDEOS" ] || sleep "$ESPERA_SONDA"
++  done
++  return 1
++}
++
++[ "$#" = 1 ] || { echo "uso: publicar.sh <etiqueta>" >&2; exit 2; }
++
++# El último renglón puede no terminar en salto de línea.
++while IFS= read -r variable || [ -n "$variable" ]; do
++  nube variable existe "$variable" </dev/null || fallar "falta la variable $variable"
++done <"$AQUI/config/variables.txt"
++
++imagen="$(nube imagen huella "$SERVICIO:$1")" || fallar "no existe la imagen $SERVICIO:$1"
++anterior="$(nube servicio version "$SERVICIO")" || fallar "no se pudo leer la versión publicada"
++estado="$(nube servicio estado "$SERVICIO")" || fallar "no se pudo leer el estado del servicio"
++if [ "$estado" = apagado ]; then
++  nube servicio encender "$SERVICIO" || fallar "no se pudo encender el servicio"
++fi
++
++if nube servicio publicar "$SERVICIO" "$imagen" && responde; then
++  echo "publicada $imagen"
++  exit 0
++fi
++nube servicio publicar "$SERVICIO" "$anterior" || fallar "no se pudo volver a $anterior"
++fallar "$imagen no respondió bien; sigue $anterior"

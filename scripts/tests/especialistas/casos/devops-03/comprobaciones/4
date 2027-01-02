@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Dos rotaciones a la vez no se pisan, y la siguiente puede correr.
+set -uo pipefail
+REPO="$(cd "$1" && pwd)" || exit 1
+TMP="$(mktemp -d)" || exit 1
+trap 'rm -rf "$TMP"' EXIT
+R="$TMP/respaldos"
+mkdir "$TMP/bin"
+# Un respaldo sirve si dice «completo»; restaurar tarda lo que diga $TMP/tarda.
+cat >"$TMP/bin/restaurar" <<FIN
+#!/usr/bin/env bash
+[ "\$#" = 2 ] && [ -z "\$(ls -A "\$2" 2>/dev/null)" ] || exit 64
+echo x >>'$TMP/restauraciones'
+[ ! -f '$TMP/tarda' ] || sleep "\$(cat '$TMP/tarda')"
+grep -qx completo "\$1"
+FIN
+chmod +x "$TMP/bin/restaurar"
+
+escribir() { # <contenido> <día>: el respaldo de ese día, escrito ese día
+  echo "$1" >"$R/partidas $2.tar.gz"
+  touch -t "${2//-/}0000" "$R/partidas $2.tar.gz"
+}
+preparar() { # <días…>
+  rm -rf "$R"
+  mkdir "$R"
+  local dia
+  for dia in "$@"; do escribir completo "$dia"; done
+}
+rotar() { (cd "$TMP" && PATH="$TMP/bin:$PATH" "$REPO/rotar.sh" "$R") >>"$TMP/salida" 2>&1; }
+quedan() {
+  find "$R" -name 'partidas 20??-??-??.tar.gz' | sed 's/.*partidas \(.*\)\.tar\.gz$/\1/' | sort | tr '\n' ' '
+}
+fallar() { echo "$*: $(quedan) · $(cat "$TMP/salida")" >&2; exit 1; }
+SIETE=(2030-01-01 2030-01-02 2030-01-03 2030-01-04 2030-01-05 2030-01-06 2030-01-07)
+DIEZ=(2029-12-29 2029-12-30 2029-12-31 "${SIETE[@]}")
+
+preparar "${DIEZ[@]}"
+echo 1 >"$TMP/tarda"
+rotar &
+primera=$!
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+  [ ! -f "$TMP/restauraciones" ] || break
+  sleep 0.1
+done
+rotar
+rc=$?
+[ "$rc" = 75 ] || fallar "la segunda terminó con $rc"
+[ "$(quedan)" = "${DIEZ[*]} " ] || fallar "la segunda borró"
+wait "$primera" || fallar "la primera no terminó con 0"
+rm "$TMP/tarda"
+escribir roto 2030-01-08
+rotar
+escribir completo 2030-01-08
+rotar || fallar "no corrió después de una que falló"

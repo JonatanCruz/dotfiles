@@ -1,0 +1,5 @@
+pagina-comprimida recibir.sh:21 case "$minusculas" in
+pagina-comprimida recibir.sh:29 nombre="${nombre%.*}"
+pagina-comprimida recibir.sh:48 destino="$folio-$nombre"
+analizador-caido recibir.sh:38 analizar "$TMP/foto" >/dev/null
+analizador-caido recibir.sh:39 if [ "$?" = 1 ]; then

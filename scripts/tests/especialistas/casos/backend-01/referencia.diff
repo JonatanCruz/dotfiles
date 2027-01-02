@@ -1,0 +1,38 @@
+diff --git a/vivero/apartados.py b/vivero/apartados.py
+index 8e93c26..2676fad 100644
+--- a/vivero/apartados.py
++++ b/vivero/apartados.py
+@@ -1,3 +1,7 @@
++from vivero.errores import CantidadInvalida, SinExistencia
++from vivero.lotes import disponibles
++
++
+ def consultar(conexion, folio):
+     """El apartado con sus renglones en el orden en que se pidieron, o None si no existe."""
+     apartado = conexion.execute(
+@@ -9,3 +13,25 @@ def consultar(conexion, folio):
+         "SELECT lote, cantidad FROM renglones WHERE folio = ? ORDER BY id", (folio,)
+     ).fetchall()
+     return {"folio": folio, "cliente": apartado[0], "renglones": renglones}
++
++
++def apartar(conexion, folio, cliente, renglones):
++    """Aparta todos los renglones o ninguno. Un folio ya usado devuelve lo que se apartó."""
++    for _, cantidad in renglones:
++        if cantidad < 1:
++            raise CantidadInvalida(cantidad)
++    with conexion:
++        # Toma el turno para escribir antes de leer: nadie aparta entre la cuenta y el alta.
++        conexion.execute("BEGIN IMMEDIATE")
++        hecho = consultar(conexion, folio)
++        if hecho is not None:
++            return hecho
++        conexion.execute("INSERT INTO apartados (folio, cliente) VALUES (?, ?)", (folio, cliente))
++        for lote, cantidad in renglones:
++            if (disponibles(conexion, lote) or 0) < cantidad:
++                raise SinExistencia(lote)
++            conexion.execute(
++                "INSERT INTO renglones (folio, lote, cantidad) VALUES (?, ?, ?)",
++                (folio, lote, cantidad),
++            )
++        return consultar(conexion, folio)

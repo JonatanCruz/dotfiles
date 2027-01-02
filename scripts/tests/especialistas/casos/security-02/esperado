@@ -1,0 +1,6 @@
+socio-revelado club/rutas.py:19 if self.cuentas.buscar(correo) is None:
+socio-revelado club/rutas.py:20 return 404, {"error": "No encontramos ese correo."}
+codigo-reutilizable club/rutas.py:29 correo = self.recuperaciones.correo_de(codigo)
+codigo-reutilizable club/rutas.py:32 self.cuentas.cambiar_contrasena(correo, nueva)
+codigo-reutilizable club/recuperacion.py:27 def correo_de(self, codigo):
+codigo-reutilizable club/recuperacion.py:32 return correo

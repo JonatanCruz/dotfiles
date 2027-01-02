@@ -1,0 +1,13 @@
+diff --git a/src/piezas.js b/src/piezas.js
+index 9f99a9e..92b96a2 100644
+--- a/src/piezas.js
++++ b/src/piezas.js
+@@ -46,7 +46,7 @@ function separar(texto) {
+ 
+ function leerPiezas(texto) {
+   return separar(texto).map(({ campos, linea }) => {
+-    if (campos.length !== 3) throw new ArchivoInvalido(linea, 'no tiene tres campos');
++    if (campos.length < 3) throw new ArchivoInvalido(linea, 'no tiene tres campos');
+     const [nombre, ano, nota] = campos;
+     if (!/^\d+$/.test(ano)) throw new ArchivoInvalido(linea, 'el año no es un número');
+     return { nombre, ano: Number(ano), nota };

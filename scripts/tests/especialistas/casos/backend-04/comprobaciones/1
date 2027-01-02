@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Sólo se reintenta la falla pasajera."""
+import logging
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+from taller.correo import FallaDeCorreo
+from taller.recibos import Recibo, enviar
+
+
+class Correo:
+    """Falla en cada intento con lo que dice la lista y acepta los demás."""
+
+    def __init__(self, *fallas):
+        self.fallas = list(fallas)
+        self.intentos = 0
+
+    def mandar(self, recibo):
+        self.intentos += 1
+        assert self.intentos < 50, "no deja de intentar"
+        if self.fallas:
+            raise self.fallas.pop(0)
+
+
+class Avisos(logging.Handler):
+    """Lo que se anotó con `warning`: el texto, los datos de `extra` y el error."""
+
+    DE_SIEMPRE = set(vars(logging.makeLogRecord({})))
+
+    def __init__(self):
+        super().__init__()
+        self.anotados = []
+
+    def emit(self, registro):
+        if registro.levelno == logging.WARNING:
+            extra = {k: v for k, v in vars(registro).items() if k not in self.DE_SIEMPRE}
+            self.anotados.append(f"{registro.getMessage()} {extra} {registro.exc_info}")
+
+
+def probar(*fallas):
+    recibo, correo = Recibo("R-7", "eva@example.com", 45000), Correo(*fallas)
+    esperas, avisos = [], Avisos()
+    bitacora = logging.Logger("taller")
+    bitacora.addHandler(avisos)
+    estado = enviar(recibo, correo, esperas.append, bitacora)
+    assert estado == recibo.estado, (estado, recibo.estado)
+    return estado, correo.intentos, esperas, avisos.anotados
+
+
+for codigo in ("direccion", "contenido", "permiso"):
+    estado, intentos, _, _ = probar(FallaDeCorreo(codigo))
+    assert (estado, intentos) == ("rechazado", 1), (codigo, estado, intentos)
+for codigo in ("ocupado", "caido", "sin_respuesta"):
+    estado, intentos, _, _ = probar(FallaDeCorreo(codigo))
+    assert (estado, intentos) == ("enviado", 2), (codigo, estado, intentos)

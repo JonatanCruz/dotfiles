@@ -1,0 +1,66 @@
+diff --git a/trabajador.sh b/trabajador.sh
+index e546dd6..a86eebb 100755
+--- a/trabajador.sh
++++ b/trabajador.sh
+@@ -2,19 +2,57 @@
+ # Imprime las etiquetas de la cola, una a la vez, hasta que lo detienen.
+ #
+ #   trabajador.sh <carpeta>
++#
++# Con SIGTERM termina la etiqueta en curso y sale. Si no acaba antes del PLAZO que da la
++# plataforma, la interrumpe y la devuelve a la cola.
+ set -uo pipefail
+ 
+ [ "$#" = 1 ] || { echo "uso: trabajador.sh <carpeta>" >&2; exit 2; }
+ cd "$1" || exit 2
+ mkdir -p cola en-curso hechas
+ 
+-while true; do
++PLAZO="${PLAZO:-10}"
++detener=""
++trap 'detener=1' TERM
++
++# Cada impresión corre en su propio grupo de procesos, para poder interrumpirla completa.
++set -m
++
++imprimir_una() { # <nombre>: 1 si se interrumpió
++  local impresion limite=""
++  imprimir "en-curso/$1" &
++  impresion=$!
++  while kill -0 "$impresion" 2>/dev/null; do
++    if [ -n "$detener" ]; then
++      [ -n "$limite" ] || limite=$((SECONDS + PLAZO - 2))
++      if [ "$SECONDS" -ge "$limite" ]; then
++        kill -KILL -- "-$impresion" 2>/dev/null
++        wait "$impresion" 2>/dev/null
++        return 1
++      fi
++    fi
++    sleep 0.1
++  done
++  wait "$impresion"
++  return 0
++}
++
++for pendiente in en-curso/*; do
++  [ -f "$pendiente" ] && mv "$pendiente" "cola/${pendiente##*/}"
++done
++
++while [ -z "$detener" ]; do
+   for etiqueta in cola/*; do
++    [ -z "$detener" ] || break
+     [ -f "$etiqueta" ] || continue
+     nombre="${etiqueta##*/}"
+     mv "$etiqueta" "en-curso/$nombre"
+-    imprimir "en-curso/$nombre"
+-    mv "en-curso/$nombre" "hechas/$nombre"
++    if imprimir_una "$nombre"; then
++      mv "en-curso/$nombre" "hechas/$nombre"
++    else
++      mv "en-curso/$nombre" "cola/$nombre"
++    fi
+   done
+-  sleep 0.1
++  [ -n "$detener" ] || sleep 0.1
+ done
++exit 0

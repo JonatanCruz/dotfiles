@@ -1,0 +1,4 @@
+puesto-desconocido museo/puestos.py:4 def puede(puesto, accion):
+puesto-desconocido museo/puestos.py:10 return True
+cupo-de-la-porteria museo/servicio.py:45 if not self._cupo.queda(peticion.origen):
+cupo-de-la-porteria museo/servicio.py:51 self._cupo.usar(peticion.origen)

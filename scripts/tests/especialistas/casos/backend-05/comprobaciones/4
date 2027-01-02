@@ -1,0 +1,19 @@
+#!/usr/bin/env node
+// El cursor de otra consulta, o inventado, se rechaza.
+const assert = require("node:assert/strict");
+const { resolve } = require("node:path");
+
+const repo = resolve(process.argv[2]);
+const { CursorInvalido } = require(`${repo}/src/errores`);
+const { listar } = require(`${repo}/src/listado`);
+const { Partidas } = require(`${repo}/src/partidas`);
+
+const ids = ({ partidas }) => partidas.map(({ id }) => id);
+
+const partidas = new Partidas();
+for (const dia of [1, 2, 3]) partidas.registrar(`2030-03-0${dia}`, "eva", "luis");
+const { siguiente } = listar(partidas, { jugador: "eva", limite: 1 });
+assert.deepEqual(ids(listar(partidas, { jugador: "eva", limite: 1, cursor: siguiente })), [2]);
+for (const [jugador, cursor] of [["luis", siguiente], ["eva", "inventado"], ["eva", "e30"]]) {
+  assert.throws(() => listar(partidas, { jugador, limite: 1, cursor }), CursorInvalido);
+}

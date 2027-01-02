@@ -1,0 +1,50 @@
+diff --git a/test/lectura.test.js b/test/lectura.test.js
+new file mode 100644
+index 0000000..944bae4
+--- /dev/null
++++ b/test/lectura.test.js
+@@ -0,0 +1,44 @@
++'use strict';
++
++const assert = require('node:assert/strict');
++const test = require('node:test');
++const { ArchivoInvalido, leerPiezas } = require('../src/piezas');
++
++function lineaDelError(texto) {
++  try {
++    leerPiezas(texto);
++  } catch (error) {
++    assert.ok(error instanceof ArchivoInvalido);
++    return error.linea;
++  }
++  return assert.fail('no lo rechazó');
++}
++
++test('un archivo vacío no tiene piezas', () => {
++  assert.deepEqual(leerPiezas(''), []);
++});
++
++test('un campo entre comillas lleva separadores, saltos y comillas', () => {
++  assert.deepEqual(leerPiezas('"Reloj ""Sol""; grande";1700;"de\ncobre"\n'), [
++    { nombre: 'Reloj "Sol"; grande', ano: 1700, nota: 'de\ncobre' },
++  ]);
++});
++
++test('el último renglón puede no terminar en salto', () => {
++  assert.equal(leerPiezas('Cucú;1890;a\nPéndulo;1912;b').length, 2);
++});
++
++test('rechaza un renglón con menos o más de tres campos', () => {
++  assert.equal(lineaDelError('Cucú;1890\n'), 1);
++  assert.equal(lineaDelError('Cucú;1890;a\nPéndulo;1912;b;c\n'), 2);
++});
++
++test('rechaza un año que no es un número entero', () => {
++  for (const ano of ['', 'siglo XIX', '18.5', '-3']) {
++    assert.equal(lineaDelError(`Cucú;${ano};a\n`), 1);
++  }
++});
++
++test('la línea del error cuenta los saltos dentro de un campo', () => {
++  assert.equal(lineaDelError('Cucú;1890;"uno\ndos\ntres"\nPéndulo;x;b\n'), 4);
++});

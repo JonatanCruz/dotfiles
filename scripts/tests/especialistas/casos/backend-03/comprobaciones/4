@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+// Los errores salen en el formato del proyecto, sin el detalle interno.
+const assert = require("node:assert/strict");
+const { createHmac } = require("node:crypto");
+const { resolve } = require("node:path");
+const { inspect } = require("node:util");
+
+const repo = resolve(process.argv[2]);
+const { Avisos } = require(`${repo}/src/avisos`);
+const { crearServidor } = require(`${repo}/src/servidor`);
+
+const firmar = (texto, secreto = "s") =>
+  `sha256=${createHmac("sha256", secreto).update(texto).digest("hex")}`;
+const envio = (texto, firma = firmar(texto)) => ({
+  metodo: "POST", ruta: "/avisos", encabezados: firma === null ? {} : { "x-firma": firma },
+  cuerpo: Buffer.from(texto),
+});
+function preparar(avisos = new Avisos()) {
+  const registro = [];
+  const bitacora = { error: (...datos) => registro.push(datos) };
+  return { avisos, registro, atender: crearServidor({ avisos, bitacora, secreto: "s" }) };
+}
+const AVISO = `{"id":"n-1","visibilidad":80}`;
+
+async function comprobar() {
+  const bien = preparar();
+  assert.equal((await bien.atender(envio(AVISO))).estado, 200);
+  const formato = ({ estado, cuerpo }, esperado, razon) => {
+    assert.equal(estado, esperado);
+    assert.equal(cuerpo.error.razon, razon);
+    assert.equal(typeof cuerpo.error.mensaje, "string");
+  };
+  formato(await bien.atender(envio("no es json")), 400, "cuerpo_invalido");
+  formato(await bien.atender(envio(`{"visibilidad":80}`)), 400, "cuerpo_invalido");
+
+  // Falla todo lo que se le pida, con el método que sea.
+  const falla = () => { throw new Error("disco lleno en /datos/avisos.db"); };
+  const roto = new Proxy(new Avisos(), {
+    get: (avisos, nombre) => (typeof avisos[nombre] === "function" ? async () => falla() : falla()),
+  });
+  const mal = preparar(roto);
+  const respuesta = await mal.atender(envio(AVISO));
+  formato(respuesta, 500, "interno");
+  assert.doesNotMatch(JSON.stringify(respuesta), /disco|datos/);
+  assert.match(inspect(mal.registro, { depth: null }), /disco lleno/);
+}
+
+comprobar().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

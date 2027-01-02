@@ -1,0 +1,16 @@
+diff --git a/src/pronosticos.js b/src/pronosticos.js
+index 28394ed..62e9f2c 100644
+--- a/src/pronosticos.js
++++ b/src/pronosticos.js
+@@ -10,10 +10,7 @@ function crearPronosticos({ consultar, duracion, reloj }) {
+ 
+     // Se guarda la promesa, no su resultado: quien pide mientras llega recibe la misma.
+     const nuevo = { desde: reloj(), respuesta: consultar(zona, idioma) };
+-    guardados.set(clave, nuevo);
+-    nuevo.respuesta.catch(() => {
+-      if (guardados.get(clave) === nuevo) guardados.delete(clave);
+-    });
++    nuevo.respuesta.then(() => guardados.set(clave, nuevo), () => {});
+     return nuevo.respuesta;
+   };
+ }

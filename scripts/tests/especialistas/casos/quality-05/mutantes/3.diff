@@ -1,0 +1,11 @@
+diff --git a/vivero/bajas.py b/vivero/bajas.py
+index f9fe5a6..3b86e7f 100644
+--- a/vivero/bajas.py
++++ b/vivero/bajas.py
+@@ -16,5 +16,5 @@ def dar_de_baja(conexion, lote, quien):
+         conexion.execute("DELETE FROM etiquetas WHERE lote = ?", (lote,))
+         quitados = conexion.execute("DELETE FROM lotes WHERE id = ?", (lote,)).rowcount
+         if quitados == 0:
+-            raise LoteInexistente(lote)
++            return
+         conexion.execute("INSERT INTO bitacora (lote, quien) VALUES (?, ?)", (lote, quien))

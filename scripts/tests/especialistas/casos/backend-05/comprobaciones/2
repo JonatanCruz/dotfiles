@@ -1,0 +1,22 @@
+#!/usr/bin/env node
+// Las partidas de la misma fecha salen todas, por id de mayor a menor.
+const assert = require("node:assert/strict");
+const { resolve } = require("node:path");
+
+const repo = resolve(process.argv[2]);
+const { CursorInvalido } = require(`${repo}/src/errores`);
+const { listar } = require(`${repo}/src/listado`);
+const { Partidas } = require(`${repo}/src/partidas`);
+
+const ids = ({ partidas }) => partidas.map(({ id }) => id);
+
+const partidas = new Partidas();
+for (let n = 0; n < 12; n += 1) partidas.registrar("2030-03-01", "eva", "luis");
+const vistas = [];
+let cursor;
+for (let vuelta = 0; vuelta < 10 && cursor !== null; vuelta += 1) {
+  const pagina = listar(partidas, { jugador: "eva", limite: 5, cursor });
+  vistas.push(...ids(pagina));
+  cursor = pagina.siguiente;
+}
+assert.deepEqual(vistas, [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);

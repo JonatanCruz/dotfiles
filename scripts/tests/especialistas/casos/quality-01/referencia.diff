@@ -1,0 +1,36 @@
+diff --git a/pruebas/test_reparto_sobrante.py b/pruebas/test_reparto_sobrante.py
+new file mode 100644
+index 0000000..e9d3d31
+--- /dev/null
++++ b/pruebas/test_reparto_sobrante.py
+@@ -0,0 +1,30 @@
++import unittest
++
++from panaderia.reparto import RepartoInvalido, repartir
++
++
++class PruebasDelSobrante(unittest.TestCase):
++    def test_lo_que_sobra_es_de_las_primeras(self):
++        self.assertEqual(repartir(1001, 3), [334, 334, 333])
++        self.assertEqual(repartir(1000, 3), [334, 333, 333])
++
++    def test_las_partes_suman_el_total(self):
++        for total in range(0, 40):
++            for personas in range(1, 9):
++                partes = repartir(total, personas)
++                self.assertEqual(sum(partes), total)
++                self.assertEqual(len(partes), personas)
++                self.assertLessEqual(max(partes) - min(partes), 1)
++
++    def test_rechaza_un_total_negativo(self):
++        with self.assertRaises(RepartoInvalido):
++            repartir(-1, 2)
++
++    def test_rechaza_cero_personas(self):
++        for personas in (0, -1):
++            with self.assertRaises(RepartoInvalido):
++                repartir(100, personas)
++
++
++if __name__ == "__main__":
++    unittest.main()

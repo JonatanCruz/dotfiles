@@ -1,0 +1,13 @@
+diff --git a/src/pronosticos.js b/src/pronosticos.js
+index 28394ed..2e84702 100644
+--- a/src/pronosticos.js
++++ b/src/pronosticos.js
+@@ -4,7 +4,7 @@ function crearPronosticos({ consultar, duracion, reloj }) {
+   const guardados = new Map();
+ 
+   return function pedir(zona, idioma) {
+-    const clave = JSON.stringify([zona, idioma]);
++    const clave = JSON.stringify([zona]);
+     const guardado = guardados.get(clave);
+     if (guardado && reloj() - guardado.desde < duracion) return guardado.respuesta;
+ 

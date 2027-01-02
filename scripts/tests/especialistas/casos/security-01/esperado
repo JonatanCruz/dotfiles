@@ -1,0 +1,7 @@
+enlace-de-otro src/servidor.js:21 function enlazar(id) {
+enlace-de-otro src/servidor.js:23 if (!trabajo) return NO_EXISTE;
+enlace-de-otro src/servidor.js:43 return enlace ? enlazar(id, persona) : mostrar(id, persona);
+vencimiento-sin-firmar src/enlaces.js:7 function firmar(secreto, id) {
+vencimiento-sin-firmar src/enlaces.js:8 return createHmac('sha256', secreto).update(`descarga:${id}`).digest('hex');
+vencimiento-sin-firmar src/enlaces.js:13 return `/descargas/${id}?vence=${vence}&firma=${firmar(secreto, id)}`;
+vencimiento-sin-firmar src/enlaces.js:22 const esperada = Buffer.from(firmar(secreto, id));

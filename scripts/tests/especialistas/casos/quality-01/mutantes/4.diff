@@ -1,0 +1,13 @@
+diff --git a/panaderia/reparto.py b/panaderia/reparto.py
+index 05f0989..fb3f064 100644
+--- a/panaderia/reparto.py
++++ b/panaderia/reparto.py
+@@ -4,7 +4,7 @@ class RepartoInvalido(ValueError):
+ 
+ def repartir(total, personas):
+     """Lo que paga cada persona, en centavos; lo que sobra va a las primeras."""
+-    if total < 0:
++    if total < 1:
+         raise RepartoInvalido(f"total negativo: {total}")
+     if personas < 1:
+         raise RepartoInvalido(f"número de personas: {personas}")

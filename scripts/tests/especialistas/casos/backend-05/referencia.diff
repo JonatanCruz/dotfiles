@@ -1,0 +1,50 @@
+diff --git a/src/listado.js b/src/listado.js
+new file mode 100644
+index 0000000..11861dc
+--- /dev/null
++++ b/src/listado.js
+@@ -0,0 +1,44 @@
++'use strict';
++
++const { CursorInvalido } = require('./errores');
++
++const LIMITE = 20;
++const LIMITE_MAXIMO = 50;
++
++function emitir(jugador, { fecha, id }) {
++  return Buffer.from(JSON.stringify([jugador, fecha, id])).toString('base64url');
++}
++
++function leer(cursor, jugador) {
++  let datos;
++  try {
++    datos = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
++  } catch {
++    throw new CursorInvalido('no se puede leer');
++  }
++  if (!Array.isArray(datos) || datos.length !== 3) throw new CursorInvalido('no se puede leer');
++  const [dueno, fecha, id] = datos;
++  if (dueno !== jugador) throw new CursorInvalido('es de otra consulta');
++  if (typeof fecha !== 'string' || !Number.isInteger(id)) throw new CursorInvalido('no se puede leer');
++  return { fecha, id };
++}
++
++// De la más reciente a la más antigua; a igual fecha, primero la de id mayor.
++function comparar(a, b) {
++  if (a.fecha !== b.fecha) return a.fecha < b.fecha ? 1 : -1;
++  return b.id - a.id;
++}
++
++function listar(partidas, { jugador, limite = LIMITE, cursor = null }) {
++  const desde = cursor === null ? null : leer(cursor, jugador);
++  const tamano = Math.min(limite, LIMITE_MAXIMO);
++  const quedan = partidas.todas()
++    .filter(({ blancas, negras }) => blancas === jugador || negras === jugador)
++    .filter((partida) => desde === null || comparar(partida, desde) > 0)
++    .sort(comparar);
++  const pagina = quedan.slice(0, tamano);
++  const siguiente = quedan.length > pagina.length ? emitir(jugador, pagina.at(-1)) : null;
++  return { partidas: pagina, siguiente };
++}
++
++module.exports = { listar };

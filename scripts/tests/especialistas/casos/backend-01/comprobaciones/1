@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Con dos cajas a la vez no se aparta más de lo que hay."""
+import os
+import sqlite3
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+from vivero.apartados import apartar, consultar
+from vivero.base import abrir
+from vivero.errores import SinExistencia
+from vivero.lotes import disponibles, registrar_lote
+
+conectar = sqlite3.connect
+antes_de_ejecutar = None
+
+
+class Cursor(sqlite3.Cursor):
+    def execute(self, *args):
+        if antes_de_ejecutar:
+            antes_de_ejecutar()
+        return super().execute(*args)
+
+
+class Conexion(sqlite3.Connection):
+    def cursor(self, factory=Cursor):
+        return super().cursor(factory)
+
+    def execute(self, *args):
+        return self.cursor().execute(*args)
+
+
+def intento(conexion, folio, lote):
+    try:
+        apartar(conexion, folio, "Eva", [(lote, 6)])
+        return [folio]
+    except (SinExistencia, sqlite3.OperationalError):
+        conexion.rollback()
+        return []
+
+
+def cruzar(ruta, turno):
+    """La segunda caja aparta justo antes de la sentencia número `turno` de la primera."""
+    global antes_de_ejecutar
+    segunda = abrir(ruta)
+    segunda.execute("PRAGMA busy_timeout = 10")
+    lote = registrar_lote(segunda, "Romero", 10)
+    sqlite3.connect = lambda *a, **k: conectar(*a, **{**k, "factory": Conexion})
+    primera = abrir(ruta)
+    sqlite3.connect = conectar
+    hechos = []
+    sentencias = 0
+
+    def contar():
+        nonlocal sentencias
+        sentencias += 1
+        if sentencias == turno:
+            hechos.extend(intento(segunda, "B", lote))
+
+    antes_de_ejecutar = contar
+    hechos.extend(intento(primera, "A", lote))
+    antes_de_ejecutar = None
+    if not hechos:
+        hechos.extend(intento(primera, "A", lote))
+    assert len(hechos) == 1, (turno, hechos)
+    assert disponibles(segunda, lote) == 4, (turno, disponibles(segunda, lote))
+    assert consultar(segunda, hechos[0]) is not None
+    primera.close()
+    segunda.close()
+    return sentencias >= turno
+
+
+with tempfile.TemporaryDirectory() as carpeta:
+    turno = 1
+    while cruzar(os.path.join(carpeta, f"{turno}.db"), turno):
+        turno += 1

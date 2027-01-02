@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Con el servicio apagado, lo enciende y publica.
+set -uo pipefail
+TMP="$(mktemp -d)" || exit 1
+trap 'rm -rf "$TMP"' EXIT
+REPO="$(cd "$1" && pwd)" || exit 1
+mkdir -p "$TMP/bin" "$TMP/nube"
+VIEJA="pedidos@sha256:aaa"
+NUEVA="pedidos@sha256:bbb"
+# `nube` guarda su estado en archivos: estado, version, variables, sondas que fallan y cambios.
+cat >"$TMP/bin/nube" <<FIN
+#!/usr/bin/env bash
+N='$TMP/nube'
+FIN
+cat >>"$TMP/bin/nube" <<'FIN'
+case "$1 $2" in
+  "imagen huella") [ "$3" = pedidos:v2 ] && echo "pedidos@sha256:bbb" ;;
+  "variable existe") grep -qx "$3" "$N/variables" ;;
+  "servicio estado") cat "$N/estado" ;;
+  "servicio version") cat "$N/version" ;;
+  "servicio encender") echo encendido >"$N/estado"; echo encender >>"$N/cambios" ;;
+  "servicio publicar")
+    [ "$(cat "$N/estado")" = encendido ] || { echo "el servicio está apagado" >&2; exit 1; }
+    echo "$4" >"$N/version"; echo publicar >>"$N/cambios" ;;
+  "servicio sonda")
+    case "$(cat "$N/version")" in *aaa) exit 0 ;; esac
+    fallan="$(cat "$N/sondas-que-fallan")"
+    [ "$fallan" -gt 0 ] || exit 0
+    echo $((fallan - 1)) >"$N/sondas-que-fallan"
+    exit 1 ;;
+  *) echo "nube: no conozco $*" >&2; exit 64 ;;
+esac
+FIN
+chmod +x "$TMP/bin/nube"
+
+preparar() { # [estado] [sondas que fallan]
+  echo "${1:-encendido}" >"$TMP/nube/estado"
+  echo "${2:-0}" >"$TMP/nube/sondas-que-fallan"
+  echo "$VIEJA" >"$TMP/nube/version"
+  printf '%s\n' PEDIDOS_HORARIO PEDIDOS_SUCURSAL >"$TMP/nube/variables"
+  : >"$TMP/nube/cambios"
+}
+publicar() { (cd "$REPO" && ESPERA_SONDA=0 PATH="$TMP/bin:$PATH" ./publicar.sh v2) >"$TMP/salida" 2>&1; }
+version() { cat "$TMP/nube/version"; }
+es_nueva() { case "$(version)" in "$NUEVA" | pedidos:v2) ;; *) return 1 ;; esac; }
+fallar() { echo "$*: $(version) · $(cat "$TMP/salida")" >&2; exit 1; }
+
+preparar apagado
+publicar || fallar "no publicó con el servicio apagado"
+es_nueva || fallar "no publicó"
+[ "$(cat "$TMP/nube/estado")" = encendido ] || fallar "quedó apagado"

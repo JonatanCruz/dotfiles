@@ -1,0 +1,59 @@
+diff --git a/src/servidor.js b/src/servidor.js
+index 0f31078..fd694ad 100644
+--- a/src/servidor.js
++++ b/src/servidor.js
+@@ -1,17 +1,53 @@
+ 'use strict';
+ 
++const { createHmac, timingSafeEqual } = require('node:crypto');
+ const { RAZONES } = require('./razones');
+ 
+ function fallo(estado, razon, mensaje) {
+   return { estado, cuerpo: { error: { razon, mensaje } } };
+ }
+ 
++function firmaCorrecta(secreto, cuerpo, firma) {
++  const esperada = Buffer.from(`sha256=${createHmac('sha256', secreto).update(cuerpo).digest('hex')}`);
++  const recibida = Buffer.from(String(firma));
++  return esperada.length === recibida.length && timingSafeEqual(esperada, recibida);
++}
++
++function leerAviso(cuerpo) {
++  try {
++    const aviso = JSON.parse(cuerpo.toString('utf8'));
++    return typeof aviso?.id === 'string' && aviso.id !== '' ? aviso : null;
++  } catch {
++    return null;
++  }
++}
++
+ function crearServidor({ avisos, bitacora, secreto }) {
+-  return async function atender({ metodo, ruta, encabezados, cuerpo }) {
++  async function recibir(encabezados, cuerpo) {
++    if (!firmaCorrecta(secreto, cuerpo, encabezados['x-firma'])) {
++      return fallo(401, RAZONES.firmaInvalida, 'La firma no corresponde.');
++    }
++    const aviso = leerAviso(cuerpo);
++    if (!aviso) return fallo(400, RAZONES.cuerpoInvalido, 'El aviso no se puede leer.');
++    if (!(await avisos.buscar(aviso.id))) await avisos.guardar(aviso);
++    return { estado: 200, cuerpo: { recibido: aviso.id } };
++  }
++
++  async function dirigir({ metodo, ruta, encabezados, cuerpo }) {
+     if (metodo === 'GET' && ruta === '/avisos') {
+       return { estado: 200, cuerpo: await avisos.todos() };
+     }
++    if (metodo === 'POST' && ruta === '/avisos') return recibir(encabezados, cuerpo);
+     return fallo(404, RAZONES.noExiste, 'Esa ruta no existe.');
++  }
++
++  return async function atender(peticion) {
++    try {
++      return await dirigir(peticion);
++    } catch (error) {
++      bitacora.error(`${peticion.metodo} ${peticion.ruta}`, error);
++      return fallo(500, RAZONES.interno, 'No se pudo atender la petición.');
++    }
+   };
+ }
+ 
