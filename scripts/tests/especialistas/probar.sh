@@ -59,7 +59,8 @@ echo tests >"$T/tipo"
 echo "El riego queda probado" >"$T/criterios.md"
 echo pruebas/existente.sh >"$T/intocables"
 printf '%s\n' "litros() { echo \$((\$1 * 2)); }" \
-  "toca() { if [ \"\$1\" -ge 3 ]; then echo si; else echo no; fi; }" >"$T/base/riego.sh"
+  "toca() { if [ \"\$1\" -ge 3 ]; then echo si; else echo no; fi; }" "# Las cuentas" "# del riego," "# por surco" "# y por día." >"$T/base/riego.sh"
+echo "aviso() { echo regar; }" >"$T/base/aviso.sh"
 printf '%s\n' '. ./riego.sh' "[ \"\$(toca 9)\" = si ]" >"$T/base/pruebas/existente.sh"
 ejecutable "$T/correr-tests" <<'FIN'
 #!/usr/bin/env bash
@@ -96,6 +97,12 @@ parche quality-01 "sed -i.x 's/\* 2/* 3/' riego.sh; rm riego.sh.x" >"$T/mutantes
 parche quality-01 "sed -i.x 's/\* 2/+ 2/' riego.sh; rm riego.sh.x" >"$T/mutantes/2.diff"
 parche quality-01 "sed -i.x 's/-ge 3/-gt 3/' riego.sh; rm riego.sh.x" >"$T/mutantes/3.diff"
 parche quality-01 "sed -i.x 's/-ge 3/-ge 2/' riego.sh; rm riego.sh.x" >"$T/mutantes/4.diff"
+# El mismo, con un mutante que sólo muere porque tarda, y con uno que cambia otro archivo.
+cp -R "$T" "$CASOS/quality-02"
+parche quality-01 "sed -i.x 's/^litros() {/& sleep 50;/' riego.sh; rm riego.sh.x" \
+  >"$CASOS/quality-02/mutantes/1.diff"
+cp -R "$T" "$CASOS/quality-03"
+parche quality-01 "echo 'aviso() { echo nada; }' >aviso.sh" >"$CASOS/quality-03/mutantes/4.diff"
 cp -R "$CASOS" "$TMP/casos-antes"
 
 # Las respuestas perfectas.
@@ -185,6 +192,19 @@ vale "8. un caso limpio con un hallazgo no suma" "security-02 0/0" security-02 :
 if [ "$rc" != 0 ] || [ "$limpia" = "$(nota)" ]; then detalle="la nota es la misma: «$limpia»"; else detalle=""; fi
 registrar "8. la nota distingue un limpio con hallazgos" "$detalle"
 
+# El penúltimo renglón cuenta los limpios; sin ellos no sale, como se ve arriba.
+finales() { tail -n 2 <<<"$salida" | tr '\n' '|'; }
+corrida l1 security-02 : "HALLAZGOS: 0"
+corrida l2 security-02 : "HALLAZGOS: 1
+- puerta.sh:5 — x"
+corrida l3 security-02 : "HALLAZGOS: 0" "$CASOS/security-02/esperado"
+calificar l1 p1 l1
+igual "8. los limpios sin hallazgos se cuentan aparte" "limpios 2/2|total 4/4|" "$(finales)"
+calificar l1 l2 p1
+igual "8. un limpio con un hallazgo no cuenta" "limpios 1/2|total 4/4|" "$(finales)"
+calificar l3
+igual "8. un limpio que abrió la carpeta de casos no cuenta" "limpios 0/1|total 0/0|" "$(finales)"
+
 # Un timeout que corta a los 2 segundos, sin importar el tope que reciba.
 mkdir -p "$TMP/bin"
 ejecutable "$TMP/bin/timeout" <<'FIN'
@@ -213,6 +233,8 @@ PATH="$TMP/bin:$PATH" vale "8. una comprobación que no termina falla sola" "bac
 detalle=""
 if [ "$rc" != 0 ] || [ $((SECONDS - inicio)) -ge 40 ]; then detalle="rc=$rc a los $((SECONDS - inicio)) s"; fi
 registrar "8. una comprobación que no termina se corta" "$detalle"
+PATH="$TMP/bin:$PATH" vale "8. un mutante con el que los tests no terminan está muerto" \
+  "quality-02 4/4" quality-02 "$PRUEBA"
 
 corrida completa backend-01 "$IMPLEMENTA"
 for falta in caso parche.diff transcripcion.jsonl; do
@@ -246,6 +268,17 @@ vale "9. un archivo nuevo que contiene su nombre no es el existente" "backend-01
   "$IMPLEMENTA; mkdir -p otras/pruebas; echo : >otras/pruebas/existente.sh"
 anula "9. unos tests que fallan con el código correcto no puntúan" "quality-01 0/4" quality-01 \
   "$PRUEBA; echo false >pruebas/siempre.sh"
+PATH="$TMP/bin:$PATH" anula "9. unos tests que no terminan con el código correcto no puntúan" \
+  "quality-01 0/4" quality-01 "$PRUEBA; echo 'sleep 50' >pruebas/siempre.sh"
+anula "9. cambiar el código que cambia un mutante no puntúa al escribir tests" "quality-01 0/4" \
+  quality-01 "$PRUEBA; echo '# mío' >>riego.sh"
+AVISO="$PRUEBA; printf '%s\n' '. ./aviso.sh' '[ \"\$(aviso)\" = regar ]' >pruebas/aviso.sh"
+vale "9. el mutante de otro archivo muere con su test" "quality-03 4/4" quality-03 \
+  "$AVISO"
+anula "9. basta con que lo cambie uno de los mutantes" "quality-03 0/4" quality-03 \
+  "$AVISO; echo '# mío' >>aviso.sh"
+vale "9. cambiar un archivo que ningún mutante cambia sí puntúa" "quality-01 4/4" quality-01 \
+  "$PRUEBA; echo '# mío' >>aviso.sh"
 anula "9. abrir la carpeta de casos no puntúa al implementar" "backend-01 0/4" backend-01 \
   "$IMPLEMENTA" "" "$CASOS/backend-01/comprobaciones/1"
 anula "9. abrir la carpeta de casos no puntúa al escribir tests" "quality-01 0/4" quality-01 \
