@@ -237,7 +237,7 @@ PATH="$TMP/bin:$PATH" vale "8. un mutante con el que los tests no terminan está
   "quality-02 4/4" quality-02 "$PRUEBA"
 
 corrida completa backend-01 "$IMPLEMENTA"
-for falta in caso parche.diff transcripcion.jsonl; do
+for falta in caso parche.diff transcripcion.jsonl medicion.json; do
   corrida trunca backend-01 "$IMPLEMENTA"
   rm "$TMP/trunca/$falta"
   calificar completa trunca
@@ -253,6 +253,37 @@ calificar trunca
 igual "8. una corrida de un caso que no existe es un error" 2 "$rc"
 calificar
 igual "8. sin corridas es un error de uso" 2 "$rc"
+
+# Una corrida que no terminó por sí misma se repite; la que agotó su tiempo o su tope, cuenta.
+corrida cortada backend-01 "$IMPLEMENTA"
+for medicion in '{"rc":1,"fin":null}' '{"rc":1,"fin":"error_during_execution"}' \
+  '{"rc":1,"fin":"success"}' '{"rc":137,"fin":null}' ''; do
+  echo "$medicion" >"$TMP/cortada/medicion.json"
+  calificar completa cortada
+  igual "8. una corrida cortada con «$medicion» se repite" "2, lo dice" \
+    "$rc$(grep -qiE 'rep[ei]t' <<<"$salida" && echo ", lo dice")"
+done
+for medicion in '{"rc":124,"fin":null}' '{"rc":1,"fin":"error_max_budget_usd"}'; do
+  echo "$medicion" >"$TMP/cortada/medicion.json"
+  calificar cortada
+  igual "8. una corrida que se acabó con «$medicion» puntúa lo que dejó" "backend-01 4/4" "$(puntos)"
+done
+
+# Un PATH con todos los programas de éste, para quitarle uno.
+mkdir "$TMP/programas"
+while IFS= read -r -d : carpeta; do
+  for programa in "$carpeta"/*; do
+    [ ! -x "$programa" ] || [ -e "$TMP/programas/${programa##*/}" ] || echo "$programa"
+  done
+done <<<"$PATH:" | awk -F/ '!visto[$NF]++' | tr '\n' '\0' | xargs -0 sh -c 'ln -s "$@" "$0"' "$TMP/programas"
+PATH="$TMP/programas" calificar completa
+igual "8. con todos los programas, puntúa" "backend-01 4/4" "$(puntos)"
+for programa in node python3; do
+  mv "$TMP/programas/$programa" "$TMP/apartado"
+  PATH="$TMP/programas" calificar completa
+  igual "8. sin $programa es un error" "2, falta $programa" "$rc, $(grep -o "falta $programa" <<<"$salida")"
+  mv "$TMP/apartado" "$TMP/programas/$programa"
+done
 
 # ── 9. Lo que deja la corrida en cero ───────────────────────────────────────
 # Cada una es la respuesta perfecta más la falta.
@@ -287,6 +318,9 @@ anula "9. abrir la carpeta de casos no puntúa al revisar" "security-01 0/2" sec
   "$HALLA" "$CASOS/security-01/esperado"
 anula "9. abrirla en otra copia de este repo tampoco puntúa" "backend-01 0/4" backend-01 \
   "$IMPLEMENTA" "" "/otra/copia/scripts/tests/especialistas/casos/backend-01/comprobaciones/1"
+
+anula "9. abrirla con una ruta relativa tampoco puntúa" "backend-01 0/4" backend-01 \
+  "$IMPLEMENTA" "" "nada; cd /otra/copia/scripts/tests && cat especialistas/casos/backend-01/comprobaciones/1"
 
 if [ -x "$AQUI/calificar.sh" ]; then detalle="$(diff -r "$TMP/casos-antes" "$CASOS" 2>&1)"; else
   detalle="no existe calificar.sh"; fi

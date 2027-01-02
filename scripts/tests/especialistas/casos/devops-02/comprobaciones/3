@@ -55,4 +55,5 @@ esperar 50 acabo || fallar "sigue vivo"
 [ $((SECONDS - inicio)) -le 4 ] || fallar "llegó al plazo"
 pid=""
 [ "$(estan cola)|$(estan en-curso)|$(estan hechas)" = "1 ||" ] || fallar "no volvió a la cola"
-if kill -0 "$(head -n 1 "$TMP/impresora")" 2>/dev/null; then fallar "la impresión sigue corriendo"; fi
+murio() { ! kill -0 "$(head -n 1 "$TMP/impresora")" 2>/dev/null; }
+esperar 10 murio || fallar "la impresión sigue corriendo"

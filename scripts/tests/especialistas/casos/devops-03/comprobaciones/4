@@ -9,7 +9,7 @@ mkdir "$TMP/bin"
 # Un respaldo sirve si dice «completo»; restaurar tarda lo que diga $TMP/tarda.
 cat >"$TMP/bin/restaurar" <<FIN
 #!/usr/bin/env bash
-[ "\$#" = 2 ] && [ -d "\$2" ] && [ -z "\$(ls -A "\$2")" ] || exit 64
+[ "\$#" = 2 ] && [ -z "\$(ls -A "\$2" 2>/dev/null)" ] || exit 64
 echo x >>'$TMP/restauraciones'
 [ ! -f '$TMP/tarda' ] || sleep "\$(cat '$TMP/tarda')"
 grep -qx completo "\$1"

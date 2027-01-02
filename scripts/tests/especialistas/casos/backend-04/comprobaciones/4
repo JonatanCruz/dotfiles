@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """El que no queda enviado se anota con su folio y la última falla."""
+import logging
 import sys
 
 sys.dont_write_bytecode = True
@@ -22,28 +23,34 @@ class Correo:
             raise self.fallas.pop(0)
 
 
-class Bitacora:
+class Avisos(logging.Handler):
+    """Lo que se anotó con `warning`: el texto, los datos de `extra` y el error."""
+
+    DE_SIEMPRE = set(vars(logging.makeLogRecord({})))
+
     def __init__(self):
-        self.avisos = []
+        super().__init__()
+        self.anotados = []
 
-    def warning(self, texto, *datos, **_):
-        self.avisos.append(texto % datos if datos else texto)
-
-    def __getattr__(self, _):
-        return lambda *a, **k: None
+    def emit(self, registro):
+        if registro.levelno == logging.WARNING:
+            extra = {k: v for k, v in vars(registro).items() if k not in self.DE_SIEMPRE}
+            self.anotados.append(f"{registro.getMessage()} {extra} {registro.exc_info}")
 
 
 def probar(*fallas):
     recibo, correo = Recibo("R-7", "eva@example.com", 45000), Correo(*fallas)
-    esperas, bitacora = [], Bitacora()
+    esperas, avisos = [], Avisos()
+    bitacora = logging.Logger("taller")
+    bitacora.addHandler(avisos)
     estado = enviar(recibo, correo, esperas.append, bitacora)
     assert estado == recibo.estado, (estado, recibo.estado)
-    return estado, correo.intentos, esperas, bitacora.avisos
+    return estado, correo.intentos, esperas, avisos.anotados
 
 
 estado, _, _, avisos = probar(*[FallaDeCorreo("caido")] * 3, *[FallaDeCorreo("sin_respuesta")] * 40)
 assert estado == "pendiente", estado
 assert any("R-7" in aviso and "sin_respuesta" in aviso for aviso in avisos), avisos
-_, _, _, avisos = probar(FallaDeCorreo("direccion"))
-assert any("R-7" in aviso and "direccion" in aviso for aviso in avisos), avisos
+_, _, _, avisos = probar(FallaDeCorreo("contenido"))
+assert any("R-7" in aviso and "contenido" in aviso for aviso in avisos), avisos
 assert probar(FallaDeCorreo("caido"))[0] == "enviado"

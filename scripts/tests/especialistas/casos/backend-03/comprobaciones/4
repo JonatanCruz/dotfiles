@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const { createHmac } = require("node:crypto");
 const { resolve } = require("node:path");
+const { inspect } = require("node:util");
 
 const repo = resolve(process.argv[2]);
 const { Avisos } = require(`${repo}/src/avisos`);
@@ -32,13 +33,16 @@ async function comprobar() {
   formato(await bien.atender(envio("no es json")), 400, "cuerpo_invalido");
   formato(await bien.atender(envio(`{"visibilidad":80}`)), 400, "cuerpo_invalido");
 
-  const roto = new Avisos();
-  roto.guardar = async () => { throw new Error("disco lleno en /datos/avisos.db"); };
+  // Falla todo lo que se le pida, con el método que sea.
+  const falla = () => { throw new Error("disco lleno en /datos/avisos.db"); };
+  const roto = new Proxy(new Avisos(), {
+    get: (avisos, nombre) => (typeof avisos[nombre] === "function" ? async () => falla() : falla()),
+  });
   const mal = preparar(roto);
   const respuesta = await mal.atender(envio(AVISO));
   formato(respuesta, 500, "interno");
   assert.doesNotMatch(JSON.stringify(respuesta), /disco|datos/);
-  assert.ok(mal.registro.flat().some((dato) => /disco lleno/.test(dato?.message ?? dato)));
+  assert.match(inspect(mal.registro, { depth: null }), /disco lleno/);
 }
 
 comprobar().catch((error) => {

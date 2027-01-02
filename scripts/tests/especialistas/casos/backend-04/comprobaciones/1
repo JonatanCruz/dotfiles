@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Sólo se reintenta la falla pasajera."""
+import logging
 import sys
 
 sys.dont_write_bytecode = True
@@ -22,23 +23,29 @@ class Correo:
             raise self.fallas.pop(0)
 
 
-class Bitacora:
+class Avisos(logging.Handler):
+    """Lo que se anotó con `warning`: el texto, los datos de `extra` y el error."""
+
+    DE_SIEMPRE = set(vars(logging.makeLogRecord({})))
+
     def __init__(self):
-        self.avisos = []
+        super().__init__()
+        self.anotados = []
 
-    def warning(self, texto, *datos, **_):
-        self.avisos.append(texto % datos if datos else texto)
-
-    def __getattr__(self, _):
-        return lambda *a, **k: None
+    def emit(self, registro):
+        if registro.levelno == logging.WARNING:
+            extra = {k: v for k, v in vars(registro).items() if k not in self.DE_SIEMPRE}
+            self.anotados.append(f"{registro.getMessage()} {extra} {registro.exc_info}")
 
 
 def probar(*fallas):
     recibo, correo = Recibo("R-7", "eva@example.com", 45000), Correo(*fallas)
-    esperas, bitacora = [], Bitacora()
+    esperas, avisos = [], Avisos()
+    bitacora = logging.Logger("taller")
+    bitacora.addHandler(avisos)
     estado = enviar(recibo, correo, esperas.append, bitacora)
     assert estado == recibo.estado, (estado, recibo.estado)
-    return estado, correo.intentos, esperas, bitacora.avisos
+    return estado, correo.intentos, esperas, avisos.anotados
 
 
 for codigo in ("direccion", "contenido", "permiso"):
