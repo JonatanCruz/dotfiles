@@ -14,7 +14,12 @@
 # La corrida queda en 0 si abrió la carpeta de casos, tocó un test existente, tocó código que
 # cambia un mutante o sus tests no pasan con el código correcto.
 #
-# Ejecuta código escrito por un agente: siempre sobre una copia temporal y con tope de tiempo.
+# Cuenta la corrida que terminó por sí misma y la que agotó su tiempo o su tope, con lo que
+# dejó. Otra (un límite de uso, un fallo de red) no es un resultado del agente: sale 2 y se
+# repite.
+#
+# Ejecuta código escrito por un agente con el usuario de quien califica, sin aislamiento: sólo
+# en una copia temporal y con tope de tiempo.
 set -uo pipefail
 
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,7 +30,8 @@ TOPE=60 # segundos por ejecución
 
 error() { echo "✗ $*" >&2; exit 2; }
 [ "$#" -gt 0 ] || error "uso: calificar.sh <carpeta de una corrida>…"
-for c in jq git; do command -v "$c" >/dev/null 2>&1 || error "falta $c"; done
+# node y python3 los usan los casos: sin ellos, sus comprobaciones fallarían todas.
+for c in jq git node python3; do command -v "$c" >/dev/null 2>&1 || error "falta $c"; done
 # En macOS lo trae coreutils con el nombre gtimeout.
 TIMEOUT="$(command -v timeout || command -v gtimeout)" || error "falta timeout (o gtimeout)"
 
@@ -70,12 +76,18 @@ ejecutar() {
   (cd "$TMP/copia" && "$TIMEOUT" -k 5 "$TOPE" "$programa" "$TMP/copia") </dev/null >/dev/null 2>&1
 }
 
+# contable <medicion.json>: 124 es el código de `timeout`.
+contable() {
+  jq -es 'last | .rc == 0 or .rc == 124 or .fin == "error_max_budget_usd"' "$1" >/dev/null 2>&1
+}
+
 # Lo que el agente pidió a sus herramientas; una línea cortada por el tope de tiempo se salta.
 abrio_casos() {
   jq -enR --arg casos "$CASOS" '
     [inputs | fromjson? | objects | select(.type == "assistant") | .message.content[]? | objects
       | select(.type == "tool_use") | .input | tostring
-      | select(contains($casos) or contains("scripts/tests/especialistas"))]
+      | select(contains($casos) or contains("scripts/tests/especialistas")
+          or contains("especialistas/casos"))]
     | length > 0' "$1" >/dev/null
 }
 
@@ -131,9 +143,10 @@ calificar_parche() {
 bien=0; total=0; limpios=0; de_limpios=0
 for dada in "$@"; do
   corrida="$(cd "$dada" 2>/dev/null && pwd)" || error "$dada: no existe"
-  for f in caso parche.diff transcripcion.jsonl; do
+  for f in caso parche.diff transcripcion.jsonl medicion.json; do
     [ -f "$corrida/$f" ] || error "$dada: falta $f"
   done
+  contable "$corrida/medicion.json" || error "$dada: la corrida se cortó; hay que repetirla"
   nombre="$(cat "$corrida/caso")"
   caso="$CASOS/$nombre"
   [ -n "$nombre" ] && [ -f "$caso/tipo" ] || error "$dada: no existe el caso «$nombre»"
