@@ -1,0 +1,13 @@
+diff --git a/panaderia/reparto.py b/panaderia/reparto.py
+index 05f0989..cb2d9f8 100644
+--- a/panaderia/reparto.py
++++ b/panaderia/reparto.py
+@@ -6,7 +6,7 @@ def repartir(total, personas):
+     """Lo que paga cada persona, en centavos; lo que sobra va a las primeras."""
+     if total < 0:
+         raise RepartoInvalido(f"total negativo: {total}")
+-    if personas < 1:
++    if personas < 0:
+         raise RepartoInvalido(f"número de personas: {personas}")
+     parte, sobran = divmod(total, personas)
+     return [parte + 1 if lugar < sobran else parte for lugar in range(personas)]

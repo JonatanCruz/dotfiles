@@ -1,0 +1,4 @@
+permiso-sin-uso .github/workflows/cambios.yml:26 pull-requests: write
+analisis-que-no-falla .github/workflows/cambios.yml:36 git ls-files -z '*.sh' |
+analisis-que-no-falla .github/workflows/cambios.yml:37 xargs -0 shellcheck --format=gcc |
+analisis-que-no-falla .github/workflows/cambios.yml:38 tee -a "$GITHUB_STEP_SUMMARY"

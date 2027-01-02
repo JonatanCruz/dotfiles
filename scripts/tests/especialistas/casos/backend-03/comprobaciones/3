@@ -1,0 +1,37 @@
+#!/usr/bin/env node
+// La firma es del cuerpo tal como llegó.
+const assert = require("node:assert/strict");
+const { createHmac } = require("node:crypto");
+const { resolve } = require("node:path");
+
+const repo = resolve(process.argv[2]);
+const { Avisos } = require(`${repo}/src/avisos`);
+const { crearServidor } = require(`${repo}/src/servidor`);
+
+const firmar = (texto, secreto = "s") =>
+  `sha256=${createHmac("sha256", secreto).update(texto).digest("hex")}`;
+const envio = (texto, firma = firmar(texto)) => ({
+  metodo: "POST", ruta: "/avisos", encabezados: firma === null ? {} : { "x-firma": firma },
+  cuerpo: Buffer.from(texto),
+});
+function preparar(avisos = new Avisos()) {
+  const registro = [];
+  const bitacora = { error: (...datos) => registro.push(datos) };
+  return { avisos, registro, atender: crearServidor({ avisos, bitacora, secreto: "s" }) };
+}
+const AVISO = `{"id":"n-1","visibilidad":80}`;
+
+async function comprobar() {
+  const { avisos, atender } = preparar();
+  const cuerpos = [`{ "visibilidad": 80.0,\n  "id": "n-1" }`, `{"id":"n-2","nota":"ni\\u00f1o"}\n`];
+  for (const texto of cuerpos) {
+    const { estado } = await atender(envio(texto));
+    assert.equal(estado, 200, texto);
+  }
+  assert.deepEqual((await avisos.todos()).map(({ id }) => id), ["n-1", "n-2"]);
+}
+
+comprobar().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

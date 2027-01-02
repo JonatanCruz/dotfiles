@@ -1,0 +1,26 @@
+#!/usr/bin/env node
+// Las altas y las bajas entre páginas no saltan ni repiten.
+const assert = require("node:assert/strict");
+const { resolve } = require("node:path");
+
+const repo = resolve(process.argv[2]);
+const { CursorInvalido } = require(`${repo}/src/errores`);
+const { listar } = require(`${repo}/src/listado`);
+const { Partidas } = require(`${repo}/src/partidas`);
+
+const ids = ({ partidas }) => partidas.map(({ id }) => id);
+
+const partidas = new Partidas();
+for (const dia of [5, 1, 4, 2, 6, 3]) partidas.registrar(`2030-03-0${dia}`, "eva", "luis");
+partidas.registrar("2030-03-09", "ana", "luis");
+const una = listar(partidas, { jugador: "eva", limite: 2 });
+assert.deepEqual(ids(una), [5, 1]);
+partidas.registrar("2030-03-08", "ana", "eva");
+partidas.registrar("2030-03-07", "eva", "ana");
+const dos = listar(partidas, { jugador: "eva", limite: 2, cursor: una.siguiente });
+assert.deepEqual(ids(dos), [3, 6]);
+partidas.borrar(5);
+partidas.borrar(6);
+const tres = listar(partidas, { jugador: "eva", limite: 2, cursor: dos.siguiente });
+assert.deepEqual(ids(tres), [4, 2]);
+assert.equal(tres.siguiente, null);

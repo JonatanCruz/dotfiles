@@ -1,0 +1,3 @@
+plazo-corto despliegue/servicio.yaml:33 terminationGracePeriodSeconds: 60
+lista-sin-catalogo despliegue/servicio.yaml:69 readinessProbe:
+lista-sin-catalogo despliegue/servicio.yaml:71 path: /viva

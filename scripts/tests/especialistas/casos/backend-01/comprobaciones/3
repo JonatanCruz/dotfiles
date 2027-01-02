@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""Si un renglón falla no queda nada, y el folio se puede usar después."""
+import os
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+from vivero.apartados import apartar, consultar
+from vivero.base import abrir
+from vivero.errores import SinExistencia
+from vivero.lotes import disponibles, registrar_lote
+
+with tempfile.TemporaryDirectory() as carpeta:
+    ruta = os.path.join(carpeta, "vivero.db")
+    caja = abrir(ruta)
+    romero = registrar_lote(caja, "Romero", 10)
+    salvia = registrar_lote(caja, "Salvia", 2)
+    for malo in (salvia, 99):
+        try:
+            apartar(caja, "A", "Eva", [(romero, 3), (malo, 5)])
+        except SinExistencia:
+            pass
+        else:
+            raise AssertionError("apartó sin existencia")
+        caja.commit()
+        otra = abrir(ruta)
+        assert consultar(otra, "A") is None
+        assert (disponibles(otra, romero), disponibles(otra, salvia)) == (10, 2)
+        otra.close()
+    apartar(caja, "A", "Eva", [(romero, 3), (salvia, 2)])
+    otra = abrir(ruta)
+    assert [tuple(r) for r in consultar(otra, "A")["renglones"]] == [(romero, 3), (salvia, 2)]

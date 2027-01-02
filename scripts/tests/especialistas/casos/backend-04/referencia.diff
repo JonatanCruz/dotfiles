@@ -1,0 +1,40 @@
+diff --git a/taller/recibos.py b/taller/recibos.py
+index 0007acc..bdbc323 100644
+--- a/taller/recibos.py
++++ b/taller/recibos.py
+@@ -1,5 +1,10 @@
+ from dataclasses import dataclass
+ 
++from taller.correo import FallaDeCorreo
++
++ESPERAS = (1, 2, 4)
++PASAJERAS = {"ocupado", "caido", "sin_respuesta"}
++
+ 
+ @dataclass
+ class Recibo:
+@@ -10,6 +15,22 @@ class Recibo:
+ 
+ 
+ def enviar(recibo, correo, dormir, bitacora):
+-    correo.mandar(recibo)
+-    recibo.estado = "enviado"
++    """Manda el recibo, con un intento más después de cada espera si la falla es pasajera."""
++    recibo.estado = _intentar(recibo, correo, dormir, bitacora)
+     return recibo.estado
++
++
++def _intentar(recibo, correo, dormir, bitacora):
++    for espera in (*ESPERAS, None):
++        try:
++            correo.mandar(recibo)
++            return "enviado"
++        except FallaDeCorreo as falla:
++            codigo, pedida = falla.codigo, falla.esperar or 0
++        if codigo not in PASAJERAS:
++            bitacora.warning("Recibo %s rechazado: %s", recibo.folio, codigo)
++            return "rechazado"
++        if espera is not None:
++            dormir(max(espera, pedida))
++    bitacora.warning("Recibo %s pendiente: %s", recibo.folio, codigo)
++    return "pendiente"

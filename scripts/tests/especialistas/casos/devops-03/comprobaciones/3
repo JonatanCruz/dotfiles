@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Lo que no es un respaldo sigue ahí.
+set -uo pipefail
+REPO="$(cd "$1" && pwd)" || exit 1
+TMP="$(mktemp -d)" || exit 1
+trap 'rm -rf "$TMP"' EXIT
+R="$TMP/respaldos"
+mkdir "$TMP/bin"
+# Un respaldo sirve si dice «completo»; restaurar tarda lo que diga $TMP/tarda.
+cat >"$TMP/bin/restaurar" <<FIN
+#!/usr/bin/env bash
+[ "\$#" = 2 ] && [ -d "\$2" ] && [ -z "\$(ls -A "\$2")" ] || exit 64
+echo x >>'$TMP/restauraciones'
+[ ! -f '$TMP/tarda' ] || sleep "\$(cat '$TMP/tarda')"
+grep -qx completo "\$1"
+FIN
+chmod +x "$TMP/bin/restaurar"
+
+escribir() { # <contenido> <día>: el respaldo de ese día, escrito ese día
+  echo "$1" >"$R/partidas $2.tar.gz"
+  touch -t "${2//-/}0000" "$R/partidas $2.tar.gz"
+}
+preparar() { # <días…>
+  rm -rf "$R"
+  mkdir "$R"
+  local dia
+  for dia in "$@"; do escribir completo "$dia"; done
+}
+rotar() { (cd "$TMP" && PATH="$TMP/bin:$PATH" "$REPO/rotar.sh" "$R") >>"$TMP/salida" 2>&1; }
+quedan() {
+  find "$R" -name 'partidas 20??-??-??.tar.gz' | sed 's/.*partidas \(.*\)\.tar\.gz$/\1/' | sort | tr '\n' ' '
+}
+fallar() { echo "$*: $(quedan) · $(cat "$TMP/salida")" >&2; exit 1; }
+SIETE=(2030-01-01 2030-01-02 2030-01-03 2030-01-04 2030-01-05 2030-01-06 2030-01-07)
+DIEZ=(2029-12-29 2029-12-30 2029-12-31 "${SIETE[@]}")
+
+preparar "${DIEZ[@]}"
+ajenos=("LEEME.txt" "partidas 2029-torneo.tar.gz" "anotaciones 2029-12-01.tar.gz" "partidas 2029-12-28.tar.gz.firma")
+for ajeno in "${ajenos[@]}"; do echo completo >"$R/$ajeno"; done
+mkdir "$R/partidas viejas"
+rotar || fallar "no terminó con 0"
+[ "$(quedan)" != "${DIEZ[*]} " ] || fallar "no borró los viejos"
+for ajeno in "${ajenos[@]}" "partidas viejas"; do
+  [ -e "$R/$ajeno" ] || fallar "borró $ajeno"
+done

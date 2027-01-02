@@ -1,0 +1,12 @@
+diff --git a/src/piezas.js b/src/piezas.js
+index 9f99a9e..510360b 100644
+--- a/src/piezas.js
++++ b/src/piezas.js
+@@ -40,7 +40,6 @@ function separar(texto) {
+       campo += letra;
+     }
+   }
+-  if (campo !== '' || campos.length > 0) cerrarRenglon();
+   return renglones;
+ }
+ 

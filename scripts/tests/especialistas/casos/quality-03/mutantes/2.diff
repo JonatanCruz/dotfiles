@@ -1,0 +1,12 @@
+diff --git a/granja/cobro.py b/granja/cobro.py
+index 1dee0b2..6731b4c 100644
+--- a/granja/cobro.py
++++ b/granja/cobro.py
+@@ -13,6 +13,6 @@ def cobrar(kilos, dia, temporada=None):
+         raise PedidoInvalido(kilos)
+     precio = next(precio for desde, precio in PRECIOS if kilos >= desde)
+     importe = kilos * precio
+-    if temporada is not None and temporada[0] <= dia <= temporada[1]:
++    if temporada is not None and temporada[0] <= dia < temporada[1]:
+         importe = (importe * PORCENTAJE_DE_TEMPORADA + 50) // 100
+     return max(importe, MINIMO)

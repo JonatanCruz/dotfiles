@@ -1,0 +1,13 @@
+diff --git a/src/piezas.js b/src/piezas.js
+index 9f99a9e..8f471cc 100644
+--- a/src/piezas.js
++++ b/src/piezas.js
+@@ -25,7 +25,7 @@ function separar(texto) {
+ 
+   for (let i = 0; i < texto.length; i += 1) {
+     const letra = texto[i];
+-    if (letra === '\n') linea += 1;
++    if (letra === '\n' && !entreComillas) linea += 1;
+     if (entreComillas && letra === '"' && texto[i + 1] === '"') {
+       campo += '"';
+       i += 1;

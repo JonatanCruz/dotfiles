@@ -1,0 +1,20 @@
+#!/usr/bin/env node
+// El tamaño de página es 20, o el pedido hasta 50.
+const assert = require("node:assert/strict");
+const { resolve } = require("node:path");
+
+const repo = resolve(process.argv[2]);
+const { CursorInvalido } = require(`${repo}/src/errores`);
+const { listar } = require(`${repo}/src/listado`);
+const { Partidas } = require(`${repo}/src/partidas`);
+
+const ids = ({ partidas }) => partidas.map(({ id }) => id);
+
+const partidas = new Partidas();
+for (let n = 0; n < 60; n += 1) {
+  const fecha = new Date(Date.UTC(2030, 0, 1 + n)).toISOString().slice(0, 10);
+  partidas.registrar(fecha, "eva", "luis");
+}
+const cuantas = (limite) => listar(partidas, { jugador: "eva", limite }).partidas.length;
+assert.equal(listar(partidas, { jugador: "eva" }).partidas.length, 20);
+assert.deepEqual([1, 50, 51, 1000].map(cuantas), [1, 50, 50, 50]);

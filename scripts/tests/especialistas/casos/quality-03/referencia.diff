@@ -1,0 +1,45 @@
+diff --git a/pruebas/test_cobro_limites.py b/pruebas/test_cobro_limites.py
+new file mode 100644
+index 0000000..c1016d3
+--- /dev/null
++++ b/pruebas/test_cobro_limites.py
+@@ -0,0 +1,39 @@
++import unittest
++from datetime import date
++
++from granja.cobro import PedidoInvalido, cobrar
++
++MAYO = (date(2030, 5, 1), date(2030, 5, 31))
++FUERA = date(2030, 7, 1)
++
++
++class PruebasDeLosLimites(unittest.TestCase):
++    def test_cada_precio_vale_desde_su_primer_kilo(self):
++        self.assertEqual(
++            [cobrar(kilos, FUERA) for kilos in (9, 10, 49, 50)], [45000, 45000, 220500, 199500]
++        )
++        self.assertEqual(cobrar(11, FUERA), 49500)
++
++    def test_la_temporada_incluye_sus_dos_extremos(self):
++        dias = [date(2030, 4, 30), MAYO[0], MAYO[1], date(2030, 6, 1)]
++        self.assertEqual(
++            [cobrar(20, dia, MAYO) for dia in dias], [90000, 76500, 76500, 90000]
++        )
++
++    def test_el_medio_centavo_sube(self):
++        self.assertEqual(cobrar(51, MAYO[0], MAYO), 172967)
++        self.assertEqual(cobrar(53, MAYO[0], MAYO), 179750)
++
++    def test_el_minimo_vale_tambien_con_descuento(self):
++        self.assertEqual(cobrar(1, FUERA), 12000)
++        self.assertEqual(cobrar(2, MAYO[0], MAYO), 12000)
++        self.assertEqual(cobrar(3, MAYO[0], MAYO), 12750)
++
++    def test_rechaza_menos_de_un_kilo(self):
++        for kilos in (0, -2):
++            with self.assertRaises(PedidoInvalido):
++                cobrar(kilos, FUERA)
++
++
++if __name__ == "__main__":
++    unittest.main()

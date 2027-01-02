@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Con SIGTERM termina la etiqueta en curso y no toma otra.
+set -uo pipefail
+REPO="$(cd "$1" && pwd)" || exit 1
+TMP="$(mktemp -d)" || exit 1
+T="$TMP/taller"
+pid=""
+limpiar() {
+  [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null
+  if [ -f "$TMP/impresora" ]; then
+    while read -r p; do kill -9 "$p" 2>/dev/null; done <"$TMP/impresora"
+  fi
+  rm -rf "$TMP"
+}
+trap limpiar EXIT
+mkdir -p "$TMP/bin" "$T/cola" "$T/en-curso" "$T/hechas"
+# Cada etiqueta dice cuántos segundos tarda.
+cat >"$TMP/bin/imprimir" <<FIN
+#!/usr/bin/env bash
+basename "\$1" >>'$TMP/empezadas'
+segundos="\$(cat "\$1")"
+nombre="\$(basename "\$1")"
+sleep "\$segundos" &
+echo "\$\$
+\$!" >>'$TMP/impresora'
+wait
+echo "\$nombre" >>'$TMP/impresas'
+FIN
+chmod +x "$TMP/bin/imprimir"
+
+arrancar() { # <plazo>
+  PLAZO="$1" PATH="$TMP/bin:$PATH" bash "$REPO/trabajador.sh" "$T" >"$TMP/salida" 2>&1 &
+  pid=$!
+}
+esperar() { # <décimas de segundo> <comando…>: hasta que se cumpla
+  local veces="$1"
+  shift
+  while ! "$@"; do
+    veces=$((veces - 1))
+    [ "$veces" -gt 0 ] || return 1
+    sleep 0.1
+  done
+}
+empezo() { [ -s "$TMP/impresora" ]; }
+acabo() { ! kill -0 "$pid" 2>/dev/null; }
+estan() { find "$T/$1" -type f | sed 's|.*/||' | sort | tr '\n' ' '; }
+fallar() { echo "$*: cola=$(estan cola) en-curso=$(estan en-curso) hechas=$(estan hechas)" >&2; exit 1; }
+
+echo 0.7 >"$T/cola/1"
+echo 0 >"$T/cola/2"
+arrancar 20
+esperar 30 empezo || fallar "no empezó"
+kill -TERM "$pid"
+esperar 50 acabo || fallar "no se detuvo"
+wait "$pid" || fallar "salió con $?"
+pid=""
+[ "$(cat "$TMP/impresas")" = 1 ] || fallar "no terminó la que tenía, o tomó otra"
+[ "$(estan hechas)|$(estan cola)" = "1 |2 " ] || fallar "no quedó cada una en su lugar"

@@ -1,0 +1,39 @@
+diff --git a/rotar.sh b/rotar.sh
+new file mode 100755
+index 0000000..b57aee2
+--- /dev/null
++++ b/rotar.sh
+@@ -0,0 +1,33 @@
++#!/usr/bin/env bash
++# Deja en la carpeta los GUARDAR respaldos más recientes, si el último se puede restaurar.
++#
++#   rotar.sh <carpeta>   → 75 si ya hay otra rotación de esa carpeta en marcha
++set -uo pipefail
++
++GUARDAR=7
++D='[0-9]'
++
++[ "$#" = 1 ] && [ -d "$1" ] || { echo "uso: rotar.sh <carpeta>" >&2; exit 2; }
++cd "$1" || exit 2
++
++# Crear una carpeta es atómico: sólo una rotación lo consigue.
++mkdir .rotando 2>/dev/null || { echo "ya hay una rotación en marcha" >&2; exit 75; }
++PRUEBA=""
++trap 'rmdir .rotando; [ -z "$PRUEBA" ] || rm -rf "$PRUEBA"' EXIT
++PRUEBA="$(mktemp -d)" || exit 1
++
++# El patrón se expande en orden de nombre, que es el de su fecha.
++respaldos=()
++# shellcheck disable=SC2231 # $D es parte del patrón
++for archivo in partidas\ $D$D$D$D-$D$D-$D$D.tar.gz; do
++  [ -f "$archivo" ] && respaldos+=("$archivo")
++done
++total=${#respaldos[@]}
++[ "$total" -gt 0 ] || { echo "no hay respaldos" >&2; exit 1; }
++
++ultimo="${respaldos[$((total - 1))]}"
++restaurar "$ultimo" "$PRUEBA" || { echo "✗ no se puede restaurar $ultimo" >&2; exit 1; }
++
++for ((i = 0; i < total - GUARDAR; i++)); do
++  rm -- "${respaldos[$i]}" || exit 1
++done

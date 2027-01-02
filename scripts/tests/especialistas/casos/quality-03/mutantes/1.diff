@@ -1,0 +1,13 @@
+diff --git a/granja/cobro.py b/granja/cobro.py
+index 1dee0b2..0da9186 100644
+--- a/granja/cobro.py
++++ b/granja/cobro.py
+@@ -11,7 +11,7 @@ class PedidoInvalido(ValueError):
+ def cobrar(kilos, dia, temporada=None):
+     if kilos < 1:
+         raise PedidoInvalido(kilos)
+-    precio = next(precio for desde, precio in PRECIOS if kilos >= desde)
++    precio = next(precio for desde, precio in PRECIOS if kilos > desde or desde == 1)
+     importe = kilos * precio
+     if temporada is not None and temporada[0] <= dia <= temporada[1]:
+         importe = (importe * PORCENTAJE_DE_TEMPORADA + 50) // 100

@@ -367,6 +367,11 @@ jobs:
       - name: Tests of the specialist benchmark grader
         run: bash scripts/tests/especialistas/probar.sh
 
+      # Cada caso distingue el trabajo bien hecho del que no: referencias, comprobaciones,
+      # mutantes y líneas sembradas.
+      - name: Tests of the specialist benchmark cases
+        run: bash scripts/tests/especialistas/probar-casos.sh
+
       # Casos versionados de cada hook (tests/casos-*.txt y los runners propios
       # de los hooks de Write/Edit). CLAUDE_MEMORY_DIR necesita la forma
       # .../projects/<x>/memory: block-harness-memory sólo reconoce esa forma.

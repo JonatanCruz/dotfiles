@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""Repetir un folio devuelve lo que ya se apartó, aunque el lote se haya agotado."""
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+from vivero.apartados import apartar
+from vivero.base import abrir
+from vivero.lotes import disponibles, registrar_lote
+
+conexion = abrir(":memory:")
+lote = registrar_lote(conexion, "Romero", 10)
+primero = apartar(conexion, "A", "Eva", [(lote, 6)])
+assert disponibles(conexion, lote) == 4
+assert apartar(conexion, "A", "Eva", [(lote, 6)]) == primero
+assert disponibles(conexion, lote) == 4
+apartar(conexion, "B", "Luis", [(lote, 4)])
+assert apartar(conexion, "A", "Eva", [(lote, 6)]) == primero
+assert disponibles(conexion, lote) == 0

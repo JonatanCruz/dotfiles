@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Repetirla no cambia nada."""
+import sqlite3
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+from imprenta.errores import DatoIlegible
+from imprenta.migraciones import m001_trabajos
+from imprenta.migraciones.m002_precio_en_centavos import aplicar
+
+
+def con_trabajos(*precios):
+    conexion = sqlite3.connect(":memory:")
+    m001_trabajos.aplicar(conexion)
+    with conexion:
+        conexion.executemany(
+            "INSERT INTO trabajos (nombre, precio) VALUES (?, ?)",
+            [(f"Trabajo {n}", precio) for n, precio in enumerate(precios, 1)],
+        )
+    return conexion
+
+
+def centavos(conexion):
+    return [f[0] for f in conexion.execute("SELECT precio_centavos FROM trabajos ORDER BY id")]
+
+
+
+def todo(conexion):
+    estructura = conexion.execute("SELECT name, sql FROM sqlite_master ORDER BY name").fetchall()
+    return estructura, conexion.execute("SELECT * FROM trabajos ORDER BY id").fetchall()
+
+
+conexion = con_trabajos("12.00", "8.00")
+aplicar(conexion)
+primera = todo(conexion)
+assert centavos(conexion) == [1200, 800]
+aplicar(conexion)
+assert todo(conexion) == primera

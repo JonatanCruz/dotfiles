@@ -1,0 +1,61 @@
+diff --git a/pruebas/test_bajas_reglas.py b/pruebas/test_bajas_reglas.py
+new file mode 100644
+index 0000000..9c439d5
+--- /dev/null
++++ b/pruebas/test_bajas_reglas.py
+@@ -0,0 +1,55 @@
++import unittest
++
++from vivero.bajas import LoteConApartados, LoteInexistente, dar_de_baja
++from vivero.base import abrir
++
++
++class PruebasDeLasReglas(unittest.TestCase):
++    def setUp(self):
++        self.conexion = abrir()
++        self.addCleanup(self.conexion.close)
++        self.conexion.executescript(
++            """
++            INSERT INTO lotes VALUES (1, 'Romero'), (2, 'Salvia');
++            INSERT INTO etiquetas VALUES (1, 'sol'), (1, 'poca agua'), (2, 'sombra');
++            """
++        )
++
++    def tabla(self, nombre):
++        return self.conexion.execute(f"SELECT * FROM {nombre}").fetchall()
++
++    def apartar(self, estado):
++        with self.conexion:
++            self.conexion.execute("INSERT INTO apartados (lote, estado) VALUES (1, ?)", (estado,))
++
++    def test_quita_sus_etiquetas_y_deja_lo_de_los_demas(self):
++        dar_de_baja(self.conexion, 1, "eva")
++        self.assertEqual(self.tabla("lotes"), [(2, "Salvia")])
++        self.assertEqual(self.tabla("etiquetas"), [(2, "sombra")])
++
++    def test_un_apartado_pendiente_la_impide(self):
++        self.apartar("pendiente")
++        with self.assertRaises(LoteConApartados):
++            dar_de_baja(self.conexion, 1, "eva")
++        self.assertEqual(len(self.tabla("lotes")), 2)
++        self.assertEqual(len(self.tabla("etiquetas")), 3)
++        self.assertEqual(self.tabla("bitacora"), [])
++
++    def test_un_apartado_entregado_no_la_impide(self):
++        self.apartar("entregado")
++        dar_de_baja(self.conexion, 1, "eva")
++        self.assertEqual(self.tabla("lotes"), [(2, "Salvia")])
++
++    def test_queda_quien_la_hizo(self):
++        dar_de_baja(self.conexion, 1, "eva")
++        self.assertEqual(self.tabla("bitacora"), [(1, 1, "eva")])
++
++    def test_la_segunda_baja_se_rechaza_sin_anotarse(self):
++        dar_de_baja(self.conexion, 1, "eva")
++        with self.assertRaises(LoteInexistente):
++            dar_de_baja(self.conexion, 1, "luis")
++        self.assertEqual(len(self.tabla("bitacora")), 1)
++
++
++if __name__ == "__main__":
++    unittest.main()

@@ -1,0 +1,43 @@
+name: Cambios
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pruebas
+        run: bash pruebas/correr.sh
+
+  enlaces:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Con 1 hay enlaces rotos, que sólo avisan (decisión 0001); con otro código no se revisó.
+      - name: Enlaces rotos de la guía
+        run: |
+          codigo=0
+          ./enlaces.sh guia >rotos.txt || codigo=$?
+          {
+            echo "## Enlaces rotos"
+            case "$codigo" in
+              0) echo "Ninguno." ;;
+              1) sed 's/^/    /' rotos.txt ;;
+              *) echo "No se pudo revisar." ;;
+            esac
+          } >>"$GITHUB_STEP_SUMMARY"
+          [ "$codigo" -le 1 ]

@@ -1,0 +1,59 @@
+diff --git a/test/guardado.test.js b/test/guardado.test.js
+new file mode 100644
+index 0000000..cd458e9
+--- /dev/null
++++ b/test/guardado.test.js
+@@ -0,0 +1,53 @@
++'use strict';
++
++const assert = require('node:assert/strict');
++const test = require('node:test');
++const { crearPronosticos } = require('../src/pronosticos');
++
++function preparar(responder = async (zona, idioma) => `${zona}-${idioma}`) {
++  const estado = { ahora: 5000, consultas: [] };
++  const pedir = crearPronosticos({
++    consultar: (zona, idioma) => {
++      estado.consultas.push(`${zona}-${idioma}`);
++      return responder(zona, idioma);
++    },
++    duracion: 1000,
++    reloj: () => estado.ahora,
++  });
++  return { estado, pedir };
++}
++
++test('lo guardado sirve hasta que se cumple su duración', async () => {
++  const { estado, pedir } = preparar();
++  await pedir('norte', 'es');
++  estado.ahora += 999;
++  await pedir('norte', 'es');
++  assert.equal(estado.consultas.length, 1);
++  estado.ahora += 1;
++  await pedir('norte', 'es');
++  assert.equal(estado.consultas.length, 2);
++});
++
++test('dos que piden a la vez comparten la consulta', async () => {
++  const { estado, pedir } = preparar();
++  assert.deepEqual(await Promise.all([pedir('norte', 'es'), pedir('norte', 'es')]), ['norte-es', 'norte-es']);
++  assert.equal(estado.consultas.length, 1);
++});
++
++test('una falla no se guarda', async () => {
++  let falla = true;
++  const { pedir } = preparar(async () => {
++    if (falla) throw new Error('sin señal');
++    return 'despejado';
++  });
++  await assert.rejects(pedir('norte', 'es'), /sin señal/);
++  falla = false;
++  assert.equal(await pedir('norte', 'es'), 'despejado');
++});
++
++test('cada zona y cada idioma se guardan aparte', async () => {
++  const { pedir } = preparar();
++  assert.equal(await pedir('norte', 'es'), 'norte-es');
++  assert.equal(await pedir('norte', 'fr'), 'norte-fr');
++  assert.equal(await pedir('sur', 'es'), 'sur-es');
++});
