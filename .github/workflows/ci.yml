@@ -355,9 +355,17 @@ jobs:
         run: bash scripts/tests/agentes.sh
 
       # El calificador con respuestas fijas y las líneas sembradas de cada caso. La prueba
-      # con modelo (scripts/tests/revisor/correr.sh) gasta tokens: no corre aquí.
+      # con modelo (scripts/tests/banco/correr.sh) gasta tokens: no corre aquí.
       - name: Tests of the reviewer benchmark grader
         run: bash scripts/tests/revisor/probar.sh
+
+      # El corredor de los casos, con un `claude` falso.
+      - name: Tests of the agent benchmark runner
+        run: bash scripts/tests/banco/probar.sh
+
+      # El calificador y la regla que compara dos versiones, con corridas fijas.
+      - name: Tests of the specialist benchmark grader
+        run: bash scripts/tests/especialistas/probar.sh
 
       # Casos versionados de cada hook (tests/casos-*.txt y los runners propios
       # de los hooks de Write/Edit). CLAUDE_MEMORY_DIR necesita la forma
